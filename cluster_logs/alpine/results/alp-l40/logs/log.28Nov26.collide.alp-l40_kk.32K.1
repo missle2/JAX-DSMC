@@ -7,7 +7,9 @@ package kokkos
 # SPARTA bench/in.collide, unchanged except: the seed and the timed (last) run's length are
 # index variables with the original values as defaults (-v seed N, -v steps N), as SPARTA's
 # own *.gpu.steps decks parametrise the run length.  `-v reorder N` sets global particle/reorder
-# (default 0: off, SPARTA's default) -- a tuning variant, never in headline runs.
+# (default 0: off, SPARTA's default).  `-v statsevery N` sets the stats period (default: the
+# deck's).  GPU runs use SPARTA's own GPU protocol (bench/in.*.gpu.steps of sparta.github.io:
+# stats 100, particle/reorder 10 for collide and sphere) -- see bench/matrix.py GPU_PROTOCOL.
 # advect particles via VSS collisional flow on a uniform grid
 # particles reflect off global box boundaries
 
@@ -33,7 +35,7 @@ seed                ${seed}
 seed                12345
 variable            reorder index 0
 global              particle/reorder ${reorder}
-global              particle/reorder 0
+global              particle/reorder 10
 dimension   	    3
 global              gridcut 1.0e-5
 
@@ -49,13 +51,13 @@ create_grid 	    10 $y $z
 create_grid 	    10 16 $z
 create_grid 	    10 16 20
 Created 3200 child grid cells
-  CPU time = 0.00118934 secs
-  create/ghost percent = 20.5062 79.4938
+  CPU time = 0.000558177 secs
+  create/ghost percent = 21.4339 78.5661
 
 balance_grid        rcb part
 Balance grid migrated 0 cells
-  CPU time = 0.0004685 secs
-  reassign/sort/migrate/ghost percent = 48.0771 1.11804 9.65998 41.1449
+  CPU time = 0.000467382 secs
+  reassign/sort/migrate/ghost percent = 49.0137 0.896697 7.7703 42.3193
 
 species		    ar.species Ar
 mixture		    air Ar vstream 0.0 0.0 0.0 temp 273.15
@@ -68,9 +70,11 @@ collide		    vss air ar.vss
 create_particles    air n $n
 create_particles    air n 32000
 Created 32000 particles
-  CPU time = 0.0131276 secs
+  CPU time = 0.0122011 secs
 
-stats		    10
+variable            statsevery index 10
+stats		    ${statsevery}
+stats		    100
 compute             temp temp
 stats_style	    step cpu np nattempt ncoll c_temp
 
@@ -87,50 +91,48 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 4.70129 4.70129 4.70129
 Step CPU Np Natt Ncoll c_temp 
        0            0    32000        0        0    273.18047 
-      10  0.021650087    32000    30761    22352    273.18047 
-      20  0.030895341    32000    31663    22597    273.18047 
-      30  0.040232857    32000    32198    22574    273.18047 
-Loop time of 0.0402401 on 1 procs for 30 steps with 32000 particles
-Performance: 745.525 timesteps/s, 23.857 Mparticle-step/s
+      30  0.037396227    32000    32055    22526    273.18047 
+Loop time of 0.037409 on 1 procs for 30 steps with 32000 particles
+Performance: 801.946 timesteps/s, 25.662 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.016895   | 0.016895   | 0.016895   |   0.0 | 41.99
-Coll    | 0.016662   | 0.016662   | 0.016662   |   0.0 | 41.41
-Sort    | 0.0013369  | 0.0013369  | 0.0013369  |   0.0 |  3.32
-Comm    | 0.00099316 | 0.00099316 | 0.00099316 |   0.0 |  2.47
+Move    | 0.017987   | 0.017987   | 0.017987   |   0.0 | 48.08
+Coll    | 0.016415   | 0.016415   | 0.016415   |   0.0 | 43.88
+Sort    | 0.0015781  | 0.0015781  | 0.0015781  |   0.0 |  4.22
+Comm    | 0.00099113 | 0.00099113 | 0.00099113 |   0.0 |  2.65
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.0042497  | 0.0042497  | 0.0042497  |   0.0 | 10.56
-MPI Sync| 5.0079e-05 | 5.0079e-05 | 5.0079e-05 |   0.0 |  0.12
-Other   |            | 5.273e-05  |            |       |  0.13
+Output  | 0.00032225 | 0.00032225 | 0.00032225 |   0.0 |  0.86
+MPI Sync| 5.9577e-05 | 5.9577e-05 | 5.9577e-05 |   0.0 |  0.16
+Other   |            | 5.622e-05  |            |       |  0.15
 
 Particle moves    = 960000 (0.96M)
-Cells touched     = 4524642 (4.52M)
+Cells touched     = 4526519 (4.53M)
 Particle comms    = 0 (0K)
-Boundary collides = 271602 (0.272M)
+Boundary collides = 272334 (0.272M)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 929827 (0.93M)
-Collide occurs    = 674470 (0.674M)
+Collide attempts  = 928988 (0.929M)
+Collide occurs    = 674888 (0.675M)
 Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 2.38568e+07
+Particle-moves/CPUsec/proc: 2.56623e+07
 Particle-moves/step: 32000
-Cell-touches/particle/step: 4.71317
+Cell-touches/particle/step: 4.71512
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
-Particle fraction colliding with boundary: 0.282919
+Particle fraction colliding with boundary: 0.283681
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 0.96857
-Collisions/particle/step: 0.702573
+Collision-attempts/particle/step: 0.967696
+Collisions/particle/step: 0.703008
 Reactions/particle/step: 0
 
 Particles: 32000 ave 32000 max 32000 min
@@ -151,148 +153,59 @@ Memory usage per proc in Mbytes:
   modify    (ave,min,max) = 0 0 0
   total     (ave,min,max) = 4.70129 4.70129 4.70129
 Step CPU Np Natt Ncoll c_temp 
-      30            0    32000    32198    22574    273.18047 
-      40  0.004629053    32000     2844     2239    273.18047 
-      50  0.008857841    32000     2967     2260    273.18047 
-      60  0.013207177    32000     2981     2252    273.18047 
-      70  0.017621465    32000     3030     2250    273.18047 
-      80  0.021936299    32000     3076     2309    273.18047 
-      90  0.026234231    32000     3077     2263    273.18047 
-     100  0.030455896    32000     3061     2260    273.18047 
-     110   0.03478386    32000     3060     2249    273.18047 
-     120  0.039054972    32000     3090     2256    273.18047 
-     130  0.043298288    32000     3144     2225    273.18047 
-     140  0.047539159    32000     3117     2273    273.18047 
-     150  0.051798469    32000     3117     2241    273.18047 
-     160  0.056051073    32000     3136     2286    273.18047 
-     170  0.060337132    32000     3166     2290    273.18047 
-     180  0.064601121    32000     3158     2230    273.18047 
-     190  0.068836684    32000     3131     2218    273.18047 
-     200  0.073078254    32000     3193     2269    273.18047 
-     210  0.077343919    32000     3161     2223    273.18047 
-     220  0.081607628    32000     3168     2234    273.18047 
-     230  0.085889776    32000     3144     2209    273.18047 
-     240  0.090083783    32000     3164     2285    273.18047 
-     250  0.094337365    32000     3181     2297    273.18047 
-     260  0.098589551    32000     3189     2294    273.18047 
-     270   0.10287896    32000     3242     2316    273.18047 
-     280   0.10713108    32000     3145     2179    273.18047 
-     290   0.11134897    32000     3250     2303    273.18047 
-     300   0.11564823    32000     3233     2236    273.18047 
-     310    0.1199419    32000     3226     2300    273.18047 
-     320   0.12421406    32000     3257     2300    273.18047 
-     330   0.12847009    32000     3220     2248    273.18047 
-     340    0.1327477    32000     3265     2338    273.18047 
-     350   0.13703899    32000     3236     2294    273.18047 
-     360   0.14131493    32000     3238     2296    273.18047 
-     370   0.14555098    32000     3218     2237    273.18047 
-     380   0.14976978    32000     3228     2315    273.18047 
-     390     0.154039    32000     3189     2208    273.18047 
-     400   0.15833023    32000     3248     2252    273.18047 
-     410     0.162601    32000     3204     2223    273.18047 
-     420   0.16684906    32000     3216     2244    273.18047 
-     430   0.17106835    32000     3285     2304    273.18047 
-     440   0.17534917    32000     3258     2286    273.18047 
-     450   0.17961749    32000     3275     2290    273.18047 
-     460   0.18388651    32000     3213     2207    273.18047 
-     470   0.18815378    32000     3265     2273    273.18047 
-     480   0.19246149    32000     3231     2218    273.18047 
-     490   0.19672226    32000     3243     2244    273.18047 
-     500    0.2010341    32000     3265     2273    273.18047 
-     510   0.20531478    32000     3260     2271    273.18047 
-     520   0.20956117    32000     3258     2223    273.18047 
-     530    0.2138415    32000     3266     2317    273.18047 
-     540   0.21814886    32000     3261     2228    273.18047 
-     550   0.22246593    32000     3301     2253    273.18047 
-     560   0.22672824    32000     3244     2207    273.18047 
-     570   0.23095375    32000     3298     2293    273.18047 
-     580   0.23522786    32000     3251     2256    273.18047 
-     590   0.23950393    32000     3272     2208    273.18047 
-     600   0.24374934    32000     3266     2258    273.18047 
-     610   0.24798959    32000     3273     2280    273.18047 
-     620   0.25225749    32000     3307     2292    273.18047 
-     630   0.25649787    32000     3276     2252    273.18047 
-     640    0.2607782    32000     3313     2279    273.18047 
-     650   0.26503444    32000     3254     2250    273.18047 
-     660   0.26929067    32000     3301     2232    273.18047 
-     670   0.27357429    32000     3264     2252    273.18047 
-     680   0.27791364    32000     3296     2279    273.18047 
-     690   0.28233246    32000     3271     2208    273.18047 
-     700   0.28675611    32000     3325     2293    273.18047 
-     710    0.2911477    32000     3251     2271    273.18047 
-     720   0.29553398    32000     3264     2225    273.18047 
-     730   0.29991971    32000     3252     2217    273.18047 
-     740   0.30432254    32000     3265     2212    273.18047 
-     750   0.30871364    32000     3292     2268    273.18047 
-     760   0.31314455    32000     3301     2243    273.18047 
-     770   0.31754983    32000     3326     2266    273.18047 
-     780   0.32192941    32000     3350     2339    273.18047 
-     790   0.32633001    32000     3374     2303    273.18047 
-     800    0.3307209    32000     3340     2311    273.18047 
-     810   0.33515307    32000     3312     2275    273.18047 
-     820   0.33953432    32000     3315     2290    273.18047 
-     830    0.3439271    32000     3254     2258    273.18047 
-     840   0.34833824    32000     3310     2270    273.18047 
-     850   0.35274303    32000     3284     2234    273.18047 
-     860   0.35712541    32000     3335     2262    273.18047 
-     870    0.3615566    32000     3356     2257    273.18047 
-     880   0.36595929    32000     3340     2300    273.18047 
-     890   0.37034068    32000     3353     2294    273.18047 
-     900   0.37605585    32000     3327     2294    273.18047 
-     910   0.38049472    32000     3292     2260    273.18047 
-     920   0.38490692    32000     3345     2269    273.18047 
-     930   0.38933454    32000     3329     2257    273.18047 
-     940   0.39376713    32000     3348     2313    273.18047 
-     950   0.39817527    32000     3354     2261    273.18047 
-     960   0.40259976    32000     3320     2260    273.18047 
-     970   0.40705141    32000     3319     2256    273.18047 
-     980   0.41148882    32000     3316     2198    273.18047 
-     990   0.41592944    32000     3283     2236    273.18047 
-    1000   0.42033444    32000     3318     2245    273.18047 
-    1010   0.42478602    32000     3328     2282    273.18047 
-    1020   0.42916322    32000     3348     2234    273.18047 
-    1030   0.43358925    32000     3321     2264    273.18047 
-Loop time of 0.433599 on 1 procs for 1000 steps with 32000 particles
-Performance: 2306.277 timesteps/s, 73.801 Mparticle-step/s
+      30            0    32000    32055    22526    273.18047 
+     100  0.019285869    32000     3105     2258    273.18047 
+     200  0.046603907    32000     3176     2228    273.18047 
+     300  0.075376753    32000     3189     2257    273.18047 
+     400   0.10334467    32000     3280     2302    273.18047 
+     500   0.13154062    32000     3232     2268    273.18047 
+     600    0.1598868    32000     3257     2267    273.18047 
+     700   0.18863073    32000     3279     2265    273.18047 
+     800   0.21531628    32000     3318     2300    273.18047 
+     900   0.24294749    32000     3319     2309    273.18047 
+    1000   0.27230135    32000     3313     2261    273.18047 
+    1030   0.28347962    32000     3298     2255    273.18047 
+Loop time of 0.283491 on 1 procs for 1000 steps with 32000 particles
+Performance: 3527.443 timesteps/s, 112.878 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.11466    | 0.11466    | 0.11466    |   0.0 | 26.44
-Coll    | 0.11573    | 0.11573    | 0.11573    |   0.0 | 26.69
-Sort    | 0.035953   | 0.035953   | 0.035953   |   0.0 |  8.29
-Comm    | 0.026294   | 0.026294   | 0.026294   |   0.0 |  6.06
+Move    | 0.097706   | 0.097706   | 0.097706   |   0.0 | 34.47
+Coll    | 0.11141    | 0.11141    | 0.11141    |   0.0 | 39.30
+Sort    | 0.036599   | 0.036599   | 0.036599   |   0.0 | 12.91
+Comm    | 0.026284   | 0.026284   | 0.026284   |   0.0 |  9.27
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.13758    | 0.13758    | 0.13758    |   0.0 | 31.73
-MPI Sync| 0.0017975  | 0.0017975  | 0.0017975  |   0.0 |  0.41
-Other   |            | 0.001592   |            |       |  0.37
+Output  | 0.0074171  | 0.0074171  | 0.0074171  |   0.0 |  2.62
+MPI Sync| 0.0019369  | 0.0019369  | 0.0019369  |   0.0 |  0.68
+Other   |            | 0.002135   |            |       |  0.75
 
 Particle moves    = 32000000 (32M)
-Cells touched     = 43885752 (43.9M)
+Cells touched     = 43882733 (43.9M)
 Particle comms    = 0 (0K)
-Boundary collides = 905758 (0.906M)
+Boundary collides = 906943 (0.907M)
 Boundary exits    = 0 (0K)
 SurfColl checks   = 0 (0K)
 SurfColl occurs   = 0 (0K)
 Surf reactions    = 0 (0K)
-Collide attempts  = 3236047 (3.24M)
-Collide occurs    = 2259119 (2.26M)
+Collide attempts  = 3236880 (3.24M)
+Collide occurs    = 2259897 (2.26M)
 Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 7.38009e+07
+Particle-moves/CPUsec/proc: 1.12878e+08
 Particle-moves/step: 32000
-Cell-touches/particle/step: 1.37143
+Cell-touches/particle/step: 1.37134
 Particle comm iterations/step: 1
 Particle fraction communicated: 0
-Particle fraction colliding with boundary: 0.0283049
+Particle fraction colliding with boundary: 0.028342
 Particle fraction exiting boundary: 0
 Surface-checks/particle/step: 0
 Surface-collisions/particle/step: 0
 Surf-reactions/particle/step: 0
-Collision-attempts/particle/step: 0.101126
-Collisions/particle/step: 0.0705975
+Collision-attempts/particle/step: 0.101153
+Collisions/particle/step: 0.0706218
 Reactions/particle/step: 0
 
 Particles: 32000 ave 32000 max 32000 min
