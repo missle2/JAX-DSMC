@@ -31,7 +31,19 @@ linear in it, and the response is at rate dt ~ 0.006):
 at two (h, set)s: (0.05, every cell but the slivers, |r| ~ 55 -- the adjoint gives them ~0) and
 (0.1, the 52 cells with |r| <= 4).  The adjoint's prediction for each set is sum_c wv_c r_c
 over it, wv the ratemaps' g_c V_c (control-independent: the forward's).  Rows to
-``splitlin_<gate>_s<a>-<b>.jsonl``.
+``splitlin_<gate>_s<a>-<b>.jsonl``.  Result: the volume channel closes (radius w0.05 -0.070 +-
+0.010, v0.05 -0.081 +- 0.012, w0.1 -0.053 +- 0.007 against -0.080 / -0.080 / -0.042) -- the
+excess is the wall's.
+
+``--switch`` (2026-11-28): the FD of what the adjoint differentiates -- the state at the
+capture's start held fixed.  The forward runs at p0 to ``switch`` steps before the end, then
+at p0 +- h from that state (EM.forward's warm start, the same absolute steps and keys), for
+the last L in :data:`SWITCH_LAGS` steps (300: c10_spec's capture, 1000: c10_spec_h1000's).  The
+particles the moved body covers are pushed out along the normal (``_pushed``: O(h) of them
+moved O(h), an O(h^2) change; removing them, ``_carried``'s rule, would be O(h)).  If the FD at
+L = 1000 reads the h1000 adjoint (0.553-0.565) the adjoint is right for its horizon and the
+excess is in the pre-capture state; if it reads the full FD (0.507) the bug is in the
+captured dynamics.  Rows to ``splitsw_<gate>_s<a>-<b>.jsonl``.
 """
 
 from __future__ import annotations
@@ -61,6 +73,8 @@ _BUILD = EM.build
 SWAP = {}
 LIN_MAX = 0.7  # the largest relative change of a perturbed cell's 1 / V
 LIN_RUNS = ((0.05, "w"), (0.05, "v"), (0.1, "w"))
+SWITCH_LAGS = (300, 1000)
+_CARRIED = EM._carried
 
 
 def build_swapped(cfg, parameter, value, steps, body=None):
@@ -108,6 +122,56 @@ def linear_volumes(v0, r, h, form):
     return {s: jnp.asarray(v0 * (1.0 + s * hr)) for s in (1, -1)}
 
 
+def _pushed(state, cstate, mesh, fresh, grid):
+    """``EM._carried`` with the covered particles pushed out along the normal (a Newton step
+    on the level set, twice) instead of removed; any still inside are then removed."""
+    x = state.x
+    for _ in range(2):
+        phi, g = levelset_mod.value_and_grad(mesh.body, x)
+        step = jnp.where(phi < 0.0, (1e-9 - phi) / jnp.sum(g * g, axis=-1), 0.0)
+        x = x + step[:, None] * g
+    return _CARRIED(dataclasses.replace(state, x=x), cstate, mesh, fresh, grid)
+
+
+def objective_switched(cfg, parameter, value, key, lag, restart):
+    """The windowed objective of the run at ``value`` warm-started from ``restart`` (the
+    state ``lag`` steps before the end)."""
+    run = {**cfg, "restart_steps": lag - cfg["steps"]}
+    _a, _b, diag, _r, tallies, st = EM.forward(run, parameter, value, key, False, restart=restart)
+    EM._check(diag)
+    scale_r = float(st["params"].fnum[0]) / (cfg["window"] * float(st["params"].dt))
+    return EM.objective_value(cfg, tallies, st["static"].D, scale_r)
+
+
+def main_switch(args, cfg, parameter, seed_start, p0, h):
+    EM._carried = _pushed
+    out = VG.OUT_DIR / f"splitsw_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
+    done = set()
+    if out.exists():
+        done = {json.loads(line)["seed"] for line in out.read_text().splitlines()}
+    for seed in range(*args.seeds):
+        if seed in done:
+            continue
+        key = jax.random.key(seed_start + seed)
+        t0 = time.time()
+        row = {"gate": args.gate, "parameter": parameter, "seed": seed, "h": h}
+        for lag in SWITCH_LAGS:
+            switch = cfg["warmup"] + cfg["steps"] - lag
+            pre = {**cfg, "warmup": switch - 1, "steps": 1}
+            restart = EM.forward(pre, parameter, p0, key, False)[-1]["final"]
+            covered = int(jnp.sum(restart[0].alive & levelset_mod.inside(
+                EM.build(cfg, parameter, p0 + h, 1)[1].body, restart[0].x)))  # fmt: skip
+            jp = objective_switched(cfg, parameter, p0 + h, key, lag, restart)
+            jm = objective_switched(cfg, parameter, p0 - h, key, lag, restart)
+            row[f"fd_L{lag}"] = (jp - jm) / (2 * h)
+            row[f"j_L{lag}"] = [jp, jm]
+            row[f"covered_L{lag}"] = covered
+        row["seconds"] = time.time() - t0
+        print(json.dumps(row), flush=True)
+        with out.open("a") as fh:
+            fh.write(json.dumps(row) + "\n")
+
+
 def objective_with(cfg, parameter, value, key, volume):
     SWAP["volume"] = volume
     try:
@@ -122,12 +186,15 @@ def main(argv=None):
     ap.add_argument("--seeds", type=int, nargs=2, required=True, help="first, end (exclusive)")
     ap.add_argument("--h", type=float, default=None, help="FD step (default: the gate's first)")
     ap.add_argument("--linear", action="store_true", help="the linearised volume channel")
+    ap.add_argument("--switch", action="store_true", help="the FD from the captured start")
     args = ap.parse_args(argv)
     cfg, parameter, fd_steps, seed_start, _rows = V.gate_config(args.gate)
     h = args.h or fd_steps[0]
     p0 = float(EM.nominal(cfg, parameter))
     if args.linear:
         return main_linear(args, cfg, parameter, seed_start, p0)
+    if args.switch:
+        return main_switch(args, cfg, parameter, seed_start, p0, h)
     EM.build = build_swapped
     vols = {s: volume_at(cfg, parameter, p0 + s * h) for s in (-1.0, 0.0, 1.0)}
     dv = np.asarray(vols[1.0] - vols[-1.0])

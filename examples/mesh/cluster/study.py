@@ -1643,6 +1643,19 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _splitsw_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``splitsw`` (2026-11-28): splitlin closed the volume channel, so the radius excess is the
+    wall's.  ``split_fd.py --switch``: the FD with the state at the capture's start held fixed
+    (run at p0 to 300 / 1000 steps before the end, then at p0 +- h) -- what the adjoint
+    differentiates, against the h300 / h1000 adjoints.  Radius seeds 0-31, cos 2 theta 0-15;
+    ~2.4 full forwards per seed.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/split_fd.py --switch"
+    jobs = {f"splitsw_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)}
+    jobs |= {f"splitsw_m2_s{a}": f"{run} --gate c10_spec_m2 --seeds {a} {a + 8}" for a in (0, 8)}
+    return jobs
+
+
 def _splitlin_jobs(gpus_per_node: int) -> dict[str, str]:
     """``splitlin`` (2026-11-28): splitfd at h = 0.1 was not a derivative (sliver cells at V = 0
     with particles in them, wall + vol - tot = -0.055 +- 0.012).  ``split_fd.py --linear``: the
@@ -1919,6 +1932,7 @@ NEW_GROUPS = {
     "knnlong": _knnlong_jobs,
     "splitfd": _splitfd_jobs,
     "splitlin": _splitlin_jobs,
+    "splitsw": _splitsw_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,
