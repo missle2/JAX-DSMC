@@ -46,6 +46,13 @@ def main():
         for code in ("sparta", "jax"):
             r = matrix.mk_run(a.platform, code, deck, n, 1, 1, cfg)
             r.reps, r.steps, r.est_s = 1, a.steps, 600.0
+            if code == "jax":
+                # command buffers off: XLA runs the step loop as a CUDA graph with conditional
+                # (while) nodes, whose kernels Nsight does not trace even with graph-node tracing
+                # (L40 profiles: 45 setup kernels, none from the loop, 2026-11-28).  Tuning measured
+                # them at 0.98-1.01x for this code, so the kernel mix is representative.
+                xf = (r.env.get("XLA_FLAGS", "") + " --xla_gpu_enable_command_buffer=").strip()
+                r.env = dict(r.env, XLA_FLAGS=xf)
             tag = f"{code}_{deck}_{a.particles}"
             rep = f"${{RESULTS_DIR}}/profile/{tag}"
             # --cuda-graph-trace=node: XLA launches most of a step as CUDA graphs (command buffers),
