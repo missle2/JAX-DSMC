@@ -59,8 +59,19 @@ echo "[sync_logs] ${nm} root log(s) new/updated"
 
 # 2. results (rows + run logs), additive
 if [ -d "${BENCH_ROOT}/results" ]; then
-  rsync -a "${BENCH_ROOT}/results/" "${DEST}/results/"
+  # no profiler databases (nsys .sqlite/.nsys-rep, 50-160 MB: GitHub rejects > 100 MB, 2026-11-28)
+  # -- their CSV summaries come along; the reports stay in ${BENCH_ROOT}/results
+  rsync -a --max-size="${SYNC_MAX_MB:-20}M" --exclude '*.sqlite' --exclude '*.nsys-rep' --exclude '*.qdstrm' \
+    "${BENCH_ROOT}/results/" "${DEST}/results/"
   echo "[sync_logs] results: $(find "${DEST}/results" -name rows.jsonl | wc -l) rows.jsonl, $(du -sh "${DEST}/results" | cut -f1)"
+fi
+
+# 2b. nothing large in the commit, whatever put it there (an earlier sync, a manual copy)
+big="$(find "${DEST}" -type f -size +"${SYNC_MAX_MB:-20}"M)"
+if [ -n "${big}" ]; then
+  echo "[sync_logs] removing files > ${SYNC_MAX_MB:-20} MB from ${DEST} (originals stay in ${BENCH_ROOT}):"
+  echo "${big}" | sed 's/^/    /'
+  echo "${big}" | xargs rm -f
 fi
 
 # 3. commit just cluster_logs/<site>, then publish
