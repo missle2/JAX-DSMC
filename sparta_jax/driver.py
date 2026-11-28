@@ -214,17 +214,17 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
     every = deck.stats_every
     t_compile = 0.0
 
-    def exe_for(n):
+    def exe_for(n, LM):
         nonlocal t_compile
-        key = ("decomp", dec.cfg, dec.layout, dec.L, dec.M, n, nrank)
+        key = ("decomp", dec.cfg, dec.layout, LM, n, nrank)
         if key not in _EXECUTABLES:
             t0 = time.perf_counter()
-            fn = DD._run_fn(dec.cfg, dec.layout, dec.L, dec.M, n, dec.mesh, DD._spec_key(dec.consts))
+            fn = DD._run_fn(dec.cfg, dec.layout, LM[0], LM[1], n, dec.mesh, DD._spec_key(dec.consts))
             _EXECUTABLES[key] = fn.lower(state, dec.consts, seeds, jnp.int32(0), jnp.float64(deck.runs[0].dt)).compile()
             t_compile += time.perf_counter() - t0
         return _EXECUTABLES[key]
 
-    exe_for(every)
+    exe_for(every, dec.buffers(deck.runs[-1].dt))
     out = {
         "deck": deck.name,
         "x": deck.x,
@@ -239,6 +239,7 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
         "bdim": dec.layout.bdim,
         "L": dec.L,
         "M": dec.M,
+        "LM_runs": [dec.buffers(r.dt) for r in deck.runs],
         "backend": jax.default_backend(),
         "device_kind": jax.devices()[0].device_kind,
         "compile_s": t_compile,
@@ -255,7 +256,8 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
             state = DD.reset_vremax(dec, state)
         plan = chunk_plan(r.nsteps, every)
         nchunk, ends = len(plan), np.cumsum(plan)
-        exes = {n: exe_for(n) for n in set(plan)}  # compiled before the timer starts
+        LM = dec.buffers(r.dt)  # migration buffers for this run's dt
+        exes = {n: exe_for(n, LM) for n in set(plan)}  # compiled before the timer starts
         out["compile_s"] = t_compile
         diag0 = jax.device_get(DD.diagnostics(dec, state))
         jax.block_until_ready(state)

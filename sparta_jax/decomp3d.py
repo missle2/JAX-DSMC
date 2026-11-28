@@ -271,6 +271,10 @@ class Decomp:
     M: int
     host: dict  # per-rank host summaries (counts)
 
+    def buffers(self, dt):
+        """Migration buffer sizes (L, M) for steps of ``dt``."""
+        return _buffers(self.host["flux"], self.cfg.capacity, dt)
+
 
 def _devices(nrank):
     devs = jax.devices()
@@ -292,16 +296,10 @@ def build(deck, nrank, geo=None, layout=None, headroom=None, **cfg_overrides) ->
         headroom = 1.5 if deck.emit else 1.06
     cap = int(n_rank.max() * headroom + 8 * math.sqrt(n_rank.max() + 1) + 1024)
     cap = S._round_up(cap, 1024)
-    # migration buffers from the largest per-step move across a brick face
+    # migration buffers: per run, from that run's dt (Decomp.buffers); L, M here are the largest
     dt = max(r.dt for r in deck.runs)
-    vscale = geo.vscale
-    frac = [
-        (abs(deck.vstream[a]) + 2.0 * vscale) * dt / (grid.h[a] * bdim[a]) if layout.P[a] > 1 else 0.0
-        for a in range(3)
-    ]
-    L = S._round_up(int(cap * min(1.0, 2.0 * sum(frac)) + 1024), 256)
-    M = S._round_up(int(cap * min(1.0, 2.0 * max(frac + [0.0])) + 512), 256)
-    M = min(M, L)
+    flux = _face_flux(deck, geo, layout)
+    L, M = _buffers(flux, cap, dt)
     # uniform static config: from one brick, then the maxima over ranks
     T = max((0 if t["tasks"] is None else len(t["tasks"][0])) for t in tables)
     cfg, consts1, _ = S.make(deck, geo, capacity=cap, brick=(layout.offset(0), bdim), **cfg_overrides)
@@ -340,8 +338,33 @@ def build(deck, nrank, geo=None, layout=None, headroom=None, **cfg_overrides) ->
         task_face=None if not deck.emit else stacked(lambda r: pad_tasks(r, 1, 0), np.int32),
         task_rate=None if not deck.emit else stacked(lambda r: pad_tasks(r, 2, 0.0), np.float64),
     )
-    host = {"n_rank": n_rank, "capacity": cap, "L": L, "M": M, "layout": layout.P}
+    host = {"n_rank": n_rank, "capacity": cap, "L": L, "M": M, "layout": layout.P, "flux": flux}
     return Decomp(deck=deck, geo=geo, layout=layout, cfg=cfg, consts=consts, mesh=mesh, L=L, M=M, host=host)
+
+
+def _face_flux(deck, geo, layout):
+    """Expected fraction of a brick's particles crossing its two faces normal to each axis, per
+    unit time: mean |v_a| / brick width, mean |v_a| ~ |u_a| + vscale/sqrt(pi) (Maxwellian)."""
+    grid, bdim = geo.grid, layout.bdim
+    return [
+        (abs(deck.vstream[a]) + geo.vscale / math.sqrt(math.pi)) / (grid.h[a] * bdim[a]) if layout.P[a] > 1 else 0.0
+        for a in range(3)
+    ]
+
+
+def _buffers(flux, cap, dt):
+    """(L, M): leavers per device and rows per direction per axis for steps of ``dt`` -- 2x the
+    expected flux plus a Poisson allowance.  Overflow is counted and raises (never silent).
+    (2026-11-28: sizing by the largest run's dt -- in.collide's 7e-8 equilibration, 10x the timed
+    dt -- and vstream + 2 vscale made the timed run's buffers 30-70x the traffic: 49 % / 27 %
+    per-GPU efficiency for collide / sphere on 4 A100s.)"""
+    def size(frac, extra):
+        mean = cap * min(1.0, frac * dt)
+        return int(min(cap, 2.0 * mean + 8.0 * math.sqrt(mean + 1.0)) + extra)
+
+    L = S._round_up(size(sum(flux), 1024), 256)
+    M = S._round_up(size(max(flux + [0.0]), 512), 256)
+    return L, min(M, L)
 
 
 def _consts_spec(consts: S.Consts):
@@ -451,7 +474,9 @@ def run(dec: Decomp, state, step0, dt, seeds, nsteps):
 
 def rank_seeds(dec: Decomp, seed):
     """Independent per-rank stream seeds (rng.mix64 of (seed, rank))."""
-    s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+    with np.errstate(over="ignore"):  # uint64 wrap-around is intended
+        s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)],
+                     np.uint64)
     return jax.make_array_from_callback((dec.layout.nrank,), NamedSharding(dec.mesh, P(AXIS)), lambda idx: s[idx])
 
 
