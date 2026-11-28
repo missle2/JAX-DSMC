@@ -4,7 +4,7 @@
     python3 bench/pick_best.py --platform pm-gpu        # rows found as matrix.py finds them
 
 Per code and per tuned deck (collide, sphere), the fastest variant relative to the baseline
-(SPARTA "kk_default" / "mpi128", JAX "jax" / "jaxcpu_8x16"); decks without tuning rows (free)
+(SPARTA "kk_default" / "mpi128", JAX "jax" / "jaxcpu_1x128"); decks without tuning rows (free)
 take the best geometric mean over the tuned decks.  Multi-GPU JAX layout variants (jax_node*)
 are scored against jax_node, separately from the single-GPU knobs, and applied on top of them.  A variant must beat the baseline by
 at least ``--min-gain`` (default 3 %, about the rep-to-rep spread) to replace it.  The settings
@@ -97,7 +97,7 @@ def main():
             e["cpu_layout"] = [r.ranks_per_node, r.threads]
         return e
 
-    for code, base in (("sparta", "kk_default" if gpu else "mpi128"), ("jax", "jax" if gpu else "jaxcpu_8x16")):
+    for code, base in (("sparta", "kk_default" if gpu else "mpi128"), ("jax", "jax" if gpu else "jaxcpu_1x128")):
         # global particle/reorder competes like any setting: SPARTA's own GPU decks use it, and it
         # changes only the particles' memory order (2026-11-28; earlier excluded as a deck edit)
         cands = {v for v, r in tune.items() if r.code == code}

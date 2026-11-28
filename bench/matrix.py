@@ -347,7 +347,7 @@ def _mk_run(platform, code, deck, n, nodes, rpn, cfg):
         return Run(code="jax", deck=deck, particles=n, nodes=nodes, ranks_per_node=rpn, variant=tag,
                    env=env, extra=jc.get("extra", ""))
     # CPU: processes per node x host devices per process (the tuned layout)
-    ppn, dpp = jc.get("cpu_layout", [8, 16])
+    ppn, dpp = jc.get("cpu_layout", [1, 128])
     env = dict(jc.get("env", {}))
     env["XLA_FLAGS"] = (env.get("XLA_FLAGS", "") + f" --xla_force_host_platform_device_count={dpp}").strip()
     return Run(code="jax", deck=deck, particles=n, nodes=nodes, ranks_per_node=ppn, variant=jc.get("tag", "jaxcpu"),
@@ -473,7 +473,11 @@ def runs_tune(platform, rows, cfg):
                 out.append(r)
         # --- sparta_jax CPU: processes x host devices per process, XLA:CPU flags
         nj = 8_000_000
-        for ppn, dpp in ((1, 128), (2, 64), (16, 8), (8, 16), (128, 1), (1, 1)):
+        # layouts: one process with 128 host devices (in-process exchanges), and 1 device for the
+        # per-core figure.  Multi-process layouts (2x64 .. 128x1) are out: JAX's gloo CPU
+        # collectives make every host device a TCP peer -- 128 peers on one node timed out at
+        # init or ran past 3x their estimate (tune-pm-cpu 62160509, 2026-11-28).
+        for ppn, dpp in ((1, 128), (1, 1)):
             for deck in decks:
                 env = {"XLA_FLAGS": f"--xla_force_host_platform_device_count={dpp}"}
                 size = nj if ppn * dpp > 1 else 1_000_000
@@ -487,8 +491,8 @@ def runs_tune(platform, rows, cfg):
             ("jaxcpu_cprefix_sortpairs", "--set collide_mode=prefix --set sort=full"),
         ):
             for deck in decks:
-                env = {"XLA_FLAGS": "--xla_force_host_platform_device_count=16"}
-                r = Run("jax", deck, nj, 1, 8, variant=tag, env=env, extra=extra, reps=1, threads=16)
+                env = {"XLA_FLAGS": "--xla_force_host_platform_device_count=128"}
+                r = Run("jax", deck, nj, 1, 1, variant=tag, env=env, extra=extra, reps=1, threads=128)
                 estimate(r, platform, rows)
                 out.append(r)
         for tag, flags in (
@@ -498,8 +502,8 @@ def runs_tune(platform, rows, cfg):
             ("jaxcpu_split8", "--xla_cpu_parallel_codegen_split_count=8"),
         ):
             for deck in decks:
-                env = {"XLA_FLAGS": f"--xla_force_host_platform_device_count=16 {flags}"}
-                r = Run("jax", deck, nj, 1, 8, variant=tag, env=env, reps=1, threads=16)
+                env = {"XLA_FLAGS": f"--xla_force_host_platform_device_count=128 {flags}"}
+                r = Run("jax", deck, nj, 1, 1, variant=tag, env=env, reps=1, threads=128)
                 estimate(r, platform, rows)
                 out.append(r)
     if pf["gpu"]:
