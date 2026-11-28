@@ -1,0 +1,288 @@
+[runtime] pm-gpu on nid001193: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-11-28T12:48:26-08:00] job 62171379 tune-pm-gpu-n1: 1 node(s) nid001193...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/tune-pm-gpu-n1.plan: 6 runs
+[2026-11-28T12:48:26-08:00] run 1: timeout 729  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck collide --particles 65536K --machine "${MACHINE}" --variant jax_node --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 273, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 251, in run_deck_decomposed
+    per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
+                   ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: need at least one array to concatenate
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 273, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 251, in run_deck_decomposed
+    per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
+                   ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: need at least one array to concatenate
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 273, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 251, in run_deck_decomposed
+    per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
+                   ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: need at least one array to concatenate
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 273, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 251, in run_deck_decomposed
+    per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
+                   ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: need at least one array to concatenate
+W1128 12:48:41.555250 1771869 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:48:41.555227 1771882 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:48:41.555357 1771866 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:48:41.555874 1771883 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+srun: error: nid001193: tasks 0-3: Exited with exit code 1
+srun: Terminating StepId=62171379.0
+[2026-11-28T12:48:43-08:00] run 1 FAILED
+[2026-11-28T12:48:43-08:00] run 1 done in 17 s
+[2026-11-28T12:48:43-08:00] run 2: timeout 1338  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck sphere --particles 65536K --machine "${MACHINE}" --variant jax_node --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 56.56827116000932, "mpsps": 1149.0412997268857, "compile_s": 1.412106964038685}
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 57.09533551894128, "mpsps": 1138.4294410081309, "compile_s": 0.0}
+W1128 12:52:41.846253 1772401 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:52:41.846638 1772431 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:52:41.846790 1772429 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:52:41.847018 1772430 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-28T12:52:43-08:00] run 2 done in 240 s
+[2026-11-28T12:52:43-08:00] run 3: XLA_FLAGS=--xla_gpu_enable_latency_hiding_scheduler=true timeout 729  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck collide --particles 65536K --machine "${MACHINE}" --variant jax_node_lhs --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+Traceback (most recent call last):
+Traceback (most recent call last):
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 273, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 251, in run_deck_decomposed
+    per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
+                   ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+ValueError: need at least one array to concatenate
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 273, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 251, in run_deck_decomposed
+    per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
+                   ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: need at least one array to concatenate
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 273, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 251, in run_deck_decomposed
+    per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
+                   ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: need at least one array to concatenate
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 273, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 251, in run_deck_decomposed
+    per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
+                   ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: need at least one array to concatenate
+W1128 12:52:54.551742 1775088 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:52:54.551948 1775152 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:52:54.551976 1775141 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:52:54.552156 1775155 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+srun: error: nid001193: tasks 1-3: Exited with exit code 1
+srun: Terminating StepId=62171379.2
+[2026-11-28T20:52:55.820] error: *** STEP 62171379.2 ON nid001193 CANCELLED AT 2026-11-28T20:52:55 DUE TO TASK FAILURE ***
+srun: error: nid001193: task 0: Exited with exit code 1
+[2026-11-28T12:52:56-08:00] run 3 FAILED
+[2026-11-28T12:52:56-08:00] run 3 done in 13 s
+[2026-11-28T12:52:56-08:00] run 4: XLA_FLAGS=--xla_gpu_enable_latency_hiding_scheduler=true timeout 1338  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck sphere --particles 65536K --machine "${MACHINE}" --variant jax_node_lhs --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 56.493728322093375, "mpsps": 1150.5574467737918, "compile_s": 1.392377006006427}
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 56.97519938205369, "mpsps": 1140.8298979902067, "compile_s": 0.0}
+W1128 12:56:52.194358 1775629 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:56:52.194341 1775693 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:56:52.194487 1775673 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 12:56:52.194666 1775694 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.80:63731: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-28T12:56:53-08:00] run 4 done in 237 s
+[2026-11-28T12:56:53-08:00] run 5: timeout 729  $(pf_launch 1 4 node) python3 bench/run_bench.py jax --deck collide --particles 65536K --machine "${MACHINE}" --variant jax_node_pernode --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 273, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 251, in run_deck_decomposed
+    per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
+                   ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: need at least one array to concatenate
+srun: error: nid001193: task 0: Exited with exit code 1
+srun: Terminating StepId=62171379.4
+[2026-11-28T12:57:08-08:00] run 5 FAILED
+[2026-11-28T12:57:08-08:00] run 5 done in 15 s
+[2026-11-28T12:57:08-08:00] run 6: timeout 1338  $(pf_launch 1 4 node) python3 bench/run_bench.py jax --deck sphere --particles 65536K --machine "${MACHINE}" --variant jax_node_pernode --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 56.593773741973564, "mpsps": 1148.5235127339172, "compile_s": 1.3498344010440633}
+/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/decomp3d.py:454: RuntimeWarning: overflow encountered in scalar multiply
+  s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)], np.uint64)
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 57.09475521999411, "mpsps": 1138.4410117628086, "compile_s": 0.0}
+[2026-11-28T13:01:09-08:00] run 6 done in 241 s
+[2026-11-28T13:01:09-08:00] 6 runs, 3 failed
