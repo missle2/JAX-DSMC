@@ -1643,6 +1643,20 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _splitlin_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``splitlin`` (2026-11-28): splitfd at h = 0.1 was not a derivative (sliver cells at V = 0
+    with particles in them, wall + vol - tot = -0.055 +- 0.012).  ``split_fd.py --linear``: the
+    volume channel alone, linearised in 1 / V on the adjoint's own dV/dp pattern -- h 0.05 (every
+    cell but the slivers; adjoint -0.080), the same linear in V (curvature), and h 0.1 (the 52
+    cells with |r| <= 4; adjoint -0.042).  Six forwards per seed, radius seeds 0-31, cos 2 theta
+    0-15.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/split_fd.py --linear"
+    jobs = {f"splitlin_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)}
+    jobs |= {f"splitlin_m2_s{a}": f"{run} --gate c10_spec_m2 --seeds {a} {a + 8}" for a in (0, 8)}
+    return jobs
+
+
 def _fitgate_jobs(gpus_per_node: int) -> dict[str, str]:
     """``fitgate`` (2026-10-29): the shape adjoint's fits against central differences at
     transitional conditions, in 2-D (scratch/fitgate/variant_gate.py; results in
@@ -1904,6 +1918,7 @@ NEW_GROUPS = {
     "speclab2": _speclab2_jobs,
     "knnlong": _knnlong_jobs,
     "splitfd": _splitfd_jobs,
+    "splitlin": _splitlin_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,

@@ -16,12 +16,29 @@ pattern's test.  ``--parameter`` defaults to the gate's (radius for c10_spec; mo
 c10_spec_m2, which closes: the control).  Rows to ``splitfd_<gate>_s<a>-<b>.jsonl``.
 
     PYTHONPATH=. python3 scratch/fitgate/split_fd.py --gate c10_spec --seeds 0 8
+
+2026-11-28, after the first run: at h = 0.1 the split is not a derivative -- 8 sliver cells
+reach V = 0 at p0 + h with the body still at p0 (their particles see unbounded attempt rates),
+8 empty cells gain flow at p0 - h with V frozen at 0, and wall + vol missed tot by 0.055 +-
+0.012.  ``--linear``: the volume channel alone, linearised on the adjoint's own pattern
+r_c = (dV_c/dp) / V_c (the smoothed volumes' jvp, shape.volume_cotangent's: it matches the
+forward's small-h secants class by class), perturbed LINEARLY IN 1 / V_c (NTC's attempt means are
+linear in it, and the response is at rate dt ~ 0.006):
+
+    V_c(+-h) = V_c / (1 -+ h r_c)          ("w", over the cells with h |r_c| <= LIN_MAX)
+    V_c(+-h) = V_c (1 +- h r_c)            ("v", the same set: the curvature check)
+
+at two (h, set)s: (0.05, every cell but the slivers, |r| ~ 55 -- the adjoint gives them ~0) and
+(0.1, the 52 cells with |r| <= 4).  The adjoint's prediction for each set is sum_c wv_c r_c
+over it, wv the ratemaps' g_c V_c (control-independent: the forward's).  Rows to
+``splitlin_<gate>_s<a>-<b>.jsonl``.
 """
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import functools
 import json
 import sys
 import time
@@ -35,10 +52,15 @@ import variant_gate as V  # noqa: E402
 import volume_gate as VG  # noqa: E402
 
 from examples import ensemble_mesh as EM  # noqa: E402
+from jax_dsmc import shape  # noqa: E402
+from jax_dsmc.grid import num_cells  # noqa: E402
+from jax_dsmc.mesh import levelset as levelset_mod  # noqa: E402
 
 jax.config.update("jax_enable_x64", True)
 _BUILD = EM.build
 SWAP = {}
+LIN_MAX = 0.7  # the largest relative change of a perturbed cell's 1 / V
+LIN_RUNS = ((0.05, "w"), (0.05, "v"), (0.1, "w"))
 
 
 def build_swapped(cfg, parameter, value, steps, body=None):
@@ -56,6 +78,36 @@ def volume_at(cfg, parameter, value):
     return jnp.asarray(_BUILD(cfg, parameter, value, 1)[0].volume)
 
 
+def _smoothed_volumes(theta, cfg, parameter, grid, ls, x, cell, area, width):
+    coef = EM._coef_of(theta, cfg, parameter, grid)
+    phi = levelset_mod.value(dataclasses.replace(ls, coef=coef), x)
+    flow = 0.5 * (1.0 + jnp.tanh(phi / width))
+    return jax.ops.segment_sum(area * flow, cell, num_segments=num_cells(grid))
+
+
+def volume_pattern(cfg, parameter, p0):
+    """``(V0, r)``: the forward's volumes at ``p0`` and ``r_c = (dV_c/dp) / V_c`` of the
+    adjoint's smoothed volumes (0 where ``V0 = 0``)."""
+    grid, mesh = _BUILD(cfg, parameter, p0, 1)[:2]
+    ls = mesh.body
+    width = ls.h / 4.0
+    cells = shape._near_surface_cells(ls, grid, width)
+    x, cell, area = shape._cell_samples(jnp.asarray(cells[cells >= 0]), grid, 32)
+    f = functools.partial(_smoothed_volumes, cfg=cfg, parameter=parameter, grid=grid, ls=ls,
+                          x=x, cell=cell, area=area, width=width)  # fmt: skip
+    _v, dv = jax.jvp(f, (jnp.float64(p0),), (jnp.float64(1.0),))
+    v0 = np.asarray(grid.volume)
+    return v0, np.where(v0 > 0.0, np.asarray(dv) / np.where(v0 > 0.0, v0, 1.0), 0.0)
+
+
+def linear_volumes(v0, r, h, form):
+    """``{+1, -1: V}``, the perturbed cells ``h |r| <= LIN_MAX``, the rest at ``V0``."""
+    hr = np.where(np.abs(h * r) <= LIN_MAX, h * r, 0.0)
+    if form == "w":
+        return {s: jnp.asarray(v0 / (1.0 - s * hr)) for s in (1, -1)}
+    return {s: jnp.asarray(v0 * (1.0 + s * hr)) for s in (1, -1)}
+
+
 def objective_with(cfg, parameter, value, key, volume):
     SWAP["volume"] = volume
     try:
@@ -69,10 +121,13 @@ def main(argv=None):
     ap.add_argument("--gate", required=True)
     ap.add_argument("--seeds", type=int, nargs=2, required=True, help="first, end (exclusive)")
     ap.add_argument("--h", type=float, default=None, help="FD step (default: the gate's first)")
+    ap.add_argument("--linear", action="store_true", help="the linearised volume channel")
     args = ap.parse_args(argv)
     cfg, parameter, fd_steps, seed_start, _rows = V.gate_config(args.gate)
     h = args.h or fd_steps[0]
     p0 = float(EM.nominal(cfg, parameter))
+    if args.linear:
+        return main_linear(args, cfg, parameter, seed_start, p0)
     EM.build = build_swapped
     vols = {s: volume_at(cfg, parameter, p0 + s * h) for s in (-1.0, 0.0, 1.0)}
     dv = np.asarray(vols[1.0] - vols[-1.0])
@@ -100,6 +155,35 @@ def main(argv=None):
                "fd_vol": (j["vol+"] - j["vol-"]) / (2 * h),
                "fd_tot": (j["tot+"] - j["tot-"]) / (2 * h),
                "objectives": j, "seconds": time.time() - t0}  # fmt: skip
+        print(json.dumps(row), flush=True)
+        with out.open("a") as fh:
+            fh.write(json.dumps(row) + "\n")
+
+
+def main_linear(args, cfg, parameter, seed_start, p0):
+    v0, r = volume_pattern(cfg, parameter, p0)
+    runs = {f"{form}{h:g}": linear_volumes(v0, r, h, form) for h, form in LIN_RUNS}
+    for h, form in LIN_RUNS:
+        n = int(np.sum((np.abs(h * r) <= LIN_MAX) & (r != 0.0)))
+        print(f"{args.gate} {parameter} {form}{h:g}: {n} cells perturbed", flush=True)
+    EM.build = build_swapped
+    out = VG.OUT_DIR / f"splitlin_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
+    done = set()
+    if out.exists():
+        done = {json.loads(line)["seed"] for line in out.read_text().splitlines()}
+    for seed in range(*args.seeds):
+        if seed in done:
+            continue
+        key = jax.random.key(seed_start + seed)
+        t0 = time.time()
+        row = {"gate": args.gate, "parameter": parameter, "seed": seed, "lin_max": LIN_MAX}
+        for h, form in LIN_RUNS:
+            name = f"{form}{h:g}"
+            jp = objective_with(cfg, parameter, p0, key, runs[name][1])
+            jm = objective_with(cfg, parameter, p0, key, runs[name][-1])
+            row[f"fd_{name}"] = (jp - jm) / (2 * h)
+            row[f"j_{name}"] = [jp, jm]
+        row["seconds"] = time.time() - t0
         print(json.dumps(row), flush=True)
         with out.open("a") as fh:
             fh.write(json.dumps(row) + "\n")
