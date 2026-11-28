@@ -51,13 +51,13 @@ create_grid 	    50 $y $z
 create_grid 	    50 80 $z
 create_grid 	    50 80 100
 Created 400000 child grid cells
-  CPU time = 0.0633 secs
-  create/ghost percent = 34.4768 65.5232
+  CPU time = 0.0612729 secs
+  create/ghost percent = 34.6272 65.3728
 
 balance_grid        rcb part
 Balance grid migrated 0 cells
-  CPU time = 0.0386587 secs
-  reassign/sort/migrate/ghost percent = 23.6503 1.42785 14.9872 59.9346
+  CPU time = 0.0393027 secs
+  reassign/sort/migrate/ghost percent = 21.31 1.4012 14.6842 62.6046
 
 species		    ar.species Ar
 mixture		    air Ar vstream 0.0 0.0 0.0 temp 273.15
@@ -68,7 +68,7 @@ global              fnum 7.07043E6
 create_particles    air n $n
 create_particles    air n 4000000
 Created 4000000 particles
-  CPU time = 0.824616 secs
+  CPU time = 0.818225 secs
 
 variable            statsevery index 10
 stats		    ${statsevery}
@@ -89,21 +89,21 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 472.751 472.751 472.751
 Step CPU Np Natt Ncoll c_temp 
        0            0  4000000        0        0    273.17958 
-      30   0.14606248  4000000        0        0    273.17958 
-Loop time of 0.146073 on 1 procs for 30 steps with 4000000 particles
-Performance: 205.377 timesteps/s, 821.509 Mparticle-step/s
+      30   0.14458533  4000000        0        0    273.17958 
+Loop time of 0.144595 on 1 procs for 30 steps with 4000000 particles
+Performance: 207.476 timesteps/s, 829.903 Mparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.12749    | 0.12749    | 0.12749    |   0.0 | 87.28
+Move    | 0.12594    | 0.12594    | 0.12594    |   0.0 | 87.10
 Coll    | 0          | 0          | 0          |   0.0 |  0.00
-Sort    | 0.006097   | 0.006097   | 0.006097   |   0.0 |  4.17
-Comm    | 0.0012266  | 0.0012266  | 0.0012266  |   0.0 |  0.84
+Sort    | 0.0061252  | 0.0061252  | 0.0061252  |   0.0 |  4.24
+Comm    | 0.0012142  | 0.0012142  | 0.0012142  |   0.0 |  0.84
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.011253   | 0.011253   | 0.011253   |   0.0 |  7.70
-MPI Sync| 5.868e-06  | 5.868e-06  | 5.868e-06  |   0.0 |  0.00
-Other   |            | 3.134e-06  |            |       |  0.00
+Output  | 0.011305   | 0.011305   | 0.011305   |   0.0 |  7.82
+MPI Sync| 6.541e-06  | 6.541e-06  | 6.541e-06  |   0.0 |  0.00
+Other   |            | 3.115e-06  |            |       |  0.00
 
 Particle moves    = 120000000 (120M)
 Cells touched     = 592741371 (593M)
@@ -119,7 +119,7 @@ Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 8.21509e+08
+Particle-moves/CPUsec/proc: 8.29903e+08
 Particle-moves/step: 4e+06
 Cell-touches/particle/step: 4.93951
 Particle comm iterations/step: 1
@@ -152,23 +152,23 @@ Memory usage per proc in Mbytes:
   total     (ave,min,max) = 472.751 472.751 472.751
 Step CPU Np Natt Ncoll c_temp 
       30            0  4000000        0        0    273.17958 
-     100  0.096093355  4000000        0        0    273.17958 
-     200   0.22523265  4000000        0        0    273.17958 
-     230    0.2716785  4000000        0        0    273.17958 
-Loop time of 0.271681 on 1 procs for 200 steps with 4000000 particles
-Performance: 736.158 timesteps/s, 2.945 Gparticle-step/s
+     100   0.09473702  4000000        0        0    273.17958 
+     200   0.22282783  4000000        0        0    273.17958 
+     230    0.2688986  4000000        0        0    273.17958 
+Loop time of 0.268901 on 1 procs for 200 steps with 4000000 particles
+Performance: 743.769 timesteps/s, 2.975 Gparticle-step/s
 
 MPI task timing breakdown:
 Section |  min time  |  avg time  |  max time  |%varavg| %total
 ---------------------------------------------------------------
-Move    | 0.20152    | 0.20152    | 0.20152    |   0.0 | 74.18
+Move    | 0.19955    | 0.19955    | 0.19955    |   0.0 | 74.21
 Coll    | 0          | 0          | 0          |   0.0 |  0.00
-Sort    | 0.031839   | 0.031839   | 0.031839   |   0.0 | 11.72
-Comm    | 0.0048694  | 0.0048694  | 0.0048694  |   0.0 |  1.79
+Sort    | 0.031833   | 0.031833   | 0.031833   |   0.0 | 11.84
+Comm    | 0.0048612  | 0.0048612  | 0.0048612  |   0.0 |  1.81
 Modify  | 0          | 0          | 0          |   0.0 |  0.00
-Output  | 0.03343    | 0.03343    | 0.03343    |   0.0 | 12.30
-MPI Sync| 1.1077e-05 | 1.1077e-05 | 1.1077e-05 |   0.0 |  0.00
-Other   |            | 7.41e-06   |            |       |  0.00
+Output  | 0.032638   | 0.032638   | 0.032638   |   0.0 | 12.14
+MPI Sync| 1.1793e-05 | 1.1793e-05 | 1.1793e-05 |   0.0 |  0.00
+Other   |            | 7.863e-06  |            |       |  0.00
 
 Particle moves    = 800000000 (800M)
 Cells touched     = 1115159091 (1.12B)
@@ -184,7 +184,7 @@ Reactions         = 0 (0K)
 Particles stuck   = 0
 Axisymm bad moves = 0
 
-Particle-moves/CPUsec/proc: 2.94463e+09
+Particle-moves/CPUsec/proc: 2.97508e+09
 Particle-moves/step: 4e+06
 Cell-touches/particle/step: 1.39395
 Particle comm iterations/step: 1

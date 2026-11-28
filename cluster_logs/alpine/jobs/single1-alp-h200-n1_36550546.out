@@ -1,0 +1,696 @@
+[runtime] alp-h200 on c3gpu-g5-u1: jax env /projects/aaja8389/jax-env-313 (0.12.1), spa /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa
+[2026-11-28T14:27:13-07:00] job 36550546 single1-alp-h200-n1: 1 node(s) c3gpu-g5-u1...
+plan /projects/aaja8389/JAX-DSMC-sparta/bench/plans/alp-h200/single1-alp-h200-n1.plan: 68 runs
+[2026-11-28T14:27:13-07:00] run 1: timeout 360  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 32K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.32K.1 -screen none -v x 10 -v y 16 -v z 20 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 32000, "procs": 1, "loop_time": 0.0964788, "mpsps": 331.6790839023703}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.32K.1.r1 -screen none -v x 10 -v y 16 -v z 20 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 32000, "procs": 1, "loop_time": 0.0959152, "mpsps": 333.62803810032193}
+[2026-11-28T14:27:24-07:00] run 1 done in 11 s
+[2026-11-28T14:27:24-07:00] run 2: timeout 360  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 64K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.64K.1 -screen none -v x 16 -v y 20 -v z 20 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 64000, "procs": 1, "loop_time": 0.105732, "mpsps": 605.3039760904929}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.64K.1.r1 -screen none -v x 16 -v y 20 -v z 20 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 64000, "procs": 1, "loop_time": 0.106933, "mpsps": 598.5056063142341}
+[2026-11-28T14:27:39-07:00] run 2 done in 15 s
+[2026-11-28T14:27:39-07:00] run 3: timeout 360  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 128K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.128K.1 -screen none -v x 20 -v y 20 -v z 32 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 128000, "procs": 1, "loop_time": 0.118844, "mpsps": 1077.0421729325838}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.128K.1.r1 -screen none -v x 20 -v y 20 -v z 32 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 128000, "procs": 1, "loop_time": 0.118799, "mpsps": 1077.4501468867584}
+[2026-11-28T14:27:57-07:00] run 3 done in 18 s
+[2026-11-28T14:27:57-07:00] run 4: timeout 361  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 256K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.256K.1 -screen none -v x 25 -v y 32 -v z 32 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 256000, "procs": 1, "loop_time": 0.148753, "mpsps": 1720.9736946481753}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.256K.1.r1 -screen none -v x 25 -v y 32 -v z 32 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 256000, "procs": 1, "loop_time": 0.149571, "mpsps": 1711.5617332236861}
+[2026-11-28T14:28:14-07:00] run 4 done in 17 s
+[2026-11-28T14:28:14-07:00] run 5: timeout 362  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 512K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.512K.1 -screen none -v x 32 -v y 40 -v z 40 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 512000, "procs": 1, "loop_time": 0.228705, "mpsps": 2238.6917645001204}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.512K.1.r1 -screen none -v x 32 -v y 40 -v z 40 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 512000, "procs": 1, "loop_time": 0.228892, "mpsps": 2236.8627999231076}
+[2026-11-28T14:28:28-07:00] run 5 done in 14 s
+[2026-11-28T14:28:28-07:00] run 6: timeout 363  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 1024K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.1024K.1 -screen none -v x 40 -v y 40 -v z 64 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 1024000, "procs": 1, "loop_time": 0.370406, "mpsps": 2764.5340518242147}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.1024K.1.r1 -screen none -v x 40 -v y 40 -v z 64 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 1024000, "procs": 1, "loop_time": 0.371093, "mpsps": 2759.416103240966}
+[2026-11-28T14:28:43-07:00] run 6 done in 15 s
+[2026-11-28T14:28:43-07:00] run 7: timeout 367  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 2048K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.2048K.1 -screen none -v x 50 -v y 64 -v z 64 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 2048000, "procs": 1, "loop_time": 0.648931, "mpsps": 3155.9595704319872}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.2048K.1.r1 -screen none -v x 50 -v y 64 -v z 64 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 2048000, "procs": 1, "loop_time": 0.648604, "mpsps": 3157.550678071674}
+[2026-11-28T14:28:59-07:00] run 7 done in 16 s
+[2026-11-28T14:28:59-07:00] run 8: timeout 374  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 4096K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.4096K.1 -screen none -v x 64 -v y 80 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 4096000, "procs": 1, "loop_time": 1.20318, "mpsps": 3404.3119067803655}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.4096K.1.r1 -screen none -v x 64 -v y 80 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 4096000, "procs": 1, "loop_time": 1.20373, "mpsps": 3402.756432090253}
+[2026-11-28T14:29:21-07:00] run 8 done in 22 s
+[2026-11-28T14:29:21-07:00] run 9: timeout 390  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 8192K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.8192K.1 -screen none -v x 80 -v y 80 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 8192000, "procs": 1, "loop_time": 2.33836, "mpsps": 3503.3100121452635}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.8192K.1.r1 -screen none -v x 80 -v y 80 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 8192000, "procs": 1, "loop_time": 2.33923, "mpsps": 3502.0070707027526}
+[2026-11-28T14:29:45-07:00] run 9 done in 24 s
+[2026-11-28T14:29:45-07:00] run 10: timeout 419  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 16384K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.16384K.1 -screen none -v x 100 -v y 128 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 16384000, "procs": 1, "loop_time": 4.60831, "mpsps": 3555.3163741154567}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.16384K.1.r1 -screen none -v x 100 -v y 128 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 16384000, "procs": 1, "loop_time": 4.60757, "mpsps": 3555.88737664322}
+[2026-11-28T14:30:18-07:00] run 10 done in 33 s
+[2026-11-28T14:30:18-07:00] run 11: timeout 478  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 32768K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.32768K.1 -screen none -v x 128 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 32768000, "procs": 1, "loop_time": 9.2915, "mpsps": 3526.6641554108596}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.32768K.1.r1 -screen none -v x 128 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 32768000, "procs": 1, "loop_time": 9.28839, "mpsps": 3527.844976362965}
+[2026-11-28T14:31:08-07:00] run 11 done in 50 s
+[2026-11-28T14:31:08-07:00] run 12: timeout 596  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.65536K.1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 65536000, "procs": 1, "loop_time": 18.8918, "mpsps": 3469.018304237817}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.65536K.1.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 65536000, "procs": 1, "loop_time": 18.9045, "mpsps": 3466.6878256499776}
+[2026-11-28T14:32:40-07:00] run 12 done in 92 s
+[2026-11-28T14:32:40-07:00] run 13: timeout 852  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 131072K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.131072K.1 -screen none -v x 200 -v y 256 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 131072000, "procs": 1, "loop_time": 39.4507, "mpsps": 3322.425204115517}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.131072K.1.r1 -screen none -v x 200 -v y 256 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 131072000, "procs": 1, "loop_time": 39.4566, "mpsps": 3321.928397277008}
+[2026-11-28T14:35:26-07:00] run 13 done in 166 s
+[2026-11-28T14:35:26-07:00] run 14: timeout 1331  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 262144K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.262144K.1 -screen none -v x 256 -v y 320 -v z 320 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 262144000, "procs": 1, "loop_time": 78.6666, "mpsps": 3332.341807069328}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.free -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.free.alp-h200_kk.262144K.1.r1 -screen none -v x 256 -v y 320 -v z 320 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "free", "particles": 262144000, "procs": 1, "loop_time": 78.6942, "mpsps": 3331.173072475481}
+[2026-11-28T14:40:53-07:00] run 14 done in 327 s
+[2026-11-28T14:40:53-07:00] run 15: timeout 361  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 32K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.32K.1 -screen none -v x 10 -v y 16 -v z 20 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 32000, "procs": 1, "loop_time": 0.190946, "mpsps": 167.58664753385773}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.32K.1.r1 -screen none -v x 10 -v y 16 -v z 20 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 32000, "procs": 1, "loop_time": 0.19034, "mpsps": 168.1202059472523}
+[2026-11-28T14:41:07-07:00] run 15 done in 14 s
+[2026-11-28T14:41:07-07:00] run 16: timeout 361  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 64K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.64K.1 -screen none -v x 16 -v y 20 -v z 20 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 64000, "procs": 1, "loop_time": 0.202946, "mpsps": 315.35482345057306}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.64K.1.r1 -screen none -v x 16 -v y 20 -v z 20 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 64000, "procs": 1, "loop_time": 0.203229, "mpsps": 314.9156862455654}
+[2026-11-28T14:41:19-07:00] run 16 done in 12 s
+[2026-11-28T14:41:19-07:00] run 17: timeout 361  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 128K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.128K.1 -screen none -v x 20 -v y 20 -v z 32 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 128000, "procs": 1, "loop_time": 0.222878, "mpsps": 574.3052252801981}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.128K.1.r1 -screen none -v x 20 -v y 20 -v z 32 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 128000, "procs": 1, "loop_time": 0.223655, "mpsps": 572.3100310746462}
+[2026-11-28T14:41:34-07:00] run 17 done in 15 s
+[2026-11-28T14:41:34-07:00] run 18: timeout 362  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 256K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.256K.1 -screen none -v x 25 -v y 32 -v z 32 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 256000, "procs": 1, "loop_time": 0.27209, "mpsps": 940.8651549119777}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.256K.1.r1 -screen none -v x 25 -v y 32 -v z 32 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 256000, "procs": 1, "loop_time": 0.271897, "mpsps": 941.5330069842624}
+[2026-11-28T14:41:46-07:00] run 18 done in 12 s
+[2026-11-28T14:41:46-07:00] run 19: timeout 363  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 512K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.512K.1 -screen none -v x 32 -v y 40 -v z 40 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 512000, "procs": 1, "loop_time": 0.384663, "mpsps": 1331.0352178400315}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.512K.1.r1 -screen none -v x 32 -v y 40 -v z 40 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 512000, "procs": 1, "loop_time": 0.385028, "mpsps": 1329.7734190760152}
+[2026-11-28T14:42:01-07:00] run 19 done in 15 s
+[2026-11-28T14:42:01-07:00] run 20: timeout 365  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 1024K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.1024K.1 -screen none -v x 40 -v y 40 -v z 64 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 1024000, "procs": 1, "loop_time": 0.595276, "mpsps": 1720.2104569980984}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.1024K.1.r1 -screen none -v x 40 -v y 40 -v z 64 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 1024000, "procs": 1, "loop_time": 0.595597, "mpsps": 1719.2833409167606}
+[2026-11-28T14:42:14-07:00] run 20 done in 13 s
+[2026-11-28T14:42:14-07:00] run 21: timeout 369  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 2048K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.2048K.1 -screen none -v x 50 -v y 64 -v z 64 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 2048000, "procs": 1, "loop_time": 1.00449, "mpsps": 2038.8455833308444}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.2048K.1.r1 -screen none -v x 50 -v y 64 -v z 64 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 2048000, "procs": 1, "loop_time": 1.00424, "mpsps": 2039.3531426750576}
+[2026-11-28T14:42:33-07:00] run 21 done in 19 s
+[2026-11-28T14:42:33-07:00] run 22: timeout 378  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 4096K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.4096K.1 -screen none -v x 64 -v y 80 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 4096000, "procs": 1, "loop_time": 1.81995, "mpsps": 2250.6112805296852}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.4096K.1.r1 -screen none -v x 64 -v y 80 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 4096000, "procs": 1, "loop_time": 1.81908, "mpsps": 2251.6876662928516}
+[2026-11-28T14:42:52-07:00] run 22 done in 19 s
+[2026-11-28T14:42:52-07:00] run 23: timeout 397  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 8192K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.8192K.1 -screen none -v x 80 -v y 80 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 8192000, "procs": 1, "loop_time": 3.50607, "mpsps": 2336.5192366381734}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.8192K.1.r1 -screen none -v x 80 -v y 80 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 8192000, "procs": 1, "loop_time": 3.50718, "mpsps": 2335.779743269521}
+[2026-11-28T14:43:17-07:00] run 23 done in 25 s
+[2026-11-28T14:43:17-07:00] run 24: timeout 436  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 16384K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.16384K.1 -screen none -v x 100 -v y 128 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 16384000, "procs": 1, "loop_time": 6.89759, "mpsps": 2375.3223952134003}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.16384K.1.r1 -screen none -v x 100 -v y 128 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 16384000, "procs": 1, "loop_time": 6.89145, "mpsps": 2377.438710285934}
+[2026-11-28T14:43:56-07:00] run 24 done in 39 s
+[2026-11-28T14:43:56-07:00] run 25: timeout 515  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 32768K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.32768K.1 -screen none -v x 128 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 32768000, "procs": 1, "loop_time": 13.6775, "mpsps": 2395.759458965454}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.32768K.1.r1 -screen none -v x 128 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 32768000, "procs": 1, "loop_time": 13.677, "mpsps": 2395.847042480076}
+[2026-11-28T14:44:56-07:00] run 25 done in 60 s
+[2026-11-28T14:44:56-07:00] run 26: timeout 670  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.65536K.1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 65536000, "procs": 1, "loop_time": 27.6103, "mpsps": 2373.6069510291454}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.65536K.1.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 65536000, "procs": 1, "loop_time": 27.6081, "mpsps": 2373.7960960732535}
+[2026-11-28T14:46:47-07:00] run 26 done in 111 s
+[2026-11-28T14:46:47-07:00] run 27: timeout 1007  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 131072K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.131072K.1 -screen none -v x 200 -v y 256 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 131072000, "procs": 1, "loop_time": 57.2254, "mpsps": 2290.451442890744}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.131072K.1.r1 -screen none -v x 200 -v y 256 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 131072000, "procs": 1, "loop_time": 57.2371, "mpsps": 2289.9832451329644}
+[2026-11-28T14:50:15-07:00] run 27 done in 208 s
+[2026-11-28T14:50:15-07:00] run 28: timeout 1659  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 262144K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.262144K.1 -screen none -v x 256 -v y 320 -v z 320 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 262144000, "procs": 1, "loop_time": 115.365, "mpsps": 2272.3009578294977}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.collide -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.collide.alp-h200_kk.262144K.1.r1 -screen none -v x 256 -v y 320 -v z 320 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "collide", "particles": 262144000, "procs": 1, "loop_time": 115.343, "mpsps": 2272.7343661947407}
+[2026-11-28T14:57:00-07:00] run 28 done in 405 s
+[2026-11-28T14:57:00-07:00] run 29: timeout 366  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 32K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.32K.1 -screen none -v x 10 -v y 16 -v z 20 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 32000, "procs": 1, "loop_time": 0.498556, "mpsps": 63.74272498977046}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.32K.1.r1 -screen none -v x 10 -v y 16 -v z 20 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 32000, "procs": 1, "loop_time": 0.49575, "mpsps": 64.1877034795764}
+[2026-11-28T14:57:15-07:00] run 29 done in 15 s
+[2026-11-28T14:57:15-07:00] run 30: timeout 366  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 64K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.64K.1 -screen none -v x 16 -v y 20 -v z 20 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 64000, "procs": 1, "loop_time": 0.523153, "mpsps": 121.60780880545462}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.64K.1.r1 -screen none -v x 16 -v y 20 -v z 20 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 64000, "procs": 1, "loop_time": 0.521655, "mpsps": 121.99389443214385}
+[2026-11-28T14:57:30-07:00] run 30 done in 15 s
+[2026-11-28T14:57:30-07:00] run 31: timeout 367  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 128K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.128K.1 -screen none -v x 20 -v y 20 -v z 32 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 128000, "procs": 1, "loop_time": 0.639112, "mpsps": 199.48840891737285}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.128K.1.r1 -screen none -v x 20 -v y 20 -v z 32 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 128000, "procs": 1, "loop_time": 0.636511, "mpsps": 200.29850701716072}
+[2026-11-28T14:57:48-07:00] run 31 done in 18 s
+[2026-11-28T14:57:48-07:00] run 32: timeout 370  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 256K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.256K.1 -screen none -v x 25 -v y 32 -v z 32 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 256000, "procs": 1, "loop_time": 0.877593, "mpsps": 290.19672786815755}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.256K.1.r1 -screen none -v x 25 -v y 32 -v z 32 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 256000, "procs": 1, "loop_time": 0.878782, "mpsps": 289.68260046291346}
+[2026-11-28T14:58:06-07:00] run 32 done in 18 s
+[2026-11-28T14:58:06-07:00] run 33: timeout 376  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 512K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.512K.1 -screen none -v x 32 -v y 40 -v z 40 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 512000, "procs": 1, "loop_time": 1.38016, "mpsps": 368.68848104567587}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.512K.1.r1 -screen none -v x 32 -v y 40 -v z 40 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 512000, "procs": 1, "loop_time": 1.38048, "mpsps": 368.63133402874365}
+[2026-11-28T14:58:29-07:00] run 33 done in 23 s
+[2026-11-28T14:58:29-07:00] run 34: timeout 389  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 1024K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.1024K.1 -screen none -v x 40 -v y 40 -v z 64 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 1024000, "procs": 1, "loop_time": 2.42244, "mpsps": 419.89035683030335}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.1024K.1.r1 -screen none -v x 40 -v y 40 -v z 64 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+srun: Step created for StepId=36550546.67
+{"deck": "sphere", "particles": 1024000, "procs": 1, "loop_time": 2.41499, "mpsps": 421.14728632416694}
+[2026-11-28T14:58:53-07:00] run 34 done in 24 s
+[2026-11-28T14:58:53-07:00] run 35: timeout 415  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 2048K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.2048K.1 -screen none -v x 50 -v y 64 -v z 64 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 2048000, "procs": 1, "loop_time": 4.53886, "mpsps": 447.95043645320635}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.2048K.1.r1 -screen none -v x 50 -v y 64 -v z 64 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 2048000, "procs": 1, "loop_time": 4.53445, "mpsps": 448.3814175919902}
+[2026-11-28T14:59:25-07:00] run 35 done in 32 s
+[2026-11-28T14:59:25-07:00] run 36: timeout 469  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 4096K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.4096K.1 -screen none -v x 64 -v y 80 -v z 80 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 4096000, "procs": 1, "loop_time": 8.95798, "mpsps": 453.8834498402542}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.4096K.1.r1 -screen none -v x 64 -v y 80 -v z 80 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 4096000, "procs": 1, "loop_time": 8.96976, "mpsps": 453.26126239721015}
+[2026-11-28T15:00:20-07:00] run 36 done in 55 s
+[2026-11-28T15:00:20-07:00] run 37: timeout 582  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 8192K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.8192K.1 -screen none -v x 80 -v y 80 -v z 128 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 8192000, "procs": 1, "loop_time": 18.2956, "mpsps": 444.3475623100636}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.8192K.1.r1 -screen none -v x 80 -v y 80 -v z 128 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 8192000, "procs": 1, "loop_time": 18.2902, "mpsps": 444.476499491531}
+[2026-11-28T15:01:54-07:00] run 37 done in 94 s
+[2026-11-28T15:01:54-07:00] run 38: timeout 829  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 16384K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.16384K.1 -screen none -v x 100 -v y 128 -v z 128 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 16384000, "procs": 1, "loop_time": 38.0705, "mpsps": 426.9998716328916}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.16384K.1.r1 -screen none -v x 100 -v y 128 -v z 128 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 16384000, "procs": 1, "loop_time": 38.0659, "mpsps": 427.02336075069815}
+[2026-11-28T15:04:51-07:00] run 38 done in 177 s
+[2026-11-28T15:04:51-07:00] run 39: timeout 1342  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 32768K --machine "${MACHINE}" --variant kk --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 bind)" --accel '-k on g 1 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.32768K.1 -screen none -v x 128 -v y 160 -v z 160 -v statsevery 100 -v seed 12345 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 32768000, "procs": 1, "loop_time": 80.2567, "mpsps": 405.0056998481124}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 32 --cpu-bind=cores --gpus-per-task=1 --gpu-bind=closest /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -in /projects/aaja8389/JAX-DSMC-sparta/bench/decks/in.sphere -log /projects/aaja8389/sparta-scaling/results/alp-h200/logs/log.28Nov26.sphere.alp-h200_kk.32768K.1.r1 -screen none -v x 128 -v y 160 -v z 160 -v statsevery 100 -v seed 12346 -k on g 1 -sf kk -v reorder 10
+{"deck": "sphere", "particles": 32768000, "procs": 1, "loop_time": 80.2509, "mpsps": 405.02551671071603}
+[2026-11-28T15:10:48-07:00] run 39 done in 357 s
+[2026-11-28T15:10:48-07:00] run 40: timeout 600  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 32K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:10:59-07:00] run 40 FAILED
+[2026-11-28T15:10:59-07:00] run 40 done in 11 s
+[2026-11-28T15:10:59-07:00] run 41: timeout 600  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 64K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:11:11-07:00] run 41 FAILED
+[2026-11-28T15:11:11-07:00] run 41 done in 12 s
+[2026-11-28T15:11:11-07:00] run 42: timeout 600  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 128K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:11:23-07:00] run 42 FAILED
+[2026-11-28T15:11:23-07:00] run 42 done in 12 s
+[2026-11-28T15:11:23-07:00] run 43: timeout 600  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 256K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:11:36-07:00] run 43 FAILED
+[2026-11-28T15:11:36-07:00] run 43 done in 13 s
+[2026-11-28T15:11:36-07:00] run 44: timeout 600  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 512K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:11:46-07:00] run 44 FAILED
+[2026-11-28T15:11:46-07:00] run 44 done in 10 s
+[2026-11-28T15:11:46-07:00] run 45: timeout 601  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 1024K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:11:58-07:00] run 45 FAILED
+[2026-11-28T15:11:58-07:00] run 45 done in 12 s
+[2026-11-28T15:11:58-07:00] run 46: timeout 602  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 2048K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:12:11-07:00] run 46 FAILED
+[2026-11-28T15:12:11-07:00] run 46 done in 13 s
+[2026-11-28T15:12:11-07:00] run 47: timeout 604  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 4096K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:12:22-07:00] run 47 FAILED
+[2026-11-28T15:12:22-07:00] run 47 done in 11 s
+[2026-11-28T15:12:22-07:00] run 48: timeout 608  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 8192K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:12:35-07:00] run 48 FAILED
+[2026-11-28T15:12:35-07:00] run 48 done in 13 s
+[2026-11-28T15:12:35-07:00] run 49: timeout 614  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 16384K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:12:47-07:00] run 49 FAILED
+[2026-11-28T15:12:47-07:00] run 49 done in 12 s
+[2026-11-28T15:12:47-07:00] run 50: timeout 630  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 32768K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:12:58-07:00] run 50 FAILED
+[2026-11-28T15:12:58-07:00] run 50 done in 11 s
+[2026-11-28T15:12:58-07:00] run 51: timeout 660  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 65536K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:13:09-07:00] run 51 FAILED
+[2026-11-28T15:13:09-07:00] run 51 done in 11 s
+[2026-11-28T15:13:09-07:00] run 52: timeout 714  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 131072K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:13:18-07:00] run 52 FAILED
+[2026-11-28T15:13:18-07:00] run 52 done in 9 s
+[2026-11-28T15:13:18-07:00] run 53: timeout 828  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 262144K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:13:29-07:00] run 53 FAILED
+[2026-11-28T15:13:29-07:00] run 53 done in 11 s
+[2026-11-28T15:13:29-07:00] run 54: timeout 602  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 32K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:13:39-07:00] run 54 FAILED
+[2026-11-28T15:13:39-07:00] run 54 done in 10 s
+[2026-11-28T15:13:39-07:00] run 55: timeout 602  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 64K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:13:52-07:00] run 55 FAILED
+[2026-11-28T15:13:52-07:00] run 55 done in 13 s
+[2026-11-28T15:13:52-07:00] run 56: timeout 602  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 128K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:14:04-07:00] run 56 FAILED
+[2026-11-28T15:14:04-07:00] run 56 done in 12 s
+[2026-11-28T15:14:04-07:00] run 57: timeout 602  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 256K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:14:14-07:00] run 57 FAILED
+[2026-11-28T15:14:14-07:00] run 57 done in 10 s
+[2026-11-28T15:14:14-07:00] run 58: timeout 603  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 512K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:14:27-07:00] run 58 FAILED
+[2026-11-28T15:14:27-07:00] run 58 done in 13 s
+[2026-11-28T15:14:27-07:00] run 59: timeout 604  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 1024K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:14:39-07:00] run 59 FAILED
+[2026-11-28T15:14:39-07:00] run 59 done in 12 s
+[2026-11-28T15:14:39-07:00] run 60: timeout 606  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 2048K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:14:50-07:00] run 60 FAILED
+[2026-11-28T15:14:50-07:00] run 60 done in 11 s
+[2026-11-28T15:14:50-07:00] run 61: timeout 613  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 4096K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:14:58-07:00] run 61 FAILED
+[2026-11-28T15:14:58-07:00] run 61 done in 8 s
+[2026-11-28T15:14:58-07:00] run 62: timeout 623  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 8192K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:15:09-07:00] run 62 FAILED
+[2026-11-28T15:15:09-07:00] run 62 done in 11 s
+[2026-11-28T15:15:09-07:00] run 63: timeout 651  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 16384K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:15:23-07:00] run 63 FAILED
+[2026-11-28T15:15:23-07:00] run 63 done in 14 s
+[2026-11-28T15:15:23-07:00] run 64: timeout 689  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 32768K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:15:36-07:00] run 64 FAILED
+[2026-11-28T15:15:36-07:00] run 64 done in 13 s
+[2026-11-28T15:15:36-07:00] run 65: timeout 779  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 65536K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:15:46-07:00] run 65 FAILED
+[2026-11-28T15:15:46-07:00] run 65 done in 10 s
+[2026-11-28T15:15:46-07:00] run 66: timeout 961  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 131072K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:16:00-07:00] run 66 FAILED
+[2026-11-28T15:16:00-07:00] run 66 done in 14 s
+[2026-11-28T15:16:00-07:00] run 67: timeout 1364  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 262144K --machine "${MACHINE}" --variant jax_sortpairs_cunroll8 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/projects/aaja8389/JAX-DSMC-sparta/bench/run_bench.py", line 271, in run_jax
+    res = driver.run_deck(deck, seed=12345 + rep, log=buf, **overrides)
+  File "/projects/aaja8389/JAX-DSMC-sparta/sparta_jax/driver.py", line 113, in run_deck
+    raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
+ValueError: run length 30 is not a multiple of stats 100
+srun: error: c3gpu-g5-u1: task 0: Exited with exit code 1
+[2026-11-28T15:16:11-07:00] run 67 FAILED
+[2026-11-28T15:16:11-07:00] run 67 done in 11 s
+[2026-11-28T15:16:11-07:00] run 68: timeout 1589  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 131072K --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+srun: forcing job termination
+srun: forcing job termination
+srun: got SIGCONT
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+slurmstepd: error: *** STEP 36550546.106 ON c3gpu-g5-u1 CANCELLED AT 2026-11-28T15:42:41 ***
+srun: error: c3gpu-g5-u1: task 0: Killed
+[2026-11-28T15:42:42-07:00] run 68 FAILED
+[2026-11-28T15:42:42-07:00] run 68 done in 1591 s
+[2026-11-28T15:42:42-07:00] 68 runs, 29 failed
