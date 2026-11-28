@@ -95,9 +95,15 @@ done
 if [ -n "${MI100_VARIANTS:-}" ]; then
   pf_modules "${BUILD_MODULES}"
   for VT in ${MI100_VARIANTS}; do
-    V="${VT%%:*}"; T="${VT##*:}"
-    echo; echo "[$(date -Iseconds)] ===== SPARTA alp-mi100 / ${V} -> ${T} ====="
-    if PLATFORM=alp-mi100 VARIANT="${V}" BUILD_TAG="${T}" bash bench/env/build_sparta.sh; then
+    # VARIANT:TAG[:k47] -- k47 builds against the external Kokkos 4.7 (built here if missing)
+    IFS=: read -r V T K <<< "${VT}"
+    KR=""
+    if [ "${K:-}" = k47 ]; then
+      KR="/projects/${USER}/sparta-scaling/kokkos/${KOKKOS_VERSION:-4.7.01}-alp-mi100"
+      [ -f "${KR}/lib64/cmake/Kokkos/KokkosConfig.cmake" ] || PLATFORM=alp-mi100 bash bench/env/build_kokkos.sh
+    fi
+    echo; echo "[$(date -Iseconds)] ===== SPARTA alp-mi100 / ${V} -> ${T} ${KR:+(Kokkos ${KR})} ====="
+    if PLATFORM=alp-mi100 VARIANT="${V}" BUILD_TAG="${T}" KOKKOS_ROOT="${KR}" bash bench/env/build_sparta.sh; then
       ok+=("alp-mi100/${T}"); else bad+=("alp-mi100/${T}"); fi
   done
   MI100=0

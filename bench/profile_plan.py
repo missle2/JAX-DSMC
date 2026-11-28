@@ -7,7 +7,7 @@ For collide and sphere (and free), SPARTA (headline build + GPU protocol) and sp
 platform's tuned per-deck settings) run 200 timed steps under `nsys profile -t cuda,nvtx`, and
 `nsys stats` turns each report into per-kernel and per-memcpy CSV summaries:
     ${RESULTS_DIR}/profile/<code>_<deck>_<size>.nsys-rep
-    ${RESULTS_DIR}/profile/<code>_<deck>_<size>_{cuda_gpu_kern_sum,cuda_gpu_mem_time_sum}.csv
+    ${RESULTS_DIR}/profile/<code>_<deck>_<size>_{cuda_gpu_kern_sum,cuda_gpu_mem_time_sum,cuda_api_sum}.csv
 The time per step of each kernel family is then compared against SPARTA's own timer sections
 (Move/Coll/Sort/Output) and sparta_jax's stages, and against the memory traffic each needs.
 """
@@ -48,7 +48,10 @@ def main():
             r.reps, r.steps, r.est_s = 1, a.steps, 600.0
             tag = f"{code}_{deck}_{a.particles}"
             rep = f"${{RESULTS_DIR}}/profile/{tag}"
-            prof = f"{NSYS} profile -t cuda,nvtx --force-overwrite true -o {rep}"
+            # --cuda-graph-trace=node: XLA launches most of a step as CUDA graphs (command buffers),
+            # which the default trace reports as one opaque graph launch, not its kernels (first
+            # RTX PRO 6000 profile: 0.55 s of JAX kernels for a 6.5 s sphere run, 2026-11-28)
+            prof = f"{NSYS} profile -t cuda,nvtx --cuda-graph-trace=node --force-overwrite true -o {rep}"
             line = matrix.plan_line(r, a.platform)
             line = line.replace(f"--variant {shlex.quote(r.variant)}", f"--variant prof_{r.variant}")
             line = line.replace('--out "${RESULTS_DIR}"', f"--out {out}")
@@ -57,7 +60,7 @@ def main():
             else:
                 line = line.replace("$(pf_launch 1 1 bind) python3", f"$(pf_launch 1 1 bind) {prof} python3")
             lines.append(line)
-            lines.append(f"{NSYS} stats --force-export=true --report cuda_gpu_kern_sum,cuda_gpu_mem_time_sum "
+            lines.append(f"{NSYS} stats --force-export=true --report cuda_gpu_kern_sum,cuda_gpu_mem_time_sum,cuda_api_sum "
                          f"--format csv --output {rep} {rep}.nsys-rep > /dev/null && ls {rep}_*.csv")
     plan_dir = os.path.join(matrix.ROOT, "bench", "plans", a.platform)
     os.makedirs(plan_dir, exist_ok=True)

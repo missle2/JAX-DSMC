@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
+import io
 import json
 import math
 import os
@@ -650,33 +652,44 @@ def build_jobs(phase, platform, nodes, rows, prune_s, codes, big=False):
 
 
 def write_plan(job: Job, plan_dir):
+    """Write the job's plan to <plan_dir>/<job>.<content hash>.plan and return its path.  The hash
+    keeps a queued job's plan fixed: two submissions of the same job name (pm-gpu `tune --codes
+    sparta` then `tune --codes jax --only ^tune-`) wrote ONE tune-pm-gpu-n1.plan, and both queued
+    jobs ran the second (JAX) plan -- jobs 62171379/80, 2026-11-28."""
     os.makedirs(plan_dir, exist_ok=True)
-    path = os.path.join(plan_dir, job.name + ".plan")
+    buf = io.StringIO()
+    _write_plan_body(job, buf)
+    text = buf.getvalue()
+    path = os.path.join(plan_dir, f"{job.name}.{hashlib.sha1(text.encode()).hexdigest()[:8]}.plan")
     with open(path, "w") as fh:
-        fh.write(f"# {job.name}: {len(job.runs)} runs, estimate {job.est_s / 60:.1f} min\n")
-        if job.phase == "check":
-            fh.write("python3 bench/env/check_env.py\n")
-            # SPARTA: the binary finds its libraries (gcc/openmpi modules) and runs on the GPU
-            # (CPU nodes have no "default" build: the MPI-only one is the CPU baseline)
-            gpu = PLATFORMS[job.platform]["gpu"]
-            spa = f'"${{SPARTA_BUILD_DIR}}/sparta-${{PLATFORM}}-{"default" if gpu else "mpi"}/spa"'
-            fh.write(f'echo "ldd spa:"; ldd {spa} | grep -E "not found|libmpi|libstdc" || true\n')
-            launch, accel = ("$(pf_launch 1 1 bind)", ' --accel "-k on g 1 -sf kk"') if gpu else ("$(pf_launch 1 4)", "")
-            fh.write(
-                f'python3 bench/run_bench.py sparta --exe {spa} --deck collide --particles 10K --steps 20 --reps 1 '
-                f'--machine "${{MACHINE}}" --variant check --out "${{RESULTS_DIR}}/check" '
-                f'--launch "{launch}"{accel}' + ("" if gpu else " --procs 4") + "\n"
-            )
-            if not single_gpu_only(job.platform):
-                if gpu:
-                    fh.write(f"NCCL_DEBUG=WARN $(pf_launch 1 {PLATFORMS[job.platform]['devices']} nobind) "
-                             "python3 bench/env/check_env.py --distributed\n")
-                else:  # 2 processes x 2 host devices: gloo + the cross-process stats gather
-                    fh.write("XLA_FLAGS=--xla_force_host_platform_device_count=2 $(pf_launch 1 2) "
-                             "python3 bench/env/check_env.py --distributed\n")
-        for r in job.runs:
-            fh.write(f"# est {r.est_s:.0f} s\n{plan_line(r, job.platform)}\n")
+        fh.write(text)
     return path
+
+
+def _write_plan_body(job: Job, fh):
+    fh.write(f"# {job.name}: {len(job.runs)} runs, estimate {job.est_s / 60:.1f} min\n")
+    if job.phase == "check":
+        fh.write("python3 bench/env/check_env.py\n")
+        # SPARTA: the binary finds its libraries (gcc/openmpi modules) and runs on the GPU
+        # (CPU nodes have no "default" build: the MPI-only one is the CPU baseline)
+        gpu = PLATFORMS[job.platform]["gpu"]
+        spa = f'"${{SPARTA_BUILD_DIR}}/sparta-${{PLATFORM}}-{"default" if gpu else "mpi"}/spa"'
+        fh.write(f'echo "ldd spa:"; ldd {spa} | grep -E "not found|libmpi|libstdc" || true\n')
+        launch, accel = ("$(pf_launch 1 1 bind)", ' --accel "-k on g 1 -sf kk"') if gpu else ("$(pf_launch 1 4)", "")
+        fh.write(
+            f'python3 bench/run_bench.py sparta --exe {spa} --deck collide --particles 10K --steps 20 --reps 1 '
+            f'--machine "${{MACHINE}}" --variant check --out "${{RESULTS_DIR}}/check" '
+            f'--launch "{launch}"{accel}' + ("" if gpu else " --procs 4") + "\n"
+        )
+        if not single_gpu_only(job.platform):
+            if gpu:
+                fh.write(f"NCCL_DEBUG=WARN $(pf_launch 1 {PLATFORMS[job.platform]['devices']} nobind) "
+                         "python3 bench/env/check_env.py --distributed\n")
+            else:  # 2 processes x 2 host devices: gloo + the cross-process stats gather
+                fh.write("XLA_FLAGS=--xla_force_host_platform_device_count=2 $(pf_launch 1 2) "
+                         "python3 bench/env/check_env.py --distributed\n")
+    for r in job.runs:
+        fh.write(f"# est {r.est_s:.0f} s\n{plan_line(r, job.platform)}\n")
 
 
 def hms(s):

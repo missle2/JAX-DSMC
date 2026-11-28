@@ -68,6 +68,9 @@ case "${VARIANT}" in
   # HIP diagnosis (MI100 sphere: device-side "Surf_collide tsurf <= 0.0" abort, job 36514785):
   # a -O3 miscompile shows as o1 running where default aborts
   o1) CXX_FLAGS="-O1" ;;
+  # Kokkos bounds checking: the first out-of-range View access aborts with its label and index
+  # (an out-of-bounds write corrupting the surf-collide object is the remaining MI100 suspect)
+  dbg) CXX_FLAGS="-O2 -g"; EXTRA+=(-D Kokkos_ENABLE_DEBUG=ON -D Kokkos_ENABLE_DEBUG_BOUNDS_CHECK=ON) ;;
   # SPARTA has no size option: its mpi_big preset appends -DSPARTA_BIGBIG to
   # SPARTA_CXX_COMPILE_FLAGS (a -D SPARTA_SIZES was ignored: Perlmutter build 2026-11-27)
   bigbig) SPARTA_FLAGS_APPEND="-DSPARTA_BIGBIG" ;;

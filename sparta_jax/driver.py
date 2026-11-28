@@ -70,16 +70,25 @@ def setup(deck, seed=12345, geo=None, **cfg_overrides):
 _EXECUTABLES = {}
 
 
-def compile_chunk(state, consts, cfg, deck):
-    """The chunk executable for (cfg, stats_every), compiled once per process; returns
-    (executable, compile seconds -- 0 when it was already compiled)."""
-    key = ("single", cfg, deck.stats_every)
+def compile_chunk(state, consts, cfg, deck, nsteps=None):
+    """The executable for chunks of ``nsteps`` steps (default: the stats period), compiled once
+    per process; returns (executable, compile seconds -- 0 when it was already compiled)."""
+    nsteps = nsteps or deck.stats_every
+    key = ("single", cfg, nsteps)
     if key in _EXECUTABLES:
         return _EXECUTABLES[key], 0.0
     t0 = time.perf_counter()
-    exe = S.run.lower(state, 0, deck.runs[0].dt, 0, consts, cfg, deck.stats_every).compile()
+    exe = S.run.lower(state, 0, deck.runs[0].dt, 0, consts, cfg, nsteps).compile()
     _EXECUTABLES[key] = exe
     return exe, time.perf_counter() - t0
+
+
+def chunk_plan(nsteps, every):
+    """Chunk lengths of a run: full stats periods, then the remainder (SPARTA prints stats every
+    ``every`` steps and at the end of a run; stats 100 with in.collide's 30-step equilibration
+    run, 2026-11-28 -- before, the single-device driver refused and the decomposed one ran 0
+    steps)."""
+    return [every] * (nsteps // every) + ([nsteps % every] if nsteps % every else [])
 
 
 def run_deck(deck, seed=12345, log=None, **cfg_overrides):
@@ -109,15 +118,18 @@ def run_deck(deck, seed=12345, log=None, **cfg_overrides):
     for r in deck.runs:
         if r.vre_start and cfg.collide:
             state = S.reset_vremax(state, cfg)
-        if r.nsteps % every:
-            raise ValueError(f"run length {r.nsteps} is not a multiple of stats {every}")
-        nchunk = r.nsteps // every
+        plan = chunk_plan(r.nsteps, every)
+        nchunk, ends = len(plan), np.cumsum(plan)
+        exes = {}
+        for n in set(plan):  # the remainder's executable, compiled before the timer starts
+            exes[n], t_c = compile_chunk(state, consts, cfg, deck, n)
+            out["compile_s"] += t_c
         diag0 = jax.device_get(S.diagnostics(state, cfg))
         jax.block_until_ready(state)
         chunks, diags = [], []
         t_start = time.perf_counter()
-        for c in range(nchunk):
-            state, st = exe(state, step0 + c * every, r.dt, seed, consts)
+        for c, n in enumerate(plan):
+            state, st = exes[n](state, step0 + int(ends[c]) - n, r.dt, seed, consts)
             chunks.append(st)
             diags.append(S.diagnostics(state, cfg))
         jax.block_until_ready((state, diags))
@@ -127,8 +139,8 @@ def run_deck(deck, seed=12345, log=None, **cfg_overrides):
         # stats rows (cpu column: the wall time is only known at the end; spread uniformly)
         rows = [_stats_row(step0, 0.0, diag0, {k: 0 for k in stats})]
         for c in range(nchunk):
-            last = {k: stats[k][(c + 1) * every - 1] for k in stats}
-            rows.append(_stats_row(step0 + (c + 1) * every, loop * (c + 1) / nchunk, diags[c], last))
+            last = {k: stats[k][int(ends[c]) - 1] for k in stats}
+            rows.append(_stats_row(step0 + int(ends[c]), loop * int(ends[c]) / r.nsteps, diags[c], last))
         w("Step CPU Np Natt Ncoll Nscoll temp maxpercell\n")
         for row in rows:
             w(
@@ -200,14 +212,19 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
     jax.block_until_ready(state)
     t_create = time.perf_counter() - t0
     every = deck.stats_every
-    key = ("decomp", dec.cfg, dec.layout, dec.L, dec.M, every, nrank)
     t_compile = 0.0
-    if key not in _EXECUTABLES:
-        t0 = time.perf_counter()
-        fn = DD._run_fn(dec.cfg, dec.layout, dec.L, dec.M, every, dec.mesh, DD._spec_key(dec.consts))
-        _EXECUTABLES[key] = fn.lower(state, dec.consts, seeds, jnp.int32(0), jnp.float64(deck.runs[0].dt)).compile()
-        t_compile = time.perf_counter() - t0
-    exe = _EXECUTABLES[key]
+
+    def exe_for(n):
+        nonlocal t_compile
+        key = ("decomp", dec.cfg, dec.layout, dec.L, dec.M, n, nrank)
+        if key not in _EXECUTABLES:
+            t0 = time.perf_counter()
+            fn = DD._run_fn(dec.cfg, dec.layout, dec.L, dec.M, n, dec.mesh, DD._spec_key(dec.consts))
+            _EXECUTABLES[key] = fn.lower(state, dec.consts, seeds, jnp.int32(0), jnp.float64(deck.runs[0].dt)).compile()
+            t_compile += time.perf_counter() - t0
+        return _EXECUTABLES[key]
+
+    exe_for(every)
     out = {
         "deck": deck.name,
         "x": deck.x,
@@ -236,13 +253,16 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
     for r in deck.runs:
         if r.vre_start and dec.cfg.collide:
             state = DD.reset_vremax(dec, state)
-        nchunk = r.nsteps // every
+        plan = chunk_plan(r.nsteps, every)
+        nchunk, ends = len(plan), np.cumsum(plan)
+        exes = {n: exe_for(n) for n in set(plan)}  # compiled before the timer starts
+        out["compile_s"] = t_compile
         diag0 = jax.device_get(DD.diagnostics(dec, state))
         jax.block_until_ready(state)
         chunks, diags = [], []
         t_start = time.perf_counter()
-        for c in range(nchunk):
-            state, st = exe(state, dec.consts, seeds, jnp.int32(step0 + c * every), jnp.float64(r.dt))
+        for c, n in enumerate(plan):
+            state, st = exes[n](state, dec.consts, seeds, jnp.int32(step0 + int(ends[c]) - n), jnp.float64(r.dt))
             chunks.append(st)
             diags.append(DD.diagnostics(dec, state))
         jax.block_until_ready((state, diags))
@@ -253,8 +273,8 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
         diags = jax.device_get(diags)
         rows = [_stats_row(step0, 0.0, diag0, {k: 0 for k in stats})]
         for c in range(nchunk):
-            last = {k: stats[k][(c + 1) * every - 1] for k in stats}
-            rows.append(_stats_row(step0 + (c + 1) * every, loop * (c + 1) / nchunk, diags[c], last))
+            last = {k: stats[k][int(ends[c]) - 1] for k in stats}
+            rows.append(_stats_row(step0 + int(ends[c]), loop * int(ends[c]) / r.nsteps, diags[c], last))
         w("Step CPU Np Natt Ncoll Nscoll temp maxpercell\n")
         for row in rows:
             w(

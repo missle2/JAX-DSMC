@@ -8,8 +8,9 @@ Reads every platform's rows.jsonl and, for SPARTA, the timer breakdown of each r
   single_gpu.png / .csv   Mpsps per GPU vs particles: SPARTA as run, SPARTA without its Output
                           section, sparta_jax (median over reps; per-deck tuned JAX variant)
   sparta_sections.png/.csv SPARTA's time per step by section, 16.4M particles per GPU
-"Without Output" is an estimate of what the stats-100 GPU protocol removes: the device-to-host
-particle copy before every stats line (stats 10 in the CPU decks).  It is not a measured run.
+Series: SPARTA under the GPU protocol (stats 100, particle/reorder 10), SPARTA's first sweep under
+the CPU decks' protocol (stats 10 for free/collide, no reorder) as a faded reference, and
+sparta_jax at stats 100 (its per-deck tuned variant).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-PLATFORMS = ["alp-h200", "alp-rtx6000", "alp-a100", "alp-l40", "alp-mi100"]
+PLATFORMS = ["alp-h200", "alp-rtx6000", "alp-a100", "alp-l40", "alp-mi100"]  # pm-gpu: tuning rows only so far
 NAME = {"alp-h200": "H200", "alp-rtx6000": "RTX PRO 6000", "alp-a100": "A100 40GB", "alp-l40": "L40",
         "alp-mi100": "MI100", "pm-gpu": "A100 (Perlmutter)"}
 DECKS = ["free", "collide", "sphere"]
@@ -73,16 +74,17 @@ def load(results):
             if r.get("procs") != 1 or r["variant"] in ("validate",) or r.get("steps") != 1000:
                 continue
             d, n = r["deck"], r["particles"]
+            stats = r.get("stats_every", 100 if d == "sphere" else 10)
+            reorder = r.get("reorder", 0)
             if r["code"] == "sparta" and r["variant"] == "kk":
-                data[(plat, d, "sparta")][n].append(r["mpsps"])
-                s = sections(os.path.join(results, plat, "logs", r.get("log", "")))
-                if s:
-                    t = sum(s.values())
-                    keep = t - s.get("Output", 0.0)
-                    data[(plat, d, "sparta_noout")][n].append(r["mpsps"] * t / keep)
-                    if n == 16_384_000:
+                # GPU protocol (bench/matrix.py GPU_PROTOCOL): stats 100 + particle/reorder 10
+                series = "sparta" if (stats == 100 and reorder == 10) else "sparta_cpudeck"
+                data[(plat, d, series)][n].append(r["mpsps"])
+                if series == "sparta" and n == 16_384_000:
+                    s = sections(os.path.join(results, plat, "logs", r.get("log", "")))
+                    if s:
                         secs[(plat, d)].append({k: v / r["steps"] * 1e3 for k, v in s.items()})  # ms/step
-            elif r["code"] == "jax":
+            elif r["code"] == "jax" and stats == 100:
                 want = cfg.get("decks", {}).get(d, cfg).get("tag")
                 if want and r["variant"] == want:
                     data[(plat, d, "jax")][n].append(r["mpsps"])
@@ -98,9 +100,10 @@ def fig_single(data, out):
     fig, axes = plt.subplots(len(plats), 3, figsize=(12, 2.6 * len(plats)), sharex=True, squeeze=False)
     rows = []
     styles = {
-        "sparta": dict(color=BLUE, ls="-", marker="o", mfc=BLUE, label="SPARTA/Kokkos (as run, stats 10)"),
-        "sparta_noout": dict(color=BLUE, ls="--", marker="o", mfc="white", label="SPARTA without Output (estimate)"),
-        "jax": dict(color=ORANGE, ls="-", marker="s", mfc=ORANGE, label="sparta_jax (tuned)"),
+        "sparta_cpudeck": dict(color="#9cc3f0", ls="--", marker="o", mfc="white",
+                               label="SPARTA, CPU-deck protocol (stats 10, no reorder)"),
+        "sparta": dict(color=BLUE, ls="-", marker="o", mfc=BLUE, label="SPARTA/Kokkos, GPU protocol"),
+        "jax": dict(color=ORANGE, ls="-", marker="s", mfc=ORANGE, label="sparta_jax (tuned), stats 100"),
     }
     for i, p in enumerate(plats):
         for j, d in enumerate(DECKS):
@@ -115,8 +118,9 @@ def fig_single(data, out):
                 ax.plot(xs, ys, lw=2, ms=5, mec=st["color"], mew=1.5, color=st["color"], ls=st["ls"],
                         marker=st["marker"], mfc=st["mfc"], label=st["label"], zorder=3)
                 k = max(range(len(ys)), key=ys.__getitem__)
-                ax.annotate(f"{ys[k]:.0f}", (xs[k], ys[k]), textcoords="offset points", xytext=(0, 6),
-                            ha="center", fontsize=7.5, color=TEXT)
+                if s != "sparta_cpudeck":  # peak labels on the two compared series only
+                        ax.annotate(f"{ys[k]:.0f}", (xs[k], ys[k]), textcoords="offset points",
+                                xytext=(0, 6 if s == "jax" else -12), ha="center", fontsize=7.5, color=TEXT)
                 for x, y in pts:
                     rows.append([NAME[p], d, s, x, round(y, 2)])
             ax.set_xscale("log")
@@ -134,9 +138,15 @@ def fig_single(data, out):
                 ax.set_ylabel(f"{NAME[p]}\nMpsps per GPU", fontsize=9, color=TEXT)
             if i == len(plats) - 1:
                 ax.set_xlabel("particles per GPU", fontsize=9, color=TEXT)
-    h, lab = axes[0][1].get_legend_handles_labels()
+    seen = {}
+    for row in axes:
+        for ax in row:
+            for hh, ll in zip(*ax.get_legend_handles_labels()):
+                seen.setdefault(ll, hh)
+    order = [st["label"] for st in styles.values() if st["label"] in seen]
+    h, lab = [seen[x] for x in order], order
     fig.legend(h, lab, loc="upper center", ncol=3, frameon=False, fontsize=9, bbox_to_anchor=(0.5, 1.0))
-    fig.suptitle("Single GPU throughput, Alpine (preliminary: CPU-deck stats protocol)", y=1.025, fontsize=12,
+    fig.suptitle("Single GPU throughput (preliminary; GPU protocol: stats 100, SPARTA particle/reorder 10)", y=1.025, fontsize=12,
                  color=TEXT)
     fig.tight_layout(rect=(0, 0, 1, 0.97))
     fig.savefig(os.path.join(out, "single_gpu.png"), dpi=150, bbox_inches="tight")
@@ -163,7 +173,8 @@ def fig_sections(secs, out):
         rows.append([NAME[p], d] + [round(s[k], 4) for k in SECTIONS] + [round(left, 4)])
     ax.set_yticks(range(len(keys)), [f"{d} · {NAME[p]}" for p, d in keys], fontsize=8.5, color=TEXT)
     ax.invert_yaxis()
-    ax.set_xlabel("SPARTA time per step at 16.4M particles (ms), by timer section", fontsize=9, color=TEXT)
+    ax.set_xlabel("SPARTA time per step at 16.4M particles, GPU protocol (ms), by timer section", fontsize=9,
+                  color=TEXT)
     ax.grid(True, axis="x", color=GRID)
     ax.set_axisbelow(True)
     for sp in ("top", "right"):
