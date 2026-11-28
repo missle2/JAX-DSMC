@@ -310,7 +310,6 @@ def run_jax(a):
             "device_kind": res["device_kind"],
             "backend": res["backend"],
             "jax": jax.__version__,
-            "rev": git_rev(ROOT),  # sparta_jax code version: stale rows can be told apart
             "xla_flags": os.environ.get("XLA_FLAGS", ""),
             "overrides": overrides,
             "rep": rep,
