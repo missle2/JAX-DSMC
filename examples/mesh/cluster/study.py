@@ -1643,6 +1643,21 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _volh_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``volh`` (2026-11-28): pulse's capture closed with frozen volumes, but the frozen V0 in
+    cut cells with h r ~ 1-4 is far from linear (splitsw - pulse one-sided), so the wall /
+    volume split at h 0.1 is not a derivative.  ``pulse_fd.py --volume``: the body at R +- h with
+    the forward's against the frozen volumes (same wall: low-noise paired difference) at h 0.1,
+    0.05, 0.025 and at 0.1 with the big cells only -- the volume channel as h -> 0 against the
+    adjoint's -0.077.  Radius seeds 0-31, cos 2 theta 0-15; ~2.5 forwards per seed.
+    ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/pulse_fd.py --volume"
+    jobs = {f"volh_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)}
+    jobs |= {f"volh_m2_s{a}": f"{run} --gate c10_spec_m2 --seeds {a} {a + 8}" for a in (0, 8)}
+    return jobs
+
+
 def _pulse_jobs(gpus_per_node: int) -> dict[str, str]:
     """``pulse`` (2026-11-28): splitsw put c10_spec's radius excess inside the captured
     dynamics (switched FD 0.534 at L 300 vs adjoint 0.575-0.581; cos 2 theta closes).
@@ -1948,6 +1963,7 @@ NEW_GROUPS = {
     "splitlin": _splitlin_jobs,
     "splitsw": _splitsw_jobs,
     "pulse": _pulse_jobs,
+    "volh": _volh_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,

@@ -19,6 +19,21 @@ response alone), and the whole capture (additivity).  Rows to ``pulse_<gate>_s<a
 
     PYTHONPATH=. python3 scratch/fitgate/pulse_fd.py --gate c10_spec --seeds 0 8
     python3 scratch/fitgate/pulse_fd.py --gate c10_spec --report
+
+Result (32 / 16 seeds): the pulses that start at the capture's start and end at its end
+close (capture: radius FD 0.644 +- 0.006 vs 0.654, cos 2 theta -0.831 vs -0.834); the rest
+carry an edge term +-X(t) per mid-capture switch (the shell of gas the body frees or leaves
+empty, X ~ 0 before the window, ~0.18 / 0.11 inside it), consistent across all five pulses.
+But splitsw - capture (paired) puts the volume channel at -0.110 +- 0.009 against the
+adjoint's -0.077, one-sided (+h -0.005, -h +0.017): the frozen V0 in cut cells with h r ~ 1-4
+is far from linear, so the h = 0.1 split is not a derivative.
+
+``--volume`` (volh): that split as h -> 0.  From the same capture-start state, the body at
+R +- h with the forward's volumes V(R +- h) against the frozen ones -- the same wall, so the
+paired difference d(+-h) perturbs only the cut cells' collision rates and stays low-noise --
+at h 0.1, 0.05, 0.025, and at 0.1 with only the big cells (V0 >= F / 2) real.  The volume
+channel (d+ - d-) / 2h against the adjoint's sum_c wv_c (V+ - V-) / (2 h V0) on the same
+cells.  Rows to ``volh_<gate>_s<a>-<b>.jsonl``.
 """
 
 from __future__ import annotations
@@ -128,6 +143,77 @@ def run_seed(cfg, parameter, p0, h, key, vols):
     return row
 
 
+# (h, cells with the forward's volumes; the rest frozen)
+VOL_RUNS = ((0.1, "all"), (0.05, "all"), (0.025, "all"), (0.1, "big"))
+
+
+def capture_objective(state0, obj, key, cfg, scale):
+    """The windowed objective of the whole capture from ``state0`` (its start)."""
+    _c, t = segment(state0, obj, key, cfg["warmup"], cfg["steps"])
+    return float(t[cfg["steps"] - cfg["window"] :].sum() * scale)
+
+
+def volume_sets(cfg, parameter, p0):
+    """``{(h, kind, s): volume}``: ``kind`` "frozen", "all" or "big"."""
+    v0 = jnp.asarray(EM.build(cfg, parameter, p0, 1)[0].volume)
+    big = v0 >= 0.5 * v0.max()
+    out = {}
+    for h in sorted({h for h, _k in VOL_RUNS}):
+        for s in (1, -1):
+            vs = jnp.asarray(EM.build(cfg, parameter, p0 + s * h, 1)[0].volume)
+            frozen = jnp.where(v0 > 0.0, v0, vs)
+            out[h, "frozen", s] = frozen
+            out[h, "all", s] = vs
+            out[h, "big", s] = jnp.where(big, vs, frozen)
+    return out
+
+
+def run_volume_seed(cfg, parameter, p0, key, vols):
+    nominal = objects(cfg, parameter, p0)
+    scale = float(nominal[0][2].fnum[0]) / (cfg["window"] * float(nominal[0][2].dt))
+    state0 = initial(cfg, parameter, p0, key, cfg["warmup"])
+    row = {"objective": capture_objective(state0, nominal, key, cfg, scale)}
+    js = {}
+    for h, kind in (*((h, "frozen") for h in sorted({h for h, _k in VOL_RUNS})), *VOL_RUNS):
+        for s in (1, -1):
+            obj = objects(cfg, parameter, p0 + s * h, vols[h, kind, s])
+            js[h, kind, s] = capture_objective(state0, obj, key, cfg, scale)
+        row[f"j_{kind}_{h}"] = [js[h, kind, 1], js[h, kind, -1]]
+        row[f"fd_{kind}_{h}"] = (js[h, kind, 1] - js[h, kind, -1]) / (2 * h)
+    for h, kind in VOL_RUNS:
+        d = [js[h, kind, s] - js[h, "frozen", s] for s in (1, -1)]
+        row[f"d_{kind}_{h}"] = d
+        row[f"vch_{kind}_{h}"] = (d[0] - d[1]) / (2 * h)
+    return row
+
+
+def report_volume(gate):
+    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"volh_{gate}_s*.jsonl"))
+            for line in p.read_text().splitlines()]  # fmt: skip
+    cfg, parameter, _f, _s, _r = V.gate_config(gate)
+    p0 = float(EM.nominal(cfg, parameter))
+    vols = volume_sets(cfg, parameter, p0)
+    v0 = np.asarray(EM.build(cfg, parameter, p0, 1)[0].volume)
+    wv = np.mean([np.load(p)["wv"] for p in
+                  VG.OUT_DIR.glob("ratemap_c10_spec_near1-near2_s*.npz")], axis=0)  # fmt: skip
+    safe = np.where(v0 > 0.0, v0, 1.0)
+    print(f"{gate} {parameter}: {len(rows)} seeds; volume channel (d+ - d-) / 2h vs adjoint")
+    for h, kind in VOL_RUNS:
+        dv = (np.asarray(vols[h, kind, 1]) - np.asarray(vols[h, kind, -1])) / (2 * h)
+        ad = float(np.sum(np.where(v0 > 0.0, wv * dv / safe, 0.0)))
+        x = np.array([r[f"vch_{kind}_{h}"] for r in rows])
+        d = np.array([r[f"d_{kind}_{h}"] for r in rows])
+        se = x.std(ddof=1) / len(x) ** 0.5
+        print(f"  h {h:5.3f} {kind:4s}: FD {x.mean():+.4f} +- {se:.4f}  adjoint {ad:+.4f}  "
+              f"(d+ {d[:, 0].mean():+.5f}, d- {d[:, 1].mean():+.5f}; linear "
+              f"{h * ad:+.5f} / {-h * ad:+.5f})")  # fmt: skip
+    for h in sorted({h for h, _k in VOL_RUNS}):
+        for kind in ("frozen", "all"):
+            x = np.array([r[f"fd_{kind}_{h}"] for r in rows])
+            print(f"  total FD h {h:5.3f} {kind:6s}: {x.mean():+.4f} +- "
+                  f"{x.std(ddof=1) / len(x) ** 0.5:.4f}")  # fmt: skip
+
+
 def frozen_volumes(cfg, parameter, p0, h):
     v0 = jnp.asarray(EM.build(cfg, parameter, p0, 1)[0].volume)
     out = {}
@@ -179,14 +265,19 @@ def main():
     ap.add_argument("--gate", required=True)
     ap.add_argument("--seeds", type=int, nargs=2, help="first, end (exclusive)")
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--volume", action="store_true", help="the volh gate")
     args = ap.parse_args()
     if args.report:
-        return report(args.gate)
+        return report_volume(args.gate) if args.volume else report(args.gate)
     cfg, parameter, fd_steps, seed_start, _rows = V.gate_config(args.gate)
     h = fd_steps[0]
     p0 = float(EM.nominal(cfg, parameter))
-    vols = frozen_volumes(cfg, parameter, p0, h)
-    out = VG.OUT_DIR / f"pulse_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
+    if args.volume:
+        vols = volume_sets(cfg, parameter, p0)
+    else:
+        vols = frozen_volumes(cfg, parameter, p0, h)
+    prefix = "volh" if args.volume else "pulse"
+    out = VG.OUT_DIR / f"{prefix}_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
     done = set()
     if out.exists():
         done = {json.loads(line)["seed"] for line in out.read_text().splitlines()}
@@ -195,7 +286,11 @@ def main():
             continue
         t0 = time.time()
         row = {"gate": args.gate, "parameter": parameter, "seed": seed, "h": h}
-        row |= run_seed(cfg, parameter, p0, h, jax.random.key(seed_start + seed), vols)
+        key = jax.random.key(seed_start + seed)
+        if args.volume:
+            row |= run_volume_seed(cfg, parameter, p0, key, vols)
+        else:
+            row |= run_seed(cfg, parameter, p0, h, key, vols)
         row["seconds"] = time.time() - t0
         print(json.dumps(row), flush=True)
         with out.open("a") as fh:
