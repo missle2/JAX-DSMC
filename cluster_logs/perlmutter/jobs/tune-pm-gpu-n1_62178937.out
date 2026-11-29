@@ -1,0 +1,1307 @@
+[runtime] pm-gpu on nid002769: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-11-28T14:29:10-08:00] job 62178937 tune-pm-gpu-n1: 1 node(s) nid002769...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/tune-pm-gpu-n1.b8900392.plan: 30 runs
+[2026-11-28T14:29:10-08:00] run 1: timeout 509  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 10.7345, "mpsps": 6105.174903349014}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 10.8318, "mpsps": 6050.333277940878}
+[2026-11-28T14:30:01-08:00] run 1 done in 51 s
+[2026-11-28T14:30:01-08:00] run 2: timeout 538  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.2766, "mpsps": 4590.448706274603}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.2558, "mpsps": 4597.14642461314}
+[2026-11-28T14:30:57-08:00] run 2 done in 56 s
+[2026-11-28T14:30:58-08:00] run 3: timeout 944  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_default --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.1218, "mpsps": 1179.1758302704193}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.427, "mpsps": 1172.7064732531078}
+[2026-11-28T14:35:06-08:00] run 3 done in 248 s
+[2026-11-28T14:35:06-08:00] run 4: timeout 509  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mallocasync/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_mallocasync --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-mallocasync/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_mallocasync.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 3) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 3] [job id 62178937.6] [Sat Nov 28 14:35:18 2026] [nid002769] - Abort(809137154) (rank 3 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22c1c80, count=592, dtype=USER<contig>, 0, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 1) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22c1c80, count=592, dtype=USER<contig>, 0, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+MPICH ERROR [Rank 1] [job id 62178937.6] [Sat Nov 28 14:35:18 2026] [nid002769] - Abort(339375106) (rank 1 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22b9e80, count=572, dtype=USER<contig>, 2, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22b9e80, count=572, dtype=USER<contig>, 2, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+(GTL DEBUG: 0) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 0] [job id 62178937.6] [Sat Nov 28 14:35:18 2026] [nid002769] - Abort(70939650) (rank 0 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22bba80, count=135625, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22bba80, count=135625, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 2) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 2] [job id 62178937.6] [Sat Nov 28 14:35:18 2026] [nid002769] - Abort(876246018) (rank 2 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22bfe80, count=136383, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22bfe80, count=136383, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+srun: error: nid002769: tasks 0,3: Exited with exit code 255
+srun: Terminating StepId=62178937.6
+[2026-11-28T22:35:24.811] error: *** STEP 62178937.6 ON nid002769 CANCELLED AT 2026-11-28T22:35:24 DUE TO TASK FAILURE ***
+srun: error: nid002769: tasks 1-2: Exited with exit code 255
+SPARTA failed (exit 255); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_mallocasync.65536K.4
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-mallocasync/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_mallocasync.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 1) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 3) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 1] [job id 62178937.7] [Sat Nov 28 14:35:35 2026] [nid002769] - Abort(674919426) (rank 1 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22c3280, count=641, dtype=USER<contig>, 2, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22c3280, count=641, dtype=USER<contig>, 2, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+MPICH ERROR [Rank 3] [job id 62178937.7] [Sat Nov 28 14:35:35 2026] [nid002769] - Abort(876246018) (rank 3 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22dca80, count=592, dtype=USER<contig>, 0, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22dca80, count=592, dtype=USER<contig>, 0, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+(GTL DEBUG: 0) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 0] [job id 62178937.7] [Sat Nov 28 14:35:35 2026] [nid002769] - Abort(607810562) (rank 0 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 2) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 2] [job id 62178937.7] [Sat Nov 28 14:35:35 2026] [nid002769] - Abort(3830786) (rank 2 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22b9480, count=135745, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+internal_Send(124)...................: MPI_Send(buf=0x6b22c8080, count=136077, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22c8080, count=136077, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b22b9480, count=135745, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+srun: error: nid002769: tasks 0,3: Exited with exit code 255
+srun: Terminating StepId=62178937.7
+[2026-11-28T22:35:39.359] error: *** STEP 62178937.7 ON nid002769 CANCELLED AT 2026-11-28T22:35:39 DUE TO TASK FAILURE ***
+srun: error: nid002769: tasks 1-2: Exited with exit code 255
+SPARTA failed (exit 255); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_mallocasync.65536K.4.r1
+[2026-11-28T14:35:39-08:00] run 4 FAILED
+[2026-11-28T14:35:39-08:00] run 4 done in 33 s
+[2026-11-28T14:35:39-08:00] run 5: timeout 538  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mallocasync/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_mallocasync --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-mallocasync/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_mallocasync.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 1) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 3) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 1] [job id 62178937.8] [Sat Nov 28 14:35:51 2026] [nid002769] - Abort(607810562) (rank 1 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45dec80, count=575, dtype=USER<contig>, 2, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+MPICH ERROR [Rank 3] [job id 62178937.8] [Sat Nov 28 14:35:51 2026] [nid002769] - Abort(70939650) (rank 3 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45e5a80, count=552, dtype=USER<contig>, 0, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45dec80, count=575, dtype=USER<contig>, 2, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45e5a80, count=552, dtype=USER<contig>, 0, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+(GTL DEBUG: 0) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 2) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 0] [job id 62178937.8] [Sat Nov 28 14:35:51 2026] [nid002769] - Abort(876246018) (rank 0 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45dda80, count=135844, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45dda80, count=135844, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+MPICH ERROR [Rank 2] [job id 62178937.8] [Sat Nov 28 14:35:51 2026] [nid002769] - Abort(943354882) (rank 2 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45eb280, count=136194, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45eb280, count=136194, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+srun: error: nid002769: tasks 0-2: Exited with exit code 255
+srun: Terminating StepId=62178937.8
+[2026-11-28T22:35:52.770] error: *** STEP 62178937.8 ON nid002769 CANCELLED AT 2026-11-28T22:35:52 DUE TO TASK FAILURE ***
+srun: error: nid002769: task 3: Exited with exit code 255
+SPARTA failed (exit 255); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_mallocasync.65536K.4
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-mallocasync/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_mallocasync.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 1) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 3) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 1] [job id 62178937.9] [Sat Nov 28 14:36:02 2026] [nid002769] - Abort(742028290) (rank 1 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45cf880, count=626, dtype=USER<contig>, 2, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+MPICH ERROR [Rank 3] [job id 62178937.9] [Sat Nov 28 14:36:02 2026] [nid002769] - Abort(742028290) (rank 3 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45dd680, count=586, dtype=USER<contig>, 0, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45cf880, count=626, dtype=USER<contig>, 2, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45dd680, count=586, dtype=USER<contig>, 0, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+(GTL DEBUG: 0) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 2) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 0] [job id 62178937.9] [Sat Nov 28 14:36:02 2026] [nid002769] - Abort(205157378) (rank 0 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45dc080, count=135611, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45dc080, count=135611, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+MPICH ERROR [Rank 2] [job id 62178937.9] [Sat Nov 28 14:36:02 2026] [nid002769] - Abort(406483970) (rank 2 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45db680, count=135884, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6b45db680, count=135884, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+srun: error: nid002769: tasks 1-3: Exited with exit code 255
+srun: Terminating StepId=62178937.9
+[2026-11-28T22:36:03.888] error: *** STEP 62178937.9 ON nid002769 CANCELLED AT 2026-11-28T22:36:03 DUE TO TASK FAILURE ***
+srun: error: nid002769: task 0: Exited with exit code 255
+SPARTA failed (exit 255); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_mallocasync.65536K.4.r1
+[2026-11-28T14:36:04-08:00] run 5 FAILED
+[2026-11-28T14:36:04-08:00] run 5 done in 25 s
+[2026-11-28T14:36:04-08:00] run 6: timeout 944  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mallocasync/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_mallocasync --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-mallocasync/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_mallocasync.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 1) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 3) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 1] [job id 62178937.10] [Sat Nov 28 14:36:17 2026] [nid002769] - Abort(339375106) (rank 1 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x652f06880, count=3113, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x652f06880, count=3113, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+MPICH ERROR [Rank 3] [job id 62178937.10] [Sat Nov 28 14:36:17 2026] [nid002769] - Abort(674919426) (rank 3 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x652f0dc80, count=2956, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x652f0dc80, count=2956, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+(GTL DEBUG: 0) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 2) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 0] [job id 62178937.10] [Sat Nov 28 14:36:17 2026] [nid002769] - Abort(406483970) (rank 0 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6539c4280, count=76438, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6539c4280, count=76438, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+MPICH ERROR [Rank 2] [job id 62178937.10] [Sat Nov 28 14:36:17 2026] [nid002769] - Abort(272266242) (rank 2 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6539bce80, count=76172, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6539bce80, count=76172, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+srun: error: nid002769: tasks 1-3: Exited with exit code 255
+srun: Terminating StepId=62178937.10
+srun: error: nid002769: task 0: Exited with exit code 255
+SPARTA failed (exit 255); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_mallocasync.65536K.4
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-mallocasync/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_mallocasync.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 1) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 1] [job id 62178937.11] [Sat Nov 28 14:36:34 2026] [nid002769] - Abort(540701698) (rank 1 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x652f15880, count=3080, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 3) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x652f15880, count=3080, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+MPICH ERROR [Rank 3] [job id 62178937.11] [Sat Nov 28 14:36:34 2026] [nid002769] - Abort(272266242) (rank 3 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x652f0fe80, count=3045, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x652f0fe80, count=3045, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+(GTL DEBUG: 0) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 0] [job id 62178937.11] [Sat Nov 28 14:36:34 2026] [nid002769] - Abort(540701698) (rank 0 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6539b6a80, count=75873, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6539b6a80, count=75873, dtype=USER<contig>, 1, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+(GTL DEBUG: 2) cuIpcGetMemHandle: invalid argument, CUDA_ERROR_INVALID_VALUE, line no 150
+MPICH ERROR [Rank 2] [job id 62178937.11] [Sat Nov 28 14:36:34 2026] [nid002769] - Abort(674919426) (rank 2 in comm 0): Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6539bb680, count=76169, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+
+aborting job:
+Fatal error in internal_Send: Invalid count, error stack:
+internal_Send(124)...................: MPI_Send(buf=0x6539bb680, count=76169, dtype=USER<contig>, 3, 0, MPI_COMM_WORLD) failed
+MPID_Isend(74).......................: 
+MPIDI_isend(46)......................: 
+MPIDI_SHM_mpi_isend(52)..............: 
+MPIDI_IPC_mpi_isend(206).............: 
+MPIDI_IPC_CRAY_mpi_isend(311)........: 
+MPIDI_CRAY_Common_lmt_isend(212).....: 
+MPIDI_CRAY_Common_lmt_export_mem(114): 
+(unknown)(): Invalid count
+Kokkos::Cuda ERROR: Failed to call Kokkos::Cuda::finalize()
+srun: error: nid002769: tasks 0-1: Exited with exit code 255
+srun: Terminating StepId=62178937.11
+[2026-11-28T22:36:35.057] error: *** STEP 62178937.11 ON nid002769 CANCELLED AT 2026-11-28T22:36:35 DUE TO TASK FAILURE ***
+srun: error: nid002769: task 3: Exited with exit code 255
+srun: error: nid002769: task 2: Exited with exit code 255
+SPARTA failed (exit 255); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_mallocasync.65536K.4.r1
+[2026-11-28T14:36:35-08:00] run 6 FAILED
+[2026-11-28T14:36:35-08:00] run 6 done in 31 s
+[2026-11-28T14:36:35-08:00] run 7: timeout 509  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-march/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_march --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-march/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_march.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 10.7424, "mpsps": 6100.685135537683}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-march/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_march.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 10.7596, "mpsps": 6090.932748429309}
+[2026-11-28T14:37:24-08:00] run 7 done in 49 s
+[2026-11-28T14:37:24-08:00] run 8: timeout 538  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-march/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_march --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-march/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_march.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.1677, "mpsps": 4625.733181814974}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-march/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_march.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.1937, "mpsps": 4617.259770179728}
+[2026-11-28T14:38:21-08:00] run 8 done in 57 s
+[2026-11-28T14:38:21-08:00] run 9: timeout 944  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-march/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_march --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-march/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_march.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.4502, "mpsps": 1172.2121907585545}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-march/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_march.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.3562, "mpsps": 1174.1699470339365}
+[2026-11-28T14:42:32-08:00] run 9 done in 251 s
+[2026-11-28T14:42:32-08:00] run 10: timeout 509  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-bigbig/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_bigbig --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-bigbig/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_bigbig.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 11.2852, "mpsps": 5807.251976039414}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-bigbig/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_bigbig.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 11.2857, "mpsps": 5806.994692398345}
+[2026-11-28T14:43:24-08:00] run 10 done in 52 s
+[2026-11-28T14:43:24-08:00] run 11: timeout 538  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-bigbig/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_bigbig --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-bigbig/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_bigbig.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.854, "mpsps": 4412.010232933891}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-bigbig/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_bigbig.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.8966, "mpsps": 4399.393150114792}
+[2026-11-28T14:44:26-08:00] run 11 done in 61 s
+[2026-11-28T14:44:26-08:00] run 12: timeout 944  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-bigbig/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_bigbig --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-bigbig/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_bigbig.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.7683, "mpsps": 1165.5025695780578}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-bigbig/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_bigbig.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.7007, "mpsps": 1166.943464714088}
+[2026-11-28T14:48:37-08:00] run 12 done in 251 s
+[2026-11-28T14:48:37-08:00] run 13: timeout 509  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_commserial_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -pk kokkos comm serial -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_commserial_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -pk kokkos comm serial -v reorder 10
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 259.461, "mpsps": 252.58516694223795}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_commserial_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -pk kokkos comm serial -v reorder 10
+srun: forcing job termination
+srun: got SIGCONT
+[2026-11-28T14:57:06-08:00] run 13 FAILED
+[2026-11-28T14:57:06-08:00] run 13 done in 509 s
+[2026-11-28T14:57:06-08:00] run 14: timeout 538  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_commserial_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -pk kokkos comm serial -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_commserial_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -pk kokkos comm serial -v reorder 10
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+[2026-11-28T22:57:07.777] error: *** STEP 62178937.25 ON nid002769 CANCELLED AT 2026-11-28T22:57:07 DUE to SIGNAL Killed ***
+srun: error: nid002769: tasks 1,3: Killed
+srun: Terminating StepId=62178937.25
+srun: error: nid002769: task 0: Killed
+srun: error: nid002769: task 2: Killed
+srun: Step created for StepId=62178937.26
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 262.271, "mpsps": 249.87894201036332}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_commserial_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -pk kokkos comm serial -v reorder 10
+srun: forcing job termination
+srun: got SIGCONT
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+[2026-11-28T23:06:04.585] error: *** STEP 62178937.27 ON nid002769 CANCELLED AT 2026-11-28T23:06:04 DUE to SIGNAL Killed ***
+[2026-11-28T15:06:04-08:00] run 14 FAILED
+[2026-11-28T15:06:04-08:00] run 14 done in 538 s
+[2026-11-28T15:06:04-08:00] run 15: timeout 944  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_commserial_default --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -pk kokkos comm serial -v reorder 10'
+srun: error: nid002769: tasks 1,3: Killed
+srun: Terminating StepId=62178937.27
+srun: error: nid002769: task 0: Killed
+srun: error: nid002769: task 2: Killed
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_commserial_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -pk kokkos comm serial -v reorder 10
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 307.29, "mpsps": 211.52900062481692}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_commserial_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -pk kokkos comm serial -v reorder 10
+srun: forcing job termination
+srun: got SIGCONT
+[2026-11-28T15:21:48-08:00] run 15 FAILED
+[2026-11-28T15:21:48-08:00] run 15 done in 944 s
+[2026-11-28T15:21:48-08:00] run 16: timeout 509  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_noaware_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -pk kokkos gpu/aware no -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_noaware_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -pk kokkos gpu/aware no -v reorder 10
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+[2026-11-28T23:21:50.773] error: *** STEP 62178937.29 ON nid002769 CANCELLED AT 2026-11-28T23:21:50 DUE to SIGNAL Killed ***
+srun: error: nid002769: tasks 0,3: Killed
+srun: Terminating StepId=62178937.29
+srun: error: nid002769: tasks 1-2: Killed
+srun: Step created for StepId=62178937.30
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 15.3173, "mpsps": 4278.560842968409}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_noaware_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -pk kokkos gpu/aware no -v reorder 10
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 15.4496, "mpsps": 4241.9221209610605}
+[2026-11-28T15:22:50-08:00] run 16 done in 62 s
+[2026-11-28T15:22:50-08:00] run 17: timeout 538  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_noaware_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -pk kokkos gpu/aware no -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_noaware_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -pk kokkos gpu/aware no -v reorder 10
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 19.1833, "mpsps": 3416.3048067850686}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_noaware_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -pk kokkos gpu/aware no -v reorder 10
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 19.1789, "mpsps": 3417.0885712944955}
+[2026-11-28T15:23:57-08:00] run 17 done in 67 s
+[2026-11-28T15:23:57-08:00] run 18: timeout 944  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_noaware_default --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -pk kokkos gpu/aware no -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_noaware_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -pk kokkos gpu/aware no -v reorder 10
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 60.1306, "mpsps": 1080.9475637861588}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_noaware_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -pk kokkos gpu/aware no -v reorder 10
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 60.0605, "mpsps": 1082.2229159430906}
+[2026-11-28T15:28:25-08:00] run 18 done in 268 s
+[2026-11-28T15:28:25-08:00] run 19: timeout 509  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_reorder5_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 5'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_reorder5_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 5
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 12.0131, "mpsps": 5455.377879148596}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_reorder5_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 5
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 11.342, "mpsps": 5778.169634985011}
+[2026-11-28T15:29:15-08:00] run 19 done in 50 s
+[2026-11-28T15:29:15-08:00] run 20: timeout 538  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_reorder5_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 5'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_reorder5_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 5
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.5592, "mpsps": 4501.346227814715}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_reorder5_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 5
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.4742, "mpsps": 4527.7804645507185}
+[2026-11-28T15:30:11-08:00] run 20 done in 56 s
+[2026-11-28T15:30:11-08:00] run 21: timeout 944  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_reorder5_default --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 5'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_reorder5_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 5
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.7339, "mpsps": 1166.2310028546362}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_reorder5_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 5
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.7542, "mpsps": 1165.7944564535048}
+[2026-11-28T15:34:21-08:00] run 21 done in 250 s
+[2026-11-28T15:34:21-08:00] run 22: timeout 509  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_reorder20_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 20'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_reorder20_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 20
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 10.6115, "mpsps": 6175.941195872403}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_reorder20_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 20
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 10.5773, "mpsps": 6195.910109385193}
+[2026-11-28T15:35:08-08:00] run 22 done in 47 s
+[2026-11-28T15:35:08-08:00] run 23: timeout 538  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_reorder20_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 20'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_reorder20_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 20
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.2133, "mpsps": 4610.8926146637305}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_reorder20_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 20
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 14.1892, "mpsps": 4618.724100019734}
+[2026-11-28T15:36:04-08:00] run 23 done in 56 s
+[2026-11-28T15:36:04-08:00] run 24: timeout 944  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_reorder20_default --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 20'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_reorder20_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 20
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.2441, "mpsps": 1176.5605238387445}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_reorder20_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 20
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 55.2741, "mpsps": 1175.93660202518}
+[2026-11-28T15:40:11-08:00] run 24 done in 247 s
+[2026-11-28T15:40:11-08:00] run 25: timeout 509  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_reorder100_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 100'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_reorder100_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 100
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 11.2683, "mpsps": 5815.961591366932}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_reorder100_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 100
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 4, "loop_time": 11.2528, "mpsps": 5823.972700127968}
+[2026-11-28T15:41:00-08:00] run 25 done in 49 s
+[2026-11-28T15:41:00-08:00] run 26: timeout 538  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_reorder100_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 100'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_reorder100_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 100
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 15.0496, "mpsps": 4354.66723368063}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_reorder100_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 100
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 4, "loop_time": 15.141, "mpsps": 4328.379895647579}
+[2026-11-28T15:41:58-08:00] run 26 done in 58 s
+[2026-11-28T15:41:58-08:00] run 27: timeout 944  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_reorder100_default --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 100'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_reorder100_default.65536K.4 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 100
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 56.4407, "mpsps": 1151.6301384284745}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_reorder100_default.65536K.4.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 100
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 4, "loop_time": 56.8064, "mpsps": 1144.2173927233553}
+[2026-11-28T15:46:10-08:00] run 27 done in 252 s
+[2026-11-28T15:46:10-08:00] run 28: timeout 439 bash bench/env/with_mps.sh 1 -- python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 65536K --machine "${MACHINE}" --variant kk_mps2_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 8 --launch "$(pf_launch 1 8 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 8 --ntasks-per-node=8 -c 16 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_mps2_default.65536K.8 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 8, "loop_time": 15.4625, "mpsps": 4238.3831851253035}
++ srun --mem=0 -N 1 -n 8 --ntasks-per-node=8 -c 16 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_mps2_default.65536K.8.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 65536000, "procs": 8, "loop_time": 15.4622, "mpsps": 4238.465418892525}
+Cannot find MPS control daemon process
+srun: error: nid002769: task 0: Exited with exit code 1
+srun: Terminating StepId=62178937.57
+[2026-11-28T15:47:09-08:00] run 28 done in 59 s
+[2026-11-28T15:47:09-08:00] run 29: timeout 454 bash bench/env/with_mps.sh 1 -- python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 65536K --machine "${MACHINE}" --variant kk_mps2_default --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 8 --launch "$(pf_launch 1 8 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 8 --ntasks-per-node=8 -c 16 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_mps2_default.65536K.8 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 8, "loop_time": 20.2158, "mpsps": 3241.820754063653}
++ srun --mem=0 -N 1 -n 8 --ntasks-per-node=8 -c 16 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_mps2_default.65536K.8.r1 -screen none -v x 160 -v y 160 -v z 256 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 65536000, "procs": 8, "loop_time": 20.2185, "mpsps": 3241.387837871257}
+Cannot find MPS control daemon process
+srun: error: nid002769: task 0: Exited with exit code 1
+srun: Terminating StepId=62178937.61
+[2026-11-28T15:48:19-08:00] run 29 done in 70 s
+[2026-11-28T15:48:19-08:00] run 30: timeout 657 bash bench/env/with_mps.sh 1 -- python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 65536K --machine "${MACHINE}" --variant kk_mps2_default --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 8 --launch "$(pf_launch 1 8 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 8 --ntasks-per-node=8 -c 16 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_mps2_default.65536K.8 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 8, "loop_time": 66.3259, "mpsps": 980.0007654023541}
++ srun --mem=0 -N 1 -n 8 --ntasks-per-node=8 -c 16 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_mps2_default.65536K.8.r1 -screen none -v x 160 -v y 160 -v z 256 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 65536000, "procs": 8, "loop_time": 66.3435, "mpsps": 979.74676031563}
+Cannot find MPS control daemon process
+srun: error: nid002769: task 0: Exited with exit code 1
+srun: Terminating StepId=62178937.65
+[2026-11-28T15:53:10-08:00] run 30 done in 291 s
+[2026-11-28T15:53:10-08:00] 30 runs, 6 failed
