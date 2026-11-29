@@ -1,0 +1,14 @@
+[runtime] alp-l40 on c3gpu-a9-u19-1: jax env /projects/aaja8389/jax-env-313 (0.12.1), spa /projects/aaja8389/sparta-scaling/builds/sparta-alp-l40-default/spa
+[2026-11-28T20:15:02-07:00] job 36565625 single1-alp-l40-n1: 1 node(s) c3gpu-a9-u19-1...
+plan /projects/aaja8389/JAX-DSMC-sparta/bench/plans/alp-l40/single1-alp-l40-n1.385da21a.plan: 2 runs
+[2026-11-28T20:15:02-07:00] run 1: timeout 1098  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 32768K --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 32768000 start (process 0)
+{"deck": "sphere", "particles": 32768000, "procs": 1, "loop_time": 37.26038601063192, "mpsps": 872.3812426346016, "compile_s": 6.524342333897948}
+{"deck": "sphere", "particles": 32768000, "procs": 1, "loop_time": 37.43980077188462, "mpsps": 868.1854932681523, "compile_s": 0.0}
+[2026-11-28T20:18:41-07:00] run 1 done in 219 s
+[2026-11-28T20:18:41-07:00] run 2: timeout 1597  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 65536K --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 65536000 start (process 0)
+{"deck": "sphere", "particles": 65536000, "procs": 1, "loop_time": 63.88789717014879, "mpsps": 1017.4037701208099, "compile_s": 7.637102789245546}
+{"deck": "sphere", "particles": 65536000, "procs": 1, "loop_time": 64.1387713206932, "mpsps": 1013.4129489167382, "compile_s": 0.0}
+[2026-11-28T20:23:18-07:00] run 2 done in 277 s
+[2026-11-28T20:23:18-07:00] 2 runs, 0 failed, 0 skipped
