@@ -283,6 +283,28 @@ def _devices(nrank):
     return np.array(devs[:nrank])
 
 
+def near_lane_scale(geo, counts, tables, n_rank, reach=1):
+    """Walk-lane multiplier for a decomposed run.  sim3d.make sizes the lane from the capacity
+    (capacity // 96): right on one device, where the near-surface particles are a fixed share of
+    the domain.  Split into bricks, they all sit in the few bricks that hold the surface; with
+    the same lane those ranks ran several lane chunks per step, each a full staged walk, and
+    every rank waited (64 GPUs, sphere: 43 walk stages per step instead of ~5, 38 ms/step;
+    lane x6: 7 stages, 30 ms; 1M per node: 10.0 -> 5.1 ms, 2026-11-28).  The multiplier is the
+    largest rank's expected near-surface count (cells within ``reach`` cells of a cut cell) over
+    the share the capacity-based lane assumes (the domain-wide one, of the largest rank)."""
+    if geo.clearance is None:
+        return 1.0
+    near = geo.clearance <= reach  # -1 on cut cells
+    total = counts.sum()
+    if total <= 0 or not near.any():
+        return 1.0
+    f_global = counts[near].sum() / total
+    if f_global <= 0:
+        return 1.0
+    near_r = [counts[t["gid"][t["valid"]]][near[t["gid"][t["valid"]]]].sum() for t in tables]
+    return max(1.0, float(max(near_r)) / (f_global * float(n_rank.max())))
+
+
 def build(deck, nrank, geo=None, layout=None, headroom=None, **cfg_overrides) -> Decomp:
     """Static configuration, per-rank constants and the device mesh of a decomposed run."""
     geo = geo or G3.build(deck)
@@ -302,7 +324,9 @@ def build(deck, nrank, geo=None, layout=None, headroom=None, **cfg_overrides) ->
     L, M = _buffers(flux, cap, dt)
     # uniform static config: from one brick, then the maxima over ranks
     T = max((0 if t["tasks"] is None else len(t["tasks"][0])) for t in tables)
-    cfg, consts1, _ = S.make(deck, geo, capacity=cap, brick=(layout.offset(0), bdim), **cfg_overrides)
+    lane_scale = float(cfg_overrides.pop("lane_scale", 1.0)) * near_lane_scale(geo, counts, tables, n_rank)
+    cfg, consts1, _ = S.make(deck, geo, capacity=cap, brick=(layout.offset(0), bdim), lane_scale=lane_scale,
+                             **cfg_overrides)
     if deck.emit:
         per_task = int(math.floor(float(geo.task_rate.max()) * dt)) + 1
         ins = max(float(t["tasks"][2].sum()) * dt for t in tables)

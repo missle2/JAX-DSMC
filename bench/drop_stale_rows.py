@@ -3,6 +3,7 @@
 
     python3 bench/drop_stale_rows.py --platform pm-gpu pm-cpu [--dry-run]
     python3 bench/drop_stale_rows.py --platform pm-gpu --host nid003464 --nodes 2   # one bad job
+    python3 bench/drop_stale_rows.py --platform pm-gpu --deck sphere --fix-grep "Walk lane from"   # a later fix
 
     python3 bench/drop_stale_rows.py --platform pm-cpu --variant kkomp32x4 --command-has '-k on t 8'
 
@@ -44,6 +45,8 @@ def main():
     p.add_argument("--nodes", type=int, help="with --host: only rows on this many nodes")
     p.add_argument("--variant", help="drop the rows of this variant whose command contains --command-has")
     p.add_argument("--command-has", help="with --variant: e.g. '-k on t 8' (switches of another deck)")
+    p.add_argument("--fix-grep", default=None, help="commit message of the fix (default: the migration-buffer fix)")
+    p.add_argument("--deck", default=None, help="only rows of this deck (default rule)")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
     if a.variant:
@@ -66,9 +69,10 @@ def main():
                 with open(f, "w") as fh:
                     fh.writelines(json.dumps(r) + "\n" for r in keep)
         return
-    fix = git("log", "--format=%H", f"--grep={FIX_GREP}", "-1").stdout.strip()
+    grep = a.fix_grep or FIX_GREP
+    fix = git("log", "--format=%H", f"--grep={grep}", "-1").stdout.strip()
     if not fix:
-        sys.exit(f"no commit matching '{FIX_GREP}' here: git pull first")
+        sys.exit(f"no commit matching '{grep}' here: git pull first")
     ok = {}
 
     def has_fix(rev):
@@ -79,7 +83,8 @@ def main():
     for plat in a.platform:
         f = os.path.join(a.results, plat, "rows.jsonl")
         rows = [json.loads(ln) for ln in open(f) if ln.strip()]
-        keep = [r for r in rows if not (r["code"] == "jax" and r.get("procs", 1) > 1 and not has_fix(r.get("rev", "")))]
+        keep = [r for r in rows if not (r["code"] == "jax" and r.get("procs", 1) > 1 and (a.deck is None or r["deck"] == a.deck)
+                                        and not has_fix(r.get("rev", "")))]
         print(f"{plat}: {len(rows) - len(keep)} stale multi-device JAX rows, {len(keep)} kept ({f})")
         if not a.dry_run:
             with open(f, "w") as fh:
