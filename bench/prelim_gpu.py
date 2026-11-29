@@ -1,33 +1,32 @@
 #!/usr/bin/env python3
 """Preliminary single-GPU analysis from synced results (cluster_logs/<site>/results).
 
-    python3 bench/prelim_gpu.py [--results cluster_logs/alpine/results] [--out bench/figures/prelim]
+    python3 bench/figdata.py && python3 bench/prelim_gpu.py [--data bench/figures/data] [--out bench/figures/prelim]
 
-Reads every platform's rows.jsonl and, for SPARTA, the timer breakdown of each run's log
-(Move / Coll / Sort / Comm / Modify / Output sections of the timed run).  Writes:
+Plots bench/figdata.py's single-GPU points and SPARTA timer sections (Move / Coll / Sort / Comm /
+Modify / Output of the timed run).  Writes:
   single_gpu.png / .csv   Mpsps per GPU vs particles: SPARTA as run, SPARTA without its Output
                           section, sparta_jax (median over reps; per-deck tuned JAX variant)
   sparta_sections.png/.csv SPARTA's time per step by section, 16.4M particles per GPU
-Series: SPARTA under the GPU protocol (stats 100, particle/reorder 10), SPARTA's first sweep under
-the CPU decks' protocol (stats 10 for free/collide, no reorder) as a faded reference, and
-sparta_jax at stats 100 (its per-deck tuned variant).
+Series: SPARTA under the GPU protocol (stats 100, particle/reorder 10) and sparta_jax at stats 100
+(its per-deck tuned variant).
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
-import glob
-import json
 import os
-import re
-import statistics
+import sys
 from collections import defaultdict
 
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import figdata  # noqa: E402
 
 PLATFORMS = ["alp-h200", "alp-rtx6000", "pm-gpu", "alp-l40", "alp-mi100"]  # A100: Perlmutter's (Alpine's queue)
 NAME = {"alp-h200": "H200", "alp-rtx6000": "RTX PRO 6000", "alp-a100": "A100 40GB", "alp-l40": "L40",
@@ -36,72 +35,29 @@ DECKS = ["free", "collide", "sphere"]
 # dataviz reference palette (light), validated: slot 1 blue = SPARTA, slot 2 orange = sparta_jax
 BLUE, ORANGE = "#257de0", "#f47230"
 TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
-SECTIONS = ["Move", "Coll", "Sort", "Comm", "Modify", "Output"]
+SECTIONS = figdata.SECTIONS
 SEC_COLOR = {"Move": "#257de0", "Coll": "#00b894", "Sort": "#6a4ce2", "Comm": "#f2a600", "Modify": "#ee7fac",
              "Output": "#f47230"}
-SEC_RE = re.compile(r"^(Move|Coll|Sort|Comm|Modify|Output)\s*\|\s*([\d.eE+-]+)\s*\|\s*([\d.eE+-]+)")
 
 
-def sections(path):
-    """Seconds per section of the LAST run (the timed one) in a SPARTA log."""
-    out, cur = {}, {}
-    try:
-        for ln in open(path):
-            if ln.startswith("Loop time"):
-                cur = {}
-                out = cur
-            m = SEC_RE.match(ln)
-            if m:
-                cur[m.group(1)] = float(m.group(3))  # avg time
-    except OSError:
-        return {}
-    return out
-
-
-def load(results):
-    data = defaultdict(lambda: defaultdict(list))  # (plat, deck, series) -> particles -> [mpsps]
-    secs = defaultdict(list)  # (plat, deck) -> [sections at 16.384M]
-    for plat in PLATFORMS:
-        f = os.path.join(results, plat, "rows.jsonl")
-        if not os.path.exists(f):
-            continue
-        cfg = {}
-        cf = os.path.join(os.path.dirname(os.path.abspath(__file__)), "configs", f"{plat}.json")
-        if os.path.exists(cf):
-            cfg = json.load(open(cf)).get("jax", {})
-        for ln in open(f):
-            r = json.loads(ln)
-            if r.get("procs") != 1 or r["variant"] in ("validate",) or r.get("steps") != 1000:
-                continue
-            d, n = r["deck"], r["particles"]
-            stats = r.get("stats_every", 100 if d == "sphere" else 10)
-            reorder = r.get("reorder", 0)
-            if r["code"] == "sparta" and r["variant"] == "kk":
-                # GPU protocol (bench/matrix.py GPU_PROTOCOL): stats 100 + particle/reorder 10
-                series = "sparta" if (stats == 100 and reorder == 10) else "sparta_cpudeck"
-                data[(plat, d, series)][n].append(r["mpsps"])
-                if series == "sparta" and n == 16_384_000:
-                    s = sections(os.path.join(results, plat, "logs", r.get("log", "")))
-                    if s:
-                        secs[(plat, d)].append({k: v / r["steps"] * 1e3 for k, v in s.items()})  # ms/step
-            elif r["code"] == "jax" and stats == 100:
-                want = cfg.get("decks", {}).get(d, cfg).get("tag")
-                if want and r["variant"] == want:
-                    data[(plat, d, "jax")][n].append(r["mpsps"])
+def load(data_dir):
+    """bench/figdata.py's single_gpu.csv and sparta_sections.csv."""
+    data = defaultdict(dict)  # (plat, deck, code) -> particles -> mpsps
+    with open(os.path.join(data_dir, "single_gpu.csv")) as fh:
+        for r in csv.DictReader(fh):
+            data[(r["platform"], r["deck"], r["code"])][int(r["particles"])] = float(r["mpsps"])
+    secs = {}
+    with open(os.path.join(data_dir, "sparta_sections.csv")) as fh:
+        for r in csv.DictReader(fh):
+            secs[(r["platform"], r["deck"])] = {k: float(r[f"{k}_ms"]) for k in SECTIONS}
     return data, secs
 
 
-def med(xs):
-    return statistics.median(xs)
-
-
 def fig_single(data, out):
-    plats = [p for p in PLATFORMS if any((p, d, "sparta") in data or (p, d, "jax") in data for d in DECKS)]
+    plats = [p for p in PLATFORMS if any((p, d, c) in data for d in DECKS for c in ("sparta", "jax"))]
     fig, axes = plt.subplots(len(plats), 3, figsize=(12, 2.6 * len(plats)), sharex=True, squeeze=False)
     rows = []
     styles = {
-        "sparta_cpudeck": dict(color="#9cc3f0", ls="--", marker="o", mfc="white",
-                               label="SPARTA, CPU-deck protocol (stats 10, no reorder)"),
         "sparta": dict(color=BLUE, ls="-", marker="o", mfc=BLUE, label="SPARTA/Kokkos, GPU protocol"),
         "jax": dict(color=ORANGE, ls="-", marker="s", mfc=ORANGE, label="sparta_jax (tuned), stats 100"),
     }
@@ -110,7 +66,7 @@ def fig_single(data, out):
             ax = axes[i][j]
             ymax = 0
             for s, st in styles.items():
-                pts = sorted((n, med(v)) for n, v in data.get((p, d, s), {}).items())
+                pts = sorted(data.get((p, d, s), {}).items())
                 if not pts:
                     continue
                 xs, ys = zip(*pts)
@@ -118,8 +74,8 @@ def fig_single(data, out):
                 ax.plot(xs, ys, lw=2, ms=5, mec=st["color"], mew=1.5, color=st["color"], ls=st["ls"],
                         marker=st["marker"], mfc=st["mfc"], label=st["label"], zorder=3)
                 k = max(range(len(ys)), key=ys.__getitem__)
-                if s != "sparta_cpudeck":  # peak labels on the two compared series only
-                        ax.annotate(f"{ys[k]:.0f}", (xs[k], ys[k]), textcoords="offset points",
+                if True:  # peak labels
+                    ax.annotate(f"{ys[k]:.0f}", (xs[k], ys[k]), textcoords="offset points",
                                 xytext=(0, 6 if s == "jax" else -12), ha="center", fontsize=7.5, color=TEXT)
                 for x, y in pts:
                     rows.append([NAME[p], d, s, x, round(y, 2)])
@@ -161,7 +117,7 @@ def fig_sections(secs, out):
     fig, ax = plt.subplots(figsize=(10, 0.42 * len(keys) + 1.4))
     rows = []
     for y, (p, d) in enumerate(keys):
-        s = {k: med([x.get(k, 0.0) for x in secs[(p, d)]]) for k in SECTIONS}
+        s = secs[(p, d)]
         left = 0.0
         for k in SECTIONS:
             if s[k] <= 0:
@@ -189,18 +145,11 @@ def fig_sections(secs, out):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--results", nargs="+", default=["cluster_logs/alpine/results", "cluster_logs/perlmutter/results"])
+    p.add_argument("--data", default="bench/figures/data", help="bench/figdata.py's output")
     p.add_argument("--out", default="bench/figures/prelim")
     a = p.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    data, secs = defaultdict(lambda: defaultdict(list)), defaultdict(list)
-    for res in a.results:  # each platform lives under one of the roots
-        d1, s1 = load(res)
-        for k, v in d1.items():
-            for n, xs in v.items():
-                data[k][n] += xs
-        for k, v in s1.items():
-            secs[k] += v
+    data, secs = load(a.data)
     fig_single(data, a.out)
     fig_sections(secs, a.out)
     print(f"-> {a.out}")

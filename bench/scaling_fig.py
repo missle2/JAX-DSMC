@@ -5,7 +5,8 @@
 
 Points are the runs bench/matrix.py plans for `strong` / `weak` (the platform's tuned per-deck
 settings, GPU protocol on GPUs, full nodes), matched to rows exactly as the planner's done_reps
-does -- so tuning rows, other variants and other stats protocols never enter.  Median over reps.
+does (bench/figdata.py) -- so tuning rows, other variants and other stats protocols never enter.
+Median over reps.
 
   scaling_<platform>.png / .csv   Mpsps per GPU (per node on CPU) vs nodes; strong 8M and 64M,
                                   weak 1M and 16M per node.  Ideal scaling is a horizontal line;
@@ -18,7 +19,6 @@ from __future__ import annotations
 import argparse
 import csv
 import os
-import statistics
 import sys
 
 import matplotlib
@@ -28,6 +28,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import figdata  # noqa: E402
 import matrix  # noqa: E402
 
 DECKS = ["free", "collide", "sphere"]
@@ -36,41 +37,9 @@ TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
 NAME = {"pm-gpu": "Perlmutter GPU (4x A100 40GB per node)", "pm-cpu": "Perlmutter CPU (2x EPYC 7763 per node)"}
 
 
-def matching(run, platform, rows):
-    """Mpsps of the rows recorded for exactly this planned run (bench/matrix.done_reps)."""
-    steps = run.steps or matrix.DECK_STEPS[run.deck]
-    procs = matrix.row_procs(run, platform)
-    jv = matrix.jax_headline(platform)
-    return [
-        r["mpsps"]
-        for r in rows
-        if r.get("machine", "").startswith(platform)
-        and (run.code != "jax" or r.get("jax") == jv)
-        and r["code"] == run.code
-        and r["variant"] == run.variant
-        and r["deck"] == run.deck
-        and r["particles"] == run.particles
-        and r["procs"] == procs
-        and r["steps"] == steps
-        and r.get("stats_every", matrix.DECK_STATS[r["deck"]]) == (run.stats or matrix.DECK_STATS[run.deck])
-        and matrix._row_reorder(r) == (matrix._reorder(run.accel) if run.code == "sparta" else 0)
-    ]
-
-
 def collect(platform, rows):
-    """{(kind, code, deck, size): {nodes: median Mpsps of the whole run}}; size = total particles
-    (strong) or particles per node (weak)."""
-    cfg = matrix.best_config(platform)
-    out = {}
-    for kind, fn in (("strong", matrix.runs_strong), ("weak", matrix.runs_weak)):
-        for n in matrix.NODES:
-            for run in fn(platform, n, [], 1e12, ["sparta", "jax"], cfg):
-                x = matching(run, platform, rows)
-                if not x:
-                    continue
-                size = run.particles if kind == "strong" else run.particles // n
-                out.setdefault((kind, run.code, run.deck, size), {})[n] = (statistics.median(x), len(x), run.variant)
-    return out
+    """{(kind, code, deck, size): {nodes: (median Mpsps, reps, variant, jax_rev)}} (bench/figdata.py)."""
+    return figdata.scaling(platform, rows)
 
 
 def dodge(ax, ends, gap=0.045):

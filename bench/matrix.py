@@ -100,10 +100,11 @@ class Job:
     nodes: int
     runs: list
     shared_gpus: int = 0  # > 0: a fraction of one node (NERSC shared QOS / one Alpine GPU)
+    part: int = 0  # > 0: one of several chunks of a long job (split_jobs)
 
     @property
     def name(self):
-        return f"{self.phase}-{self.platform}-n{self.nodes}"
+        return f"{self.phase}-{self.platform}-n{self.nodes}" + (f"-p{self.part}" if self.part else "")
 
     @property
     def est_s(self):
@@ -123,6 +124,30 @@ class Job:
         not the limit; a shared-QOS job is charged its fraction of the node."""
         frac = self.shared_gpus / PLATFORMS[self.platform]["devices"] if self.shared_gpus else 1.0
         return self.nodes * frac * (self.est_s + 120.0) / 3600.0
+
+
+def split_jobs(jobs, max_min):
+    """Jobs whose estimated work exceeds max_min minutes become several jobs ("-p1", "-p2", ...)
+    of consecutive runs, each at most max_min of estimated work (a run longer than that alone):
+    a 2-3 h single-node request waits in the queue far longer than several short ones
+    (Perlmutter CPU single/singlenode, 2026-11-29)."""
+    if not max_min:
+        return jobs
+    out = []
+    for j in jobs:
+        if j.est_s <= max_min * 60 or len(j.runs) < 2:
+            out.append(j)
+            continue
+        chunks, cur, t = [], [], 0.0
+        for r in j.runs:
+            if cur and t + r.est_s > max_min * 60:
+                chunks.append(cur)
+                cur, t = [], 0.0
+            cur.append(r)
+            t += r.est_s
+        chunks.append(cur)
+        out += [dataclasses.replace(j, runs=c, part=k + 1) for k, c in enumerate(chunks)]
+    return out
 
 
 def label(n):
@@ -656,6 +681,15 @@ def row_procs(run: Run, platform):
     return run.nodes * run.ranks_per_node
 
 
+# Variant names with identical settings: SPARTA's tuning baseline "kk_default" is the "kk" the GPU
+# sweeps were recorded as before the tuned configs existed (same build and command line).
+SAME_VARIANT = {"kk_default": {"kk_default", "kk"}, "kk": {"kk", "kk_default"}}
+
+
+def same_variants(run: Run):
+    return SAME_VARIANT.get(run.variant, {run.variant}) if run.code == "sparta" else {run.variant}
+
+
 def done_reps(run: Run, platform, rows):
     """Rows already recorded for this exact run (code, variant, deck, size, procs, steps; for
     sparta_jax also the JAX version)."""
@@ -668,7 +702,7 @@ def done_reps(run: Run, platform, rows):
         if r.get("machine", "").startswith(platform)
         and (run.code != "jax" or r.get("jax") == jv)
         and r["code"] == run.code
-        and r["variant"] == run.variant
+        and r["variant"] in same_variants(run)
         and r["deck"] == run.deck
         and r["particles"] == run.particles
         and r["procs"] == procs
@@ -830,6 +864,8 @@ def main():
     p.add_argument("--tag", default="", help="suffix for the JAX variant name of a --jax-set experiment")
     p.add_argument("--exclude", nargs="*", default=[], metavar="CODE:DECK",
                    help="leave these runs out, e.g. jax:sphere (code or deck may be *)")
+    p.add_argument("--max-job-min", type=float, default=20.0,
+                   help="split jobs with more estimated work than this (minutes) into parts; 0 = never")
     p.add_argument("--submit", action="store_true")
     p.add_argument("--list", action="store_true", help="print every run")
     a = p.parse_args()
@@ -860,6 +896,7 @@ def main():
         for j in jobs:
             j.runs = [r for r in j.runs if not out(r)]
         jobs = [j for j in jobs if j.runs or j.phase == "check"]
+    jobs = split_jobs(jobs, a.max_job_min)
     total = 0.0
     print(f"{'job':34s} {'nodes':>5s} {'runs':>5s} {'est':>8s} {'limit':>8s} {'node-h':>8s}")
     for j in jobs:
