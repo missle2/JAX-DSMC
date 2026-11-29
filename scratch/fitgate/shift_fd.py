@@ -48,6 +48,16 @@ the step; hit point, time and position route nominal; the impulse difference ont
 tally.  Against tally + pathwise_v + flight (radius 0.576, nose -0.253).  Preflight: dv on every
 detected hit, mean dv_x / eps -1319 per hit vs the dumps' hit_dv -1357; one seed FD 0.554 (eps
 0.1).  Rows to ``vel_<gate>_s<a>-<b>.jsonl``.
+velfd (64 seeds): radius 0.500 / 0.543 / 0.574 (+- 0.004 / 0.008 / 0.014) at eps 0.2 / 0.1 /
+0.05, linear in sqrt(eps): the mapped hits' own geometry (vel_nonlin.py: their exact impulse
+change is 0.86 / 0.91 / 0.94 of the linearisation, the grazing hits; a moved wall's new
+silhouette hits restore it at finite eps), so the route's derivative is >= 0.58 against the
+adjoint's 0.576; nose -0.262 / -0.258 / -0.267 vs -0.253 (flat).  The velocity route closes.
+
+``--route shift4`` / ``shiftx`` (shiftw): the shift route's curvature.  The switched FD is
+central, so it sees this route's slope at eps -> 0, not the eps 0.2 secant routefd compared;
+through 0.1 / 0.2 that is 0.017 +- 0.014 against the adjoint's 0.039 -- x 2, 0.044 of the
+radius's 0.047 excess.  eps 0.4 on seeds 0-63, 0.4 / 0.2 / 0.1 on 64-191; ``--report`` pools.
 """
 
 from __future__ import annotations
@@ -78,7 +88,11 @@ PRE_VARIANTS = tuple((f"pre_{k}", e) for k in ("radius", "nose") for e in (0.2, 
 # route "vel": each body hit's outgoing velocity reflected about the moved wall's normal at its
 # hit point (the hit point, its time and the position route nominal)
 VEL_VARIANTS = tuple((f"vel_{k}", e) for k in ("radius", "nose") for e in (0.2, 0.1, 0.05))
-ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS}
+# shiftw (2026-11-29): the shift route's curvature -- eps 0.4 on routefd's seeds 0-63 (route
+# shift4), all of 0.4 / 0.2 / 0.1 on 128 more (shiftx); the report pools them by seed
+WIDE = (("radius", 0.4), ("nose", 0.4))
+ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS, "shift4": WIDE,
+          "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2))}  # fmt: skip
 RADIUS = 3.0  # the circle's (fitlab lab.RADIUS)
 NEWTON = 4
 _ORIGINAL = boundary.apply_faces
@@ -300,12 +314,26 @@ def report_vel(gate):
                       f"{x.std(ddof=1) / len(x) ** 0.5:.4f}")  # fmt: skip
 
 
+def shift_rows(gate):
+    """The shift-route rows of every run (routes shift / shift4 / shiftx), merged by seed."""
+    rows = {}
+    for route in ("shift", "shift4", "shiftx"):
+        for p in sorted(VG.OUT_DIR.glob(f"{route}_{gate}_s*.jsonl")):
+            for line in p.read_text().splitlines():
+                r = json.loads(line)
+                rows.setdefault(r["seed"], {}).update(r)
+    return rows
+
+
+def _mean_se(x):
+    return f"{np.mean(x):+.4f} +- {np.std(x, ddof=1) / len(x) ** 0.5:.4f} ({len(x)} seeds)"
+
+
 def report(gate):
     sys.path.insert(0, "scratch/fitlab")
     import lab  # noqa: PLC0415
 
-    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"shift_{gate}_s*.jsonl"))
-            for line in p.read_text().splitlines()]  # fmt: skip
+    rows = shift_rows(gate)
     pred = {"radius": [], "nose": []}
     for _seed, path in lab.seed_files(lab.CASES["spec"]):
         meta = json.loads(path.with_suffix(".json").read_text())
@@ -317,18 +345,27 @@ def report(gate):
         gn = np.sum(z["hit_gx"][prod] * n, axis=1)
         for kind in pred:
             pred[kind].append(float(np.sum(gn * np.asarray(weight(kind, jnp.asarray(theta))))))
-    print(f"{gate}: {len(rows)} FD seeds; d J / d eps of the reflected particles' shift "
-          f"eps w n, against the adjoint's sum hit_gx . n w (production)")  # fmt: skip
+    print(f"{gate}: d J / d eps of the reflected particles' shift eps w n (one-sided), against "
+          f"the adjoint's sum hit_gx . n w (production); a wall move delta shifts by 2 delta, "
+          f"and the (central) switched FD sees the slope at eps -> 0")  # fmt: skip
     for kind in pred:
-        fd = {eps: np.array([r[f"fd_{kind}_{eps}"] for r in rows]) for _k, eps in VARIANTS
-              if _k == kind}  # fmt: skip
-        for eps, x in fd.items():
-            print(f"  {kind:6s} eps {eps:4.2f}: FD {x.mean():+.4f} +- "
-                  f"{x.std(ddof=1) / len(x) ** 0.5:.4f}")  # fmt: skip
-        e = sorted(fd)
-        rich = 2 * fd[e[0]] - fd[e[1]]
-        print(f"  {kind:6s} eps -> 0 (Richardson): {rich.mean():+.4f} +- "
-              f"{rich.std(ddof=1) / len(rich) ** 0.5:.4f}   adjoint {np.mean(pred[kind]):+.4f}")  # fmt: skip
+        print(f"  {kind}: adjoint {np.mean(pred[kind]):+.4f}")
+        fd = {}
+        for r in rows.values():
+            for k, v in r.items():
+                if k.startswith(f"fd_{kind}_"):
+                    fd.setdefault(float(k.rsplit("_", 1)[1]), {})[r["seed"]] = v
+        for eps in sorted(fd, reverse=True):
+            print(f"    eps {eps:4.2f}: FD {_mean_se(list(fd[eps].values()))}")
+        for e1, e2 in ((0.1, 0.2), (0.2, 0.4)):
+            both = sorted(set(fd.get(e1, {})) & set(fd.get(e2, {})))
+            if len(both) > 1:
+                x = [(e2 * fd[e1][s] - e1 * fd[e2][s]) / (e2 - e1) for s in both]
+                print(f"    eps -> 0, linear through {e1} / {e2}: {_mean_se(x)}")
+        every = sorted(set.intersection(*(set(fd.get(e, {})) for e in (0.1, 0.2, 0.4))))
+        if len(every) > 1:  # quadratic through the three (Lagrange weights at 0)
+            x = [8 / 3 * fd[0.1][s] - 2 * fd[0.2][s] + fd[0.4][s] / 3 for s in every]
+            print(f"    eps -> 0, quadratic through 0.1 / 0.2 / 0.4: {_mean_se(x)}")
 
 
 def main():
@@ -339,7 +376,8 @@ def main():
     ap.add_argument("--report", action="store_true")
     args = ap.parse_args()
     if args.report:
-        return {"shift": report, "pre": report_pre, "vel": report_vel}[args.route](args.gate)
+        reports = {"pre": report_pre, "vel": report_vel}
+        return reports.get(args.route, report)(args.gate)
     cfg, parameter, _fd, seed_start, _rows = V.gate_config(args.gate)
     out = VG.OUT_DIR / f"{args.route}_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
     run_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out, ROUTES[args.route])

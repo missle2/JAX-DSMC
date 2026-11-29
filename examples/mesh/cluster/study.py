@@ -1645,6 +1645,20 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _shiftw_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``shiftw`` (2026-11-29): velfd closed the velocity route (its sqrt(eps) fall is the
+    grazing hits' own geometry), so by elimination c10_spec's radius excess is pathwise_x's
+    2 delta n shift; the switched FD is central, so it sees the shift route's slope at eps -> 0,
+    not routefd's eps 0.2 secant (0.029; through 0.1 / 0.2 -> 0.017 +- 0.014 vs adjoint 0.039).
+    ``shift_fd.py``: eps 0.4 on routefd's seeds 0-63 (route shift4, ~3 forwards per seed),
+    0.4 / 0.2 / 0.1 radius and 0.4 / 0.2 nose on seeds 64-191 (shiftx, ~6).  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/shift_fd.py --gate c10_spec --route"
+    jobs = {f"shiftw4_s{a}": f"{run} shift4 --seeds {a} {a + 8}" for a in range(0, 64, 8)}
+    jobs |= {f"shiftwx_s{a}": f"{run} shiftx --seeds {a} {a + 8}" for a in range(64, 192, 8)}
+    return jobs
+
+
 def _velfd_jobs(gpus_per_node: int) -> dict[str, str]:
     """``velfd`` (2026-11-29): routefd measured the reflection-shift route (half of c10_spec's
     radius excess); the hit-slip (order) term is ~0 under every fit (spec_order.py).
@@ -2016,6 +2030,7 @@ NEW_GROUPS = {
     "bumpsw": _bumpsw_jobs,
     "routefd": _routefd_jobs,
     "velfd": _velfd_jobs,
+    "shiftw": _shiftw_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,
