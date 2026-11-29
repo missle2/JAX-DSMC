@@ -39,7 +39,7 @@ NAME = {"pm-gpu": "Perlmutter GPU (4x A100 40GB per node)", "pm-cpu": "Perlmutte
 def matching(run, platform, rows):
     """Mpsps of the rows recorded for exactly this planned run (bench/matrix.done_reps)."""
     steps = run.steps or matrix.DECK_STEPS[run.deck]
-    procs = run.nodes * run.ranks_per_node
+    procs = matrix.row_procs(run, platform)
     jv = matrix.jax_headline(platform)
     return [
         r["mpsps"]

@@ -407,7 +407,8 @@ def _mk_run(platform, code, deck, n, nodes, rpn, cfg):
     # CPU: processes per node x host devices per process (the tuned layout)
     ppn, dpp = jc.get("cpu_layout", [1, 128])
     env = dict(jc.get("env", {}))
-    env["XLA_FLAGS"] = (env.get("XLA_FLAGS", "") + f" --xla_force_host_platform_device_count={dpp}").strip()
+    xf = re.sub(r"--xla_force_host_platform_device_count=\d+", "", env.get("XLA_FLAGS", "")).strip()
+    env["XLA_FLAGS"] = (xf + f" --xla_force_host_platform_device_count={dpp}").strip()
     return Run(code="jax", deck=deck, particles=n, nodes=nodes, ranks_per_node=ppn, variant=jc.get("tag", "jaxcpu"),
                env=env, extra=jc.get("extra", ""), threads=dpp)
 
@@ -623,11 +624,20 @@ def jax_headline(platform):
     return os.environ.get("BENCH_JAX_VERSION") or JAX_HEADLINE.get(platform, "0.12.1")
 
 
+def row_procs(run: Run, platform):
+    """The `procs` its rows record: ranks, except JAX on CPU, whose rows count host devices
+    (processes x devices each; 1x128 -> 128).  Before 2026-11-28 the JAX CPU runs never matched
+    their rows: they were rerun, and figures missed them."""
+    if run.code == "jax" and not PLATFORMS[platform]["gpu"]:
+        return run.nodes * run.ranks_per_node * max(1, run.threads or 1)
+    return run.nodes * run.ranks_per_node
+
+
 def done_reps(run: Run, platform, rows):
     """Rows already recorded for this exact run (code, variant, deck, size, procs, steps; for
     sparta_jax also the JAX version)."""
     steps = run.steps or DECK_STEPS[run.deck]
-    procs = run.nodes * run.ranks_per_node
+    procs = row_procs(run, platform)
     jv = jax_headline(platform)
     return sum(
         1
