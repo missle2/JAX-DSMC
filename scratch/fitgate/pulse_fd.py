@@ -34,6 +34,11 @@ paired difference d(+-h) perturbs only the cut cells' collision rates and stays 
 at h 0.1, 0.05, 0.025, and at 0.1 with only the big cells (V0 >= F / 2) real.  The volume
 channel (d+ - d-) / 2h against the adjoint's sum_c wv_c (V+ - V-) / (2 h V0) on the same
 cells.  Rows to ``volh_<gate>_s<a>-<b>.jsonl``.
+
+volh result (32 / 16 seeds): the radius volume channel -0.110 +- 0.009 (h 0.1), -0.081 +- 0.014
+(0.05), -0.065 +- 0.034 (0.025) against -0.077 -- the h 0.1 excess is the small cells' curvature
+(d- 3x linear), the adjoint's volume term is right; the frozen wall-only FD falls with h (0.644,
+0.625, 0.593) towards ~0.61, below the adjoint's wall terms 0.654: the excess is the wall's.
 """
 
 from __future__ import annotations

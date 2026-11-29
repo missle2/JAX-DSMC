@@ -243,6 +243,10 @@ NEW_GATES = {
     "c10_diff_kn10_m2": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "knudsen": 10.0,
                           "slots": 400_000, "a_max": 32}, "mode2", [0.1, 0.05]),
     "c10_spec_m2": ({**CIRCLE_M10, **COMMON}, "mode2", [0.1, 0.05]),
+    # 2026-11-28 bumpsw: where on the specular circle the radius excess sits (the switched FD,
+    # split_fd.py --switch, against the h300 / h1000 dumps' bump controls)
+    "c10_spec_bn": ({**CIRCLE_M10, **COMMON}, "bump_nose", [0.1, 0.05]),
+    "c10_spec_bs": ({**CIRCLE_M10, **COMMON}, "bump_side", [0.1, 0.05]),
     "c10_diff_m2_gz001": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "grazing": 0.001}, "mode2",
                           [0.1, 0.05]),
     "c10_diff_m2_sil2": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "silhouette_band": 0.06,

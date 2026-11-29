@@ -1638,9 +1638,26 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     closes).  ``GPU_KIND=rtx`` (c10_spec's forward fits a 24 GB slice)."""
     del gpus_per_node
     run = "python3 scratch/fitgate/split_fd.py"
-    jobs = {f"splitfd_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)}
+    jobs = {
+        f"splitfd_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)
+    }
     jobs |= {f"splitfd_m2_s{a}": f"{run} --gate c10_spec_m2 --seeds {a} {a + 8}" for a in (0, 8)}
     return jobs
+
+
+def _bumpsw_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``bumpsw`` (2026-11-28): volh put c10_spec's radius volume channel on the adjoint's as
+    h -> 0 (-0.081 +- 0.014 at h 0.05, -0.065 +- 0.034 at 0.025 vs -0.077), so the ~0.045
+    excess is the wall terms'; cos 2 theta closes.  The switched FD (``split_fd.py --switch``,
+    L 300 / 1000) of the nose and side bumps: where on the body it sits.  32 seeds each,
+    ~2.4 forwards per seed.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/split_fd.py --switch"
+    return {
+        f"bumpsw_{g}_s{a}": f"{run} --gate c10_spec_{g} --seeds {a} {a + 8}"
+        for g in ("bn", "bs")
+        for a in range(0, 32, 8)
+    }
 
 
 def _volh_jobs(gpus_per_node: int) -> dict[str, str]:
@@ -1653,7 +1670,9 @@ def _volh_jobs(gpus_per_node: int) -> dict[str, str]:
     ``GPU_KIND=rtx``."""
     del gpus_per_node
     run = "python3 scratch/fitgate/pulse_fd.py --volume"
-    jobs = {f"volh_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)}
+    jobs = {
+        f"volh_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)
+    }
     jobs |= {f"volh_m2_s{a}": f"{run} --gate c10_spec_m2 --seeds {a} {a + 8}" for a in (0, 8)}
     return jobs
 
@@ -1667,7 +1686,9 @@ def _pulse_jobs(gpus_per_node: int) -> dict[str, str]:
     cos 2 theta 0-15; ~1.7 full forwards per seed.  ``GPU_KIND=rtx``."""
     del gpus_per_node
     run = "python3 scratch/fitgate/pulse_fd.py"
-    jobs = {f"pulse_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)}
+    jobs = {
+        f"pulse_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)
+    }
     jobs |= {f"pulse_m2_s{a}": f"{run} --gate c10_spec_m2 --seeds {a} {a + 8}" for a in (0, 8)}
     return jobs
 
@@ -1680,7 +1701,9 @@ def _splitsw_jobs(gpus_per_node: int) -> dict[str, str]:
     ~2.4 full forwards per seed.  ``GPU_KIND=rtx``."""
     del gpus_per_node
     run = "python3 scratch/fitgate/split_fd.py --switch"
-    jobs = {f"splitsw_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)}
+    jobs = {
+        f"splitsw_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)
+    }
     jobs |= {f"splitsw_m2_s{a}": f"{run} --gate c10_spec_m2 --seeds {a} {a + 8}" for a in (0, 8)}
     return jobs
 
@@ -1694,7 +1717,9 @@ def _splitlin_jobs(gpus_per_node: int) -> dict[str, str]:
     0-15.  ``GPU_KIND=rtx``."""
     del gpus_per_node
     run = "python3 scratch/fitgate/split_fd.py --linear"
-    jobs = {f"splitlin_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)}
+    jobs = {
+        f"splitlin_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)
+    }
     jobs |= {f"splitlin_m2_s{a}": f"{run} --gate c10_spec_m2 --seeds {a} {a + 8}" for a in (0, 8)}
     return jobs
 
@@ -1964,6 +1989,7 @@ NEW_GROUPS = {
     "splitsw": _splitsw_jobs,
     "pulse": _pulse_jobs,
     "volh": _volh_jobs,
+    "bumpsw": _bumpsw_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,
