@@ -1,0 +1,229 @@
+Welcome to University of Colorado Boulder Research Computing!
+
+Full documentation is available in our user guide at
+https://curc.readthedocs.io. If you have a question
+that's not answered there, contact us at rc-help@colorado.edu.
+
+A number of directories have been created for you already:
+
+* `/home/$USER`, your home directory
+* `/projects/$USER`, your project directory
+  
+Run the command `module avail` to see a list of available software.
+
+To prevent this README from being displayed at login, edit your
+`.bash_profile` or `.login` files.
+[2026-11-28T15:25:33-07:00] environment: login shell on c3cpu-a2-u32-1; module: function
+[2026-11-28T15:25:33-07:00] build_alpine on c3cpu-a2-u32-1: platforms '', variants 'default'
+CUDA toolkit present: Build cuda_12.8.r12.8/compiler.35583870_0
+jax 0.6.2
+JAX env ok
+host compiler: g++ (GCC) 14.2.0   (CUDA 12.8 supports GCC <= 14)
+
+[2026-11-28T15:25:39-07:00] ===== SPARTA alp-mi100 / dbg -> dbg  =====
+[build_sparta] alp-mi100/dbg: preset kokkos_hip, arch 'AMD_GFX908', /projects/aaja8389/sparta-scaling/src/sparta -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg
+loading initial cache file /projects/aaja8389/sparta-scaling/src/sparta/cmake/presets/kokkos_hip.cmake
+-- The C compiler identification is GNU 14.2.0
+-- The CXX compiler identification is Clang 19.0.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /curc/sw/install/openmpi/5.0.6/gcc/14.2.0/bin/mpicc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /scratch/alpine/aaja8389/rocm-6.4.4-user/opt/rocm-6.4.4/bin/hipcc - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Setting policy CMP0074 to use <TPL>_ROOT variables
+-- Found MPI_C: /curc/sw/install/openmpi/5.0.6/gcc/14.2.0/bin/mpicc (found version "3.1")
+-- Found MPI_CXX: /curc/sw/install/openmpi/5.0.6/gcc/14.2.0/lib/libmpi.so (found version "3.1")
+-- Found MPI: TRUE (found version "3.1")
+-- 
+-- ****************** Begin SPARTA Settings ******************
+-- Enabled packages
+--   PKG_KOKKOS
+-- 
+-- Enabled TPLs
+--   BUILD_MPI
+--   BUILD_KOKKOS
+-- 
+-- Enabled extra options
+--   SPARTA_MACHINE: kokkos_hip
+-- 
+-- SPARTA_DEFAULT_CXX_COMPILE_FLAGS: -fPIC;-DMPICH_SKIP_MPICXX;-DOMPI_SKIP_MPICXX=1;-DSPARTA_KOKKOS;-DSPARTA_GZIP
+-- SPARTA_CXX_COMPILE_FLAGS: -fPIC;-DMPICH_SKIP_MPICXX;-DOMPI_SKIP_MPICXX=1
+-- Checking for old sparta build artifacts
+-- Checking for old sparta build artifacts - done
+-- ****************** End   SPARTA Settings ******************
+-- 
+-- Setting default Kokkos CXX standard to 20
+-- Kokkos version: 5.0.2
+-- The project name is: Kokkos
+-- Using internal gtest for testing
+-- Kokkos is configured for CMake languages CXX compilation (using HIPCC version 6.4.43484)
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Performing Test HIP_CLANG_SUPPORTS_PARALLEL_JOBS
+-- Performing Test HIP_CLANG_SUPPORTS_PARALLEL_JOBS - Success
+-- Using -std=c++20 for C++20 standard as feature
+-- Built-in Execution Spaces:
+--     Device Parallel: Kokkos::HIP
+--     Host Parallel: NoTypeDefined
+--       Host Serial: SERIAL
+-- 
+-- Architectures:
+--  AMD_GFX908
+-- Using bundled desul_atomics copy (desul/desul@79f928075837ffb5d302aae188e0ec7b7a79ae94)
+-- Performing Test KOKKOS_LINK_OPTIONS_CHECK
+-- Performing Test KOKKOS_LINK_OPTIONS_CHECK - Success
+-- Performing Test KOKKOS_COMPILE_OPTIONS_CHECK
+-- Performing Test KOKKOS_COMPILE_OPTIONS_CHECK - Success
+-- Using bundled mdspan copy (kokkos/mdspan@5d4eb209c77f4744980c0b0c2af44636cc81b08b)
+-- Kokkos Backends: SERIAL;HIP
+-- Configuring done (45.2s)
+-- Generating done (2.3s)
+CMake Warning:
+  Manually-specified variables were not used by the project:
+
+    AMDGPU_TARGETS
+    CUDAToolkit_ROOT
+
+
+-- Build files have been written to: /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg
+[build_sparta] BUILD FAILED (-j 4); first errors from /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg.build.log:
+440:error: src/sparta/lib/kokkos/core/src/HIP/Kokkos_HIP_KernelLaunch.hpp:73:0: stack frame size (173928) exceeds limit (131056) in function '_ZN6Kokkos4ImplL33hip_parallel_launch_global_memoryINS0_11ParallelForIN9SPARTA_NS12UpdateKokkosENS_11RangePolicyIJNS_3HIPENS3_13TagUpdateMoveILi3ELi1ELi1ELi0ELi1EEEEEES6_EEEEvPKT_'
+441:error: src/sparta/lib/kokkos/core/src/HIP/Kokkos_HIP_KernelLaunch.hpp:81:0: stack frame size (173896) exceeds limit (131056) in function '_ZN6Kokkos4ImplL33hip_parallel_launch_global_memoryINS0_11ParallelForIN9SPARTA_NS12UpdateKokkosENS_11RangePolicyIJNS_3HIPENS3_13TagUpdateMoveILi3ELi1ELi1ELi0ELi1EEEEEES6_EELj256ELj1EEEvPKT_'
+442:error: src/sparta/lib/kokkos/core/src/HIP/Kokkos_HIP_KernelLaunch.hpp:81:0: stack frame size (173928) exceeds limit (131056) in function '_ZN6Kokkos4ImplL33hip_parallel_launch_global_memoryINS0_11ParallelForIN9SPARTA_NS12UpdateKokkosENS_11RangePolicyIJNS_3HIPENS3_13TagUpdateMoveILi3ELi1ELi1ELi0ELi1EEEEEES6_EELj1024ELj1EEEvPKT_'
+443:error: src/sparta/lib/kokkos/core/src/HIP/Kokkos_HIP_KernelLaunch.hpp:73:0: stack frame size (174216) exceeds limit (131056) in function '_ZN6Kokkos4ImplL33hip_parallel_launch_global_memoryINS0_11ParallelForIN9SPARTA_NS12UpdateKokkosENS_11RangePolicyIJNS_3HIPENS3_13TagUpdateMoveILi1ELi1ELi1ELi0ELi1EEEEEES6_EEEEvPKT_'
+444:error: src/sparta/lib/kokkos/core/src/HIP/Kokkos_HIP_KernelLaunch.hpp:81:0: stack frame size (174184) exceeds limit (131056) in function '_ZN6Kokkos4ImplL33hip_parallel_launch_global_memoryINS0_11ParallelForIN9SPARTA_NS12UpdateKokkosENS_11RangePolicyIJNS_3HIPENS3_13TagUpdateMoveILi1ELi1ELi1ELi0ELi1EEEEEES6_EELj256ELj1EEEvPKT_'
+445-error: src/sparta/lib/kokkos/core/src/HIP/Kokkos_HIP_KernelLaunch.hpp:81:0: stack frame size (174216) exceeds limit (131056) in function '_ZN6Kokkos4ImplL33hip_parallel_launch_global_memoryINS0_11ParallelForIN9SPARTA_NS12UpdateKokkosENS_11RangePolicyIJNS_3HIPENS3_13TagUpdateMoveILi1ELi1ELi1ELi0ELi1EEEEEES6_EELj1024ELj1EEEvPKT_'
+446-error: src/sparta/lib/kokkos/core/src/HIP/Kokkos_HIP_KernelLaunch.hpp:73:0: stack frame size (174120) exceeds limit (131056) in function '_ZN6Kokkos4ImplL33hip_parallel_launch_global_memoryINS0_11ParallelForIN9SPARTA_NS12UpdateKokkosENS_11RangePolicyIJNS_3HIPENS3_13TagUpdateMoveILi2ELi1ELi1ELi0ELi1EEEEEES6_EEEEvPKT_'
+447-error: src/sparta/lib/kokkos/core/src/HIP/Kokkos_HIP_KernelLaunch.hpp:81:0: stack frame size (174088) exceeds limit (131056) in function '_ZN6Kokkos4ImplL33hip_parallel_launch_global_memoryINS0_11ParallelForIN9SPARTA_NS12UpdateKokkosENS_11RangePolicyIJNS_3HIPENS3_13TagUpdateMoveILi2ELi1ELi1ELi0ELi1EEEEEES6_EELj256ELj1EEEvPKT_'
+448-error: src/sparta/lib/kokkos/core/src/HIP/Kokkos_HIP_KernelLaunch.hpp:81:0: stack frame size (174120) exceeds limit (131056) in function '_ZN6Kokkos4ImplL33hip_parallel_launch_global_memoryINS0_11ParallelForIN9SPARTA_NS12UpdateKokkosENS_11RangePolicyIJNS_3HIPENS3_13TagUpdateMoveILi2ELi1ELi1ELi0ELi1EEEEEES6_EELj1024ELj1EEEvPKT_'
+449-9 errors generated when compiling for gfx908.
+450-failed to execute:/scratch/alpine/aaja8389/rocm-6.4.4-user/opt/rocm-6.4.4/lib/llvm/bin/clang++  --offload-arch=gfx908 --offload-arch=gfx908  -DKOKKOS_DEPENDENCE -DSPARTA_GIT_BRANCH=\"HEAD\" -DSPARTA_GIT_COMMIT=\"24Sep2025-467-gaf66be394e\" -DSPARTA_UNORDERED_MAP -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS -I/projects/aaja8389/sparta-scaling/src/sparta/src -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/include -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos/core/src -I/projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/core/src -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos/containers/src -I/projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/containers/src -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos/algorithms/src -I/projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/algorithms/src -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos/simd/src -I/projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/simd/src -isystem /curc/sw/install/openmpi/5.0.6/gcc/14.2.0/include -isystem /projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/tpls/desul/include -isystem /projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/tpls/mdspan/include -O2 -g --gcc-toolchain=/curc/sw/install/gcc/14.2.0 -O3 -DNDEBUG -std=c++20 -fPIC -DMPICH_SKIP_MPICXX -DOMPI_SKIP_MPICXX=1 -DSPARTA_KOKKOS -DSPARTA_GZIP -fno-gpu-rdc -xhip -x hip -MD -MT src/KOKKOS/CMakeFiles/pkg_kokkos.dir/update_kokkos.cpp.o -MF CMakeFiles/pkg_kokkos.dir/update_kokkos.cpp.o.d -o "CMakeFiles/pkg_kokkos.dir/update_kokkos.cpp.o" -c /projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS/update_kokkos.cpp
+451-gmake[2]: *** [src/KOKKOS/CMakeFiles/pkg_kokkos.dir/build.make:1115: src/KOKKOS/CMakeFiles/pkg_kokkos.dir/update_kokkos.cpp.o] Error 1
+452-gmake[1]: *** [CMakeFiles/Makefile2:643: src/KOKKOS/CMakeFiles/pkg_kokkos.dir/all] Error 2
+453-gmake: *** [Makefile:136: all] Error 2
+9 errors generated when compiling for gfx908.
+failed to execute:/scratch/alpine/aaja8389/rocm-6.4.4-user/opt/rocm-6.4.4/lib/llvm/bin/clang++  --offload-arch=gfx908 --offload-arch=gfx908  -DKOKKOS_DEPENDENCE -DSPARTA_GIT_BRANCH=\"HEAD\" -DSPARTA_GIT_COMMIT=\"24Sep2025-467-gaf66be394e\" -DSPARTA_UNORDERED_MAP -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS -I/projects/aaja8389/sparta-scaling/src/sparta/src -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/include -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos/core/src -I/projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/core/src -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos/containers/src -I/projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/containers/src -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos/algorithms/src -I/projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/algorithms/src -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-dbg/src/KOKKOS/lib/kokkos/simd/src -I/projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/simd/src -isystem /curc/sw/install/openmpi/5.0.6/gcc/14.2.0/include -isystem /projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/tpls/desul/include -isystem /projects/aaja8389/sparta-scaling/src/sparta/lib/kokkos/tpls/mdspan/include -O2 -g --gcc-toolchain=/curc/sw/install/gcc/14.2.0 -O3 -DNDEBUG -std=c++20 -fPIC -DMPICH_SKIP_MPICXX -DOMPI_SKIP_MPICXX=1 -DSPARTA_KOKKOS -DSPARTA_GZIP -fno-gpu-rdc -xhip -x hip -MD -MT src/KOKKOS/CMakeFiles/pkg_kokkos.dir/update_kokkos.cpp.o -MF CMakeFiles/pkg_kokkos.dir/update_kokkos.cpp.o.d -o "CMakeFiles/pkg_kokkos.dir/update_kokkos.cpp.o" -c /projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS/update_kokkos.cpp
+gmake[2]: *** [src/KOKKOS/CMakeFiles/pkg_kokkos.dir/build.make:1115: src/KOKKOS/CMakeFiles/pkg_kokkos.dir/update_kokkos.cpp.o] Error 1
+gmake[1]: *** [CMakeFiles/Makefile2:643: src/KOKKOS/CMakeFiles/pkg_kokkos.dir/all] Error 2
+gmake: *** [Makefile:136: all] Error 2
+
+[2026-11-28T16:05:02-07:00] ===== SPARTA alp-mi100 / default -> k47 (Kokkos /projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100) =====
+[build_sparta] alp-mi100/default: preset kokkos_hip, arch 'AMD_GFX908', /projects/aaja8389/sparta-scaling/src/sparta -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-k47
+loading initial cache file /projects/aaja8389/sparta-scaling/src/sparta/cmake/presets/kokkos_hip.cmake
+-- The C compiler identification is GNU 14.2.0
+-- The CXX compiler identification is Clang 19.0.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /curc/sw/install/openmpi/5.0.6/gcc/14.2.0/bin/mpicc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /scratch/alpine/aaja8389/rocm-6.4.4-user/opt/rocm-6.4.4/bin/hipcc - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Setting policy CMP0074 to use <TPL>_ROOT variables
+-- Found MPI_C: /curc/sw/install/openmpi/5.0.6/gcc/14.2.0/bin/mpicc (found version "3.1")
+-- Found MPI_CXX: /curc/sw/install/openmpi/5.0.6/gcc/14.2.0/lib/libmpi.so (found version "3.1")
+-- Found MPI: TRUE (found version "3.1")
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Performing Test HIP_CLANG_SUPPORTS_PARALLEL_JOBS
+-- Performing Test HIP_CLANG_SUPPORTS_PARALLEL_JOBS - Success
+-- Enabled Kokkos devices: SERIAL;HIP
+-- 
+-- ****************** Begin SPARTA Settings ******************
+-- Enabled packages
+--   PKG_KOKKOS
+-- 
+-- Enabled TPLs
+--   BUILD_MPI
+--   BUILD_KOKKOS
+-- 
+-- Enabled extra options
+--   SPARTA_MACHINE: kokkos_hip
+-- 
+-- SPARTA_DEFAULT_CXX_COMPILE_FLAGS: -fPIC;-DMPICH_SKIP_MPICXX;-DOMPI_SKIP_MPICXX=1;-DSPARTA_KOKKOS;-DSPARTA_GZIP
+-- SPARTA_CXX_COMPILE_FLAGS: -fPIC;-DMPICH_SKIP_MPICXX;-DOMPI_SKIP_MPICXX=1
+-- Checking for old sparta build artifacts
+-- Checking for old sparta build artifacts - done
+-- ****************** End   SPARTA Settings ******************
+-- 
+-- Enabled Kokkos devices: SERIAL;HIP
+-- Configuring done (16.6s)
+-- Generating done (1.9s)
+CMake Warning:
+  Manually-specified variables were not used by the project:
+
+    AMDGPU_TARGETS
+    CUDAToolkit_ROOT
+
+
+-- Build files have been written to: /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-k47
+[build_sparta] BUILD FAILED (-j 4); first errors from /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-k47.build.log:
+206:/projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS/grid_id_kokkos.cpp:26:22: error: no type named 'host_mirror_type' in 'Kokkos::UnorderedMap<unsigned int, int>'; did you mean 'host_mirror_space'?
+207-   26 |   typedef hash_type::host_mirror_type host_hash_type;
+208-      |           ~~~~~~~~~~~^~~~~~~~~~~~~~~~
+209-      |                      host_mirror_space
+210-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_UnorderedMap.hpp:234:9: note: 'host_mirror_space' declared here
+211-  234 |   using host_mirror_space =
+212-      |         ^
+213:/projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS/grid_id_kokkos.cpp:26:22: error: 'host_mirror_space' is a private member of 'Kokkos::UnorderedMap<unsigned int, int>'
+214-   26 |   typedef hash_type::host_mirror_type host_hash_type;
+215-      |                      ^
+216-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_UnorderedMap.hpp:234:9: note: declared private here
+217-  234 |   using host_mirror_space =
+218-      |         ^
+219:/projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS/grid_id_kokkos.cpp:33:18: error: no matching constructor for initialization of 'host_hash_type' (aka 'Kokkos::HostSpace')
+220-   33 |   host_hash_type hash_h(2*hash->size()); // double hash capacity to prevent insertion failure
+221-      |                  ^      ~~~~~~~~~~~~~~
+222-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_HostSpace.hpp:67:3: note: candidate constructor not viable: no known conversion from 'size_type' (aka 'unsigned long') to 'HostSpace' for 1st argument
+223-   67 |   HostSpace(HostSpace&& rhs)             = default;
+224-      |   ^         ~~~~~~~~~~~~~~~
+225-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_HostSpace.hpp:68:3: note: candidate constructor not viable: no known conversion from 'size_type' (aka 'unsigned long') to 'const HostSpace' for 1st argument
+226-   68 |   HostSpace(const HostSpace& rhs)        = default;
+227-      |   ^         ~~~~~~~~~~~~~~~~~~~~
+228-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_HostSpace.hpp:92:12: note: candidate constructor not viable: no known conversion from 'size_type' (aka 'unsigned long') to 'const AllocationMechanism' for 1st argument
+229-   92 |   explicit HostSpace(const AllocationMechanism&);
+230-      |            ^         ~~~~~~~~~~~~~~~~~~~~~~~~~~
+231-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_HostSpace.hpp:66:3: note: candidate constructor not viable: requires 0 arguments, but 1 was provided
+--
+234:/projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS/grid_id_kokkos.cpp:38:33: error: no member named 'insert' in 'Kokkos::HostSpace'
+235-   38 |     auto insert_result = hash_h.insert(key, val);
+236-      |                          ~~~~~~ ^
+237:/projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS/grid_id_kokkos.cpp:45:3: error: no matching function for call to 'deep_copy'
+238-   45 |   Kokkos::deep_copy(hash_kk, hash_h);
+239-      |   ^~~~~~~~~~~~~~~~~
+240-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_CopyViews.hpp:897:13: note: candidate template ignored: could not match 'View' against 'UnorderedMap'
+241-  897 | inline void deep_copy(
+242-      |             ^
+243-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_CopyViews.hpp:995:13: note: candidate template ignored: could not match 'View<ST, SP...>' against 'host_hash_type' (aka 'Kokkos::HostSpace')
+244-  995 | inline void deep_copy(
+245-      |             ^
+246-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_CopyViews.hpp:1032:13: note: candidate template ignored: could not match 'View' against 'UnorderedMap'
+247- 1032 | inline void deep_copy(
+248-      |             ^
+249-/projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include/Kokkos_CopyViews.hpp:1084:13: note: candidate template ignored: could not match 'View' against 'UnorderedMap'
+failed to execute:/scratch/alpine/aaja8389/rocm-6.4.4-user/opt/rocm-6.4.4/lib/llvm/bin/clang++  --offload-arch=gfx908 --offload-arch=gfx908  -DKOKKOS_DEPENDENCE -DSPARTA_GIT_BRANCH=\"HEAD\" -DSPARTA_GIT_COMMIT=\"24Sep2025-467-gaf66be394e\" -DSPARTA_UNORDERED_MAP -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -I/projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS -I/projects/aaja8389/sparta-scaling/src/sparta/src -I/projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-k47/src/include -isystem /projects/aaja8389/sparta-scaling/kokkos/4.7.01-alp-mi100/include -isystem /curc/sw/install/openmpi/5.0.6/gcc/14.2.0/include -O3 --gcc-toolchain=/curc/sw/install/gcc/14.2.0 -O3 -DNDEBUG -std=c++20 -fPIC -DMPICH_SKIP_MPICXX -DOMPI_SKIP_MPICXX=1 -DSPARTA_KOKKOS -DSPARTA_GZIP -fno-gpu-rdc -x hip -MD -MT src/KOKKOS/CMakeFiles/pkg_kokkos.dir/grid_id_kokkos.cpp.o -MF CMakeFiles/pkg_kokkos.dir/grid_id_kokkos.cpp.o.d -o "CMakeFiles/pkg_kokkos.dir/grid_id_kokkos.cpp.o" -c /projects/aaja8389/sparta-scaling/src/sparta/src/KOKKOS/grid_id_kokkos.cpp
+gmake[2]: *** [src/KOKKOS/CMakeFiles/pkg_kokkos.dir/build.make:653: src/KOKKOS/CMakeFiles/pkg_kokkos.dir/grid_id_kokkos.cpp.o] Error 1
+gmake[2]: *** Waiting for unfinished jobs....
+gmake[1]: *** [CMakeFiles/Makefile2:368: src/KOKKOS/CMakeFiles/pkg_kokkos.dir/all] Error 2
+gmake: *** [Makefile:136: all] Error 2
+
+[2026-11-28T16:08:14-07:00] built: none
+failed: alp-mi100/dbg alp-mi100/k47
+lrwxrwxrwx 1 aaja8389 aaja8389grp 84 Nov 25 20:29 /projects/aaja8389/sparta-scaling/builds/sparta-alp-a100-default/spa -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-a100-default/src/spa_kokkos_cuda
+lrwxrwxrwx 1 aaja8389 aaja8389grp 84 Nov 27 01:29 /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/src/spa_kokkos_cuda
+lrwxrwxrwx 1 aaja8389 aaja8389grp 83 Nov 25 20:49 /projects/aaja8389/sparta-scaling/builds/sparta-alp-l40-default/spa -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-l40-default/src/spa_kokkos_cuda
+lrwxrwxrwx 1 aaja8389 aaja8389grp 84 Nov 27 15:33 /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-default/spa -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-default/src/spa_kokkos_hip
+lrwxrwxrwx 1 aaja8389 aaja8389grp 79 Nov 28 13:52 /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-mk/spa -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-mk/src/spa_kokkos_hip
+lrwxrwxrwx 1 aaja8389 aaja8389grp 79 Nov 28 13:40 /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-o1/spa -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-o1/src/spa_kokkos_hip
+lrwxrwxrwx 1 aaja8389 aaja8389grp 80 Nov 28 13:28 /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-tgt/spa -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-mi100-tgt/src/spa_kokkos_hip
+lrwxrwxrwx 1 aaja8389 aaja8389grp 87 Nov 25 21:07 /projects/aaja8389/sparta-scaling/builds/sparta-alp-rtx6000-default/spa -> /projects/aaja8389/sparta-scaling/builds/sparta-alp-rtx6000-default/src/spa_kokkos_cuda
