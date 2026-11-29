@@ -1645,6 +1645,18 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _routefd_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``routefd`` (2026-11-28): bumpsw put c10_spec's wall excess at the nose and, across radius,
+    the bumps and cos 2 theta, at ~0.5 x pathwise_x (pathwise_v right).
+    ``scratch/fitgate/shift_fd.py``: the forward with every body hit's particle moved eps w n
+    further out at the step's end (everything else nominal) -- the reflection-shift route's own
+    FD against the adjoint's sum hit_gx . n w.  eps 0.2 / 0.1, w = 1 and the nose bump; 64 seeds,
+    ~1.4 forwards per seed.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/shift_fd.py --gate c10_spec"
+    return {f"routefd_s{a}": f"{run} --seeds {a} {a + 8}" for a in range(0, 64, 8)}
+
+
 def _bumpsw_jobs(gpus_per_node: int) -> dict[str, str]:
     """``bumpsw`` (2026-11-28): volh put c10_spec's radius volume channel on the adjoint's as
     h -> 0 (-0.081 +- 0.014 at h 0.05, -0.065 +- 0.034 at 0.025 vs -0.077), so the ~0.045
@@ -1990,6 +2002,7 @@ NEW_GROUPS = {
     "pulse": _pulse_jobs,
     "volh": _volh_jobs,
     "bumpsw": _bumpsw_jobs,
+    "routefd": _routefd_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,
