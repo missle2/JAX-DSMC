@@ -1,0 +1,12 @@
+[runtime] pm-cpu on nid005397: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T12:52:32-08:00] job 62247505 weak-pm-cpu-n16: 16 node(s) nid005397,nid005410,nid005471...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/weak-pm-cpu-n16.b1ea6abf.plan: 2 runs
+[2026-11-29T12:52:32-08:00] run 1: OMP_NUM_THREADS=4 timeout 332  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck collide --particles 16M --machine "${MACHINE}" --variant kkomp32x4 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 512 --launch "$(pf_launch 16 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 16 -n 512 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.16M.512 -screen none -v x 100 -v y 125 -v z 128 -v seed 12345 -k on t 4 -sf kk
+{"deck": "collide", "particles": 16000000, "procs": 512, "loop_time": 0.118714, "mpsps": 13477.77010293647}
+[2026-11-29T12:52:49-08:00] run 1 done in 17 s
+[2026-11-29T12:52:49-08:00] run 2: OMP_NUM_THREADS=4 timeout 377  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck collide --particles 256M --machine "${MACHINE}" --variant kkomp32x4 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 512 --launch "$(pf_launch 16 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 16 -n 512 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.256M.512 -screen none -v x 250 -v y 320 -v z 320 -v seed 12345 -k on t 4 -sf kk
+{"deck": "collide", "particles": 256000000, "procs": 512, "loop_time": 2.44871, "mpsps": 10454.484197802107}
+[2026-11-29T12:52:58-08:00] run 2 done in 9 s
+[2026-11-29T12:52:58-08:00] 2 runs, 0 failed, 0 skipped

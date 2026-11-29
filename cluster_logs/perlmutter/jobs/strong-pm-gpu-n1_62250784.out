@@ -1,0 +1,136 @@
+[runtime] pm-gpu on nid001641: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-11-29T12:27:26-08:00] job 62250784 strong-pm-gpu-n1: 1 node(s) nid001641...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/strong-pm-gpu-n1.a7b850ca.plan: 4 runs
+[2026-11-29T12:27:26-08:00] run 1: BENCH_DUMP_AFTER=627 timeout 687  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck collide --particles 8M --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+[run_bench] jax collide 8000000 start (process 2)
+[run_bench] jax collide 8000000 start (process 1)
+[run_bench] jax collide 8000000 start (process 0)
+[run_bench] jax collide 8000000 start (process 3)
+{"deck": "collide", "particles": 8000000, "procs": 4, "loop_time": 2.478142263018526, "mpsps": 3228.224674339527, "compile_s": 7.969690568046644}
+{"deck": "collide", "particles": 8000000, "procs": 4, "loop_time": 2.465088944067247, "mpsps": 3245.319005325822, "compile_s": 0.0}
+{"deck": "collide", "particles": 8000000, "procs": 4, "loop_time": 2.467829619999975, "mpsps": 3241.7148798141425, "compile_s": 0.0}
+W1129 12:27:51.769580 1131390 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:27:51.769796 1131410 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:27:51.770127 1131440 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:27:51.770137 1131439 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-29T12:27:53-08:00] run 1 done in 27 s
+[2026-11-29T12:27:53-08:00] run 2: BENCH_DUMP_AFTER=814 timeout 874  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 3 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 8000000 start (process 1)
+[run_bench] jax sphere 8000000 start (process 2)
+[run_bench] jax sphere 8000000 start (process 3)
+[run_bench] jax sphere 8000000 start (process 0)
+{"deck": "sphere", "particles": 8000000, "procs": 4, "loop_time": 5.157595534925349, "mpsps": 1539.2219047116312, "compile_s": 5.244025997933932}
+{"deck": "sphere", "particles": 8000000, "procs": 4, "loop_time": 5.156793114030734, "mpsps": 1539.630645332242, "compile_s": 0.0}
+{"deck": "sphere", "particles": 8000000, "procs": 4, "loop_time": 5.1433169189840555, "mpsps": 1543.7099894999906, "compile_s": 0.0}
+W1129 12:28:37.592003 1132504 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:28:37.592210 1132551 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:28:37.592328 1132552 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:28:37.592362 1132538 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-29T12:28:39-08:00] run 2 done in 46 s
+[2026-11-29T12:28:39-08:00] run 3: BENCH_DUMP_AFTER=1032 timeout 1092  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck collide --particles 64M --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+[run_bench] jax collide 64000000 start (process 3)
+[run_bench] jax collide 64000000 start (process 0)
+[run_bench] jax collide 64000000 start (process 1)
+[run_bench] jax collide 64000000 start (process 2)
+{"deck": "collide", "particles": 64000000, "procs": 4, "loop_time": 16.08094481995795, "mpsps": 3979.865655690208, "compile_s": 9.539938336005434}
+{"deck": "collide", "particles": 64000000, "procs": 4, "loop_time": 16.055910745053552, "mpsps": 3986.0709875780108, "compile_s": 0.0}
+{"deck": "collide", "particles": 64000000, "procs": 4, "loop_time": 16.04728476307355, "mpsps": 3988.2136414298934, "compile_s": 0.0}
+W1129 12:29:48.836690 1134902 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:29:48.836807 1134896 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:29:48.836853 1134907 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:29:48.837007 1134861 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-29T12:29:50-08:00] run 3 done in 71 s
+[2026-11-29T12:29:50-08:00] run 4: BENCH_DUMP_AFTER=2528 timeout 2588  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck sphere --particles 64M --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 3 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 64000000 start (process 0)
+[run_bench] jax sphere 64000000 start (process 2)
+[run_bench] jax sphere 64000000 start (process 1)
+[run_bench] jax sphere 64000000 start (process 3)
+{"deck": "sphere", "particles": 64000000, "procs": 4, "loop_time": 18.97569337603636, "mpsps": 3345.0330790103917, "compile_s": 6.194755817996338}
+{"deck": "sphere", "particles": 64000000, "procs": 4, "loop_time": 18.945347464992665, "mpsps": 3350.4793713755503, "compile_s": 0.0}
+{"deck": "sphere", "particles": 64000000, "procs": 4, "loop_time": 18.9463135820115, "mpsps": 3350.1752771718416, "compile_s": 0.0}
+W1129 12:31:59.999109 1135973 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:31:59.999481 1136012 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:31:59.999569 1135998 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1129 12:31:59.999657 1136013 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.69.132:65312: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-29T12:32:01-08:00] run 4 done in 131 s
+[2026-11-29T12:32:01-08:00] 4 runs, 0 failed, 0 skipped

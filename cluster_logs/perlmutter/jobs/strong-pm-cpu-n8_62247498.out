@@ -1,0 +1,16 @@
+[runtime] pm-cpu on nid004286: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T12:34:48-08:00] job 62247498 strong-pm-cpu-n8: 8 node(s) nid004286,nid004432,nid004512...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/strong-pm-cpu-n8.c68e0679.plan: 2 runs
+[2026-11-29T12:34:48-08:00] run 1: OMP_NUM_THREADS=4 timeout 362  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck collide --particles 8M --machine "${MACHINE}" --variant kkomp32x4 --nodes 8 --reps 2 --out "${RESULTS_DIR}" --procs 256 --launch "$(pf_launch 8 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 8 -n 256 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.8M.256 -screen none -v x 80 -v y 100 -v z 100 -v seed 12345 -k on t 4 -sf kk
+{"deck": "collide", "particles": 8000000, "procs": 256, "loop_time": 0.152174, "mpsps": 5257.13985306294}
++ srun --mem=0 -N 8 -n 256 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.8M.256.r1 -screen none -v x 80 -v y 100 -v z 100 -v seed 12346 -k on t 4 -sf kk
+{"deck": "collide", "particles": 8000000, "procs": 256, "loop_time": 0.110754, "mpsps": 7223.215414341694}
+[2026-11-29T12:35:02-08:00] run 1 done in 14 s
+[2026-11-29T12:35:02-08:00] run 2: OMP_NUM_THREADS=4 timeout 378  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck collide --particles 64M --machine "${MACHINE}" --variant kkomp32x4 --nodes 8 --reps 2 --out "${RESULTS_DIR}" --procs 256 --launch "$(pf_launch 8 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 8 -n 256 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.64M.256 -screen none -v x 160 -v y 200 -v z 200 -v seed 12345 -k on t 4 -sf kk
+{"deck": "collide", "particles": 64000000, "procs": 256, "loop_time": 0.935554, "mpsps": 6840.866481250682}
++ srun --mem=0 -N 8 -n 256 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.64M.256.r1 -screen none -v x 160 -v y 200 -v z 200 -v seed 12346 -k on t 4 -sf kk
+{"deck": "collide", "particles": 64000000, "procs": 256, "loop_time": 0.931161, "mpsps": 6873.140090703971}
+[2026-11-29T12:35:14-08:00] run 2 done in 12 s
+[2026-11-29T12:35:14-08:00] 2 runs, 0 failed, 0 skipped
