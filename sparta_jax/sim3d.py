@@ -94,7 +94,11 @@ class Config:
     # "all": attempt k on every cell (masked) | "prefix": only on the cells with > k attempts
     # (cells ordered by attempt count; one while_loop per static prefix size).  Same results.
     collide_mode: str = "all"
-    collide_unroll: int = 0  # attempts run unconditionally before the while_loop (no predicate)
+    # attempts run unconditionally before the while_loop (no predicate).  In "prefix" mode each
+    # unrolled attempt runs on ALL cells (no static prefix is known for it): with the per-size
+    # loops, unroll 8 cost A100 collide 45 % at 8-64M particles (1150 vs 2130 Mpsps at 32M, unroll
+    # 0 single-GPU sweep, 2026-11-29) -- use 0 with prefix.
+    collide_unroll: int = 0
 
     @property
     def ncell_local(self):
