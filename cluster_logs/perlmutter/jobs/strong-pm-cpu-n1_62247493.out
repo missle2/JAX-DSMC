@@ -1,0 +1,20 @@
+[runtime] pm-cpu on nid005973: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T11:40:57-08:00] job 62247493 strong-pm-cpu-n1: 1 node(s) nid005973...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/strong-pm-cpu-n1.84586338.plan: 2 runs
+[2026-11-29T11:40:57-08:00] run 1: OMP_NUM_THREADS=4 timeout 404  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck collide --particles 8M --machine "${MACHINE}" --variant kkomp32x4 --nodes 1 --reps 3 --out "${RESULTS_DIR}" --procs 32 --launch "$(pf_launch 1 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 1 -n 32 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.8M.32 -screen none -v x 80 -v y 100 -v z 100 -v seed 12345 -k on t 4 -sf kk
+{"deck": "collide", "particles": 8000000, "procs": 32, "loop_time": 0.799951, "mpsps": 1000.0612537517923}
++ srun --mem=0 -N 1 -n 32 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.8M.32.r1 -screen none -v x 80 -v y 100 -v z 100 -v seed 12346 -k on t 4 -sf kk
+{"deck": "collide", "particles": 8000000, "procs": 32, "loop_time": 0.804053, "mpsps": 994.9592875096541}
++ srun --mem=0 -N 1 -n 32 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.8M.32.r2 -screen none -v x 80 -v y 100 -v z 100 -v seed 12347 -k on t 4 -sf kk
+{"deck": "collide", "particles": 8000000, "procs": 32, "loop_time": 0.810636, "mpsps": 986.8794378734722}
+[2026-11-29T11:41:21-08:00] run 1 done in 24 s
+[2026-11-29T11:41:21-08:00] run 2: OMP_NUM_THREADS=4 timeout 508  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck collide --particles 64M --machine "${MACHINE}" --variant kkomp32x4 --nodes 1 --reps 3 --out "${RESULTS_DIR}" --procs 32 --launch "$(pf_launch 1 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 1 -n 32 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.64M.32 -screen none -v x 160 -v y 200 -v z 200 -v seed 12345 -k on t 4 -sf kk
+{"deck": "collide", "particles": 64000000, "procs": 32, "loop_time": 10.8405, "mpsps": 590.3786725704534}
++ srun --mem=0 -N 1 -n 32 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.64M.32.r1 -screen none -v x 160 -v y 200 -v z 200 -v seed 12346 -k on t 4 -sf kk
+{"deck": "collide", "particles": 64000000, "procs": 32, "loop_time": 10.8652, "mpsps": 589.0365570813238}
++ srun --mem=0 -N 1 -n 32 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_kkomp32x4.64M.32.r2 -screen none -v x 160 -v y 200 -v z 200 -v seed 12347 -k on t 4 -sf kk
+{"deck": "collide", "particles": 64000000, "procs": 32, "loop_time": 10.8422, "mpsps": 590.2861042961761}
+[2026-11-29T11:42:37-08:00] run 2 done in 76 s
+[2026-11-29T11:42:37-08:00] 2 runs, 0 failed, 0 skipped

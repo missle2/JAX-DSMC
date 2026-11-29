@@ -1,0 +1,16 @@
+[runtime] pm-cpu on nid006906: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T11:32:29-08:00] job 62247491 single1-pm-cpu-n1: 1 node(s) nid006906...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/single1-pm-cpu-n1.bf2c7209.plan: 2 runs
+[2026-11-29T11:32:30-08:00] run 1: OMP_NUM_THREADS=1 timeout 1620  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 16384K --machine "${MACHINE}" --variant mpi_core --nodes 1 --reps 2 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 core)" --accel ''
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 2 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi_core.16384K.1 -screen none -v x 100 -v y 128 -v z 128 -v seed 12345
+{"deck": "collide", "particles": 16384000, "procs": 1, "loop_time": 197.135, "mpsps": 8.311055875415326}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 2 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi_core.16384K.1.r1 -screen none -v x 100 -v y 128 -v z 128 -v seed 12346
+{"deck": "collide", "particles": 16384000, "procs": 1, "loop_time": 196.813, "mpsps": 8.324653351150586}
+[2026-11-29T11:46:44-08:00] run 1 done in 854 s
+[2026-11-29T11:46:44-08:00] run 2: OMP_NUM_THREADS=1 timeout 1503  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck sphere --particles 2048K --machine "${MACHINE}" --variant mpi_core --nodes 1 --reps 2 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 core)" --accel ''
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 2 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.sphere.pm-cpu_mpi_core.2048K.1 -screen none -v x 50 -v y 64 -v z 64 -v seed 12345
+{"deck": "sphere", "particles": 2048000, "procs": 1, "loop_time": 100.471, "mpsps": 20.239620407878892}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 2 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.sphere.pm-cpu_mpi_core.2048K.1.r1 -screen none -v x 50 -v y 64 -v z 64 -v seed 12346
+{"deck": "sphere", "particles": 2048000, "procs": 1, "loop_time": 99.9643, "mpsps": 20.346644231990823}
+[2026-11-29T11:53:21-08:00] run 2 done in 397 s
+[2026-11-29T11:53:21-08:00] 2 runs, 0 failed, 0 skipped
