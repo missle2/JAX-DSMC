@@ -1,0 +1,330 @@
+[runtime] pm-gpu on nid004032: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-11-28T16:51:15-08:00] job 62188426 weak-pm-gpu-n1: 1 node(s) nid004032...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/weak-pm-gpu-n1.3f85bd04.plan: 10 runs
+[2026-11-28T16:51:15-08:00] run 1: timeout 631  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck free --particles 1M --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+{"deck": "free", "particles": 1000000, "procs": 4, "loop_time": 0.28093288105446845, "mpsps": 3559.5690908324677, "compile_s": 2.4368285021046177}
+{"deck": "free", "particles": 1000000, "procs": 4, "loop_time": 0.27706658793613315, "mpsps": 3609.240679105309, "compile_s": 0.0}
+{"deck": "free", "particles": 1000000, "procs": 4, "loop_time": 0.27725333895068616, "mpsps": 3606.809583555153, "compile_s": 0.0}
+W1128 16:51:28.799016 1153697 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:51:28.799252 1153759 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:51:28.799400 1153760 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:51:28.799417 1153757 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-28T16:51:30-08:00] run 1 done in 15 s
+[2026-11-28T16:51:31-08:00] run 2: timeout 632  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck collide --particles 1M --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+{"deck": "collide", "particles": 1000000, "procs": 4, "loop_time": 1.1120306750526652, "mpsps": 899.2557691384193, "compile_s": 19.268106609000824}
+{"deck": "collide", "particles": 1000000, "procs": 4, "loop_time": 1.0945039700018242, "mpsps": 913.6558910776115, "compile_s": 0.0}
+{"deck": "collide", "particles": 1000000, "procs": 4, "loop_time": 1.0779662169516087, "mpsps": 927.6728567875808, "compile_s": 0.0}
+W1128 16:52:00.829758 1154935 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:52:00.830098 1154936 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:52:00.830092 1154947 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:52:00.830233 1154939 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-28T16:52:02-08:00] run 2 done in 31 s
+[2026-11-28T16:52:02-08:00] run 3: timeout 391  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 1M --machine "${MACHINE}" --variant kk_default --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.1M.4 -screen none -v x 40 -v y 50 -v z 50 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 1000000, "procs": 4, "loop_time": 0.617622, "mpsps": 1619.1133087875755}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.1M.4.r1 -screen none -v x 40 -v y 50 -v z 50 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 1000000, "procs": 4, "loop_time": 0.615217, "mpsps": 1625.4427299635736}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.1M.4.r2 -screen none -v x 40 -v y 50 -v z 50 -v steps 1000 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 1000000, "procs": 4, "loop_time": 0.619108, "mpsps": 1615.227068621307}
+[2026-11-28T16:52:17-08:00] run 3 done in 15 s
+[2026-11-28T16:52:17-08:00] run 4: timeout 392  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 1M --machine "${MACHINE}" --variant kk_default --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.1M.4 -screen none -v x 40 -v y 50 -v z 50 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 1000000, "procs": 4, "loop_time": 0.793985, "mpsps": 1259.4696373357178}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.1M.4.r1 -screen none -v x 40 -v y 50 -v z 50 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 1000000, "procs": 4, "loop_time": 0.790344, "mpsps": 1265.271831000172}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.1M.4.r2 -screen none -v x 40 -v y 50 -v z 50 -v steps 1000 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 1000000, "procs": 4, "loop_time": 0.794818, "mpsps": 1258.1496644514843}
+[2026-11-28T16:52:31-08:00] run 4 done in 14 s
+[2026-11-28T16:52:31-08:00] run 5: timeout 405  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 1M --machine "${MACHINE}" --variant kk_default --nodes 1 --reps 3 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.1M.4 -screen none -v x 40 -v y 50 -v z 50 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 1000000, "procs": 4, "loop_time": 1.42389, "mpsps": 697.3245145341283}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.1M.4.r1 -screen none -v x 40 -v y 50 -v z 50 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 1000000, "procs": 4, "loop_time": 1.42909, "mpsps": 694.951426432205}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.1M.4.r2 -screen none -v x 40 -v y 50 -v z 50 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 1000000, "procs": 4, "loop_time": 1.42374, "mpsps": 697.6392037872083}
+[2026-11-28T16:52:51-08:00] run 5 done in 20 s
+[2026-11-28T16:52:51-08:00] run 6: timeout 658  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck free --particles 16M --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+{"deck": "free", "particles": 16000000, "procs": 4, "loop_time": 1.0017935569630936, "mpsps": 15971.354465987491, "compile_s": 1.8952392099890858}
+{"deck": "free", "particles": 16000000, "procs": 4, "loop_time": 0.9987283060327172, "mpsps": 16020.373011712614, "compile_s": 0.0}
+{"deck": "free", "particles": 16000000, "procs": 4, "loop_time": 0.9986540690297261, "mpsps": 16021.5639190709, "compile_s": 0.0}
+W1128 16:53:04.922305 1156900 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:53:04.922443 1156964 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:53:04.922469 1156943 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:53:04.922537 1156963 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-28T16:53:06-08:00] run 6 done in 15 s
+[2026-11-28T16:53:06-08:00] run 7: timeout 666  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck collide --particles 16M --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+{"deck": "collide", "particles": 16000000, "procs": 4, "loop_time": 3.748844012967311, "mpsps": 4267.982328594027, "compile_s": 28.029661233071238}
+{"deck": "collide", "particles": 16000000, "procs": 4, "loop_time": 3.7093791010556743, "mpsps": 4313.390344881833, "compile_s": 0.0}
+{"deck": "collide", "particles": 16000000, "procs": 4, "loop_time": 3.7113830749876797, "mpsps": 4311.061315074061, "compile_s": 0.0}
+W1128 16:53:54.323293 1158190 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:53:54.323595 1158211 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:53:54.323620 1158201 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 16:53:54.323736 1158197 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.68.103:64394: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-28T16:53:55-08:00] run 7 done in 49 s
+[2026-11-28T16:53:55-08:00] run 8: timeout 416  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 16M --machine "${MACHINE}" --variant kk_default --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.16M.4 -screen none -v x 100 -v y 125 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 16000000, "procs": 4, "loop_time": 3.07329, "mpsps": 5206.147158257111}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.16M.4.r1 -screen none -v x 100 -v y 125 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 16000000, "procs": 4, "loop_time": 3.07136, "mpsps": 5209.418628881017}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.16M.4.r2 -screen none -v x 100 -v y 125 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 16000000, "procs": 4, "loop_time": 3.06609, "mpsps": 5218.372585279623}
+[2026-11-28T16:54:22-08:00] run 8 done in 27 s
+[2026-11-28T16:54:22-08:00] run 9: timeout 424  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 16M --machine "${MACHINE}" --variant kk_default --nodes 1 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.16M.4 -screen none -v x 100 -v y 125 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 16000000, "procs": 4, "loop_time": 4.02459, "mpsps": 3975.560243403676}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.16M.4.r1 -screen none -v x 100 -v y 125 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 16000000, "procs": 4, "loop_time": 4.02778, "mpsps": 3972.411601428082}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.16M.4.r2 -screen none -v x 100 -v y 125 -v z 128 -v steps 1000 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 16000000, "procs": 4, "loop_time": 4.01465, "mpsps": 3985.4034598283793}
+[2026-11-28T16:54:52-08:00] run 9 done in 30 s
+[2026-11-28T16:54:52-08:00] run 10: timeout 636  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 16M --machine "${MACHINE}" --variant kk_default --nodes 1 --reps 3 --stats 100 --out "${RESULTS_DIR}" --procs 4 --launch "$(pf_launch 1 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.16M.4 -screen none -v x 100 -v y 125 -v z 128 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 16000000, "procs": 4, "loop_time": 12.6974, "mpsps": 1250.100026934648}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.16M.4.r1 -screen none -v x 100 -v y 125 -v z 128 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 16000000, "procs": 4, "loop_time": 12.6152, "mpsps": 1258.2910285211492}
++ srun --mem=0 -N 1 -n 4 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.16M.4.r2 -screen none -v x 100 -v y 125 -v z 128 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 16000000, "procs": 4, "loop_time": 12.6348, "mpsps": 1256.3162603286162}
+[2026-11-28T16:56:26-08:00] run 10 done in 94 s
+[2026-11-28T16:56:26-08:00] 10 runs, 0 failed, 0 skipped

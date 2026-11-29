@@ -1,0 +1,1229 @@
+[runtime] pm-gpu on nid003464: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-11-28T16:53:41-08:00] job 62188428 weak-pm-gpu-n2: 2 node(s) nid003464,nid008472...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/weak-pm-gpu-n2.2f4d8a8e.plan: 10 runs
+[2026-11-28T16:53:41-08:00] run 1: timeout 632  $(pf_launch 2 4 nobind) python3 bench/run_bench.py jax --deck free --particles 2M --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 2 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+Traceback (most recent call last):
+Traceback (most recent call last):
+Traceback (most recent call last):
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 851, in backends
+    backend = _init_backend(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 935, in _init_backend
+    backend = registration.factory()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 598, in make_pjrt_c_api_client
+    return xla_client.make_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        SORT_DEVICES_BY_PROCESS_INDEX.value,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jaxlib/xla_client.py", line 160, in make_c_api_client
+    return _xla.get_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        sort_devices_by_process_index,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+jax.errors.JaxRuntimeError: FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 4 (16136808129870256278); different hosts may have different GPU topologies or driver versions
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 851, in backends
+    backend = _init_backend(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 935, in _init_backend
+    backend = registration.factory()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 598, in make_pjrt_c_api_client
+    return xla_client.make_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        SORT_DEVICES_BY_PROCESS_INDEX.value,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jaxlib/xla_client.py", line 160, in make_c_api_client
+    return _xla.get_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        sort_devices_by_process_index,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 851, in backends
+    backend = _init_backend(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 935, in _init_backend
+    backend = registration.factory()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 598, in make_pjrt_c_api_client
+    return xla_client.make_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        SORT_DEVICES_BY_PROCESS_INDEX.value,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jaxlib/xla_client.py", line 160, in make_c_api_client
+    return _xla.get_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        sort_devices_by_process_index,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+jax.errors.JaxRuntimeError: FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 7 (16136808129870256278); different hosts may have different GPU topologies or driver versions
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 851, in backends
+    backend = _init_backend(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 935, in _init_backend
+    backend = registration.factory()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 598, in make_pjrt_c_api_client
+    return xla_client.make_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        SORT_DEVICES_BY_PROCESS_INDEX.value,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+jax.errors.JaxRuntimeError: FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 6 (16136808129870256278); different hosts may have different GPU topologies or driver versions
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jaxlib/xla_client.py", line 160, in make_c_api_client
+    return _xla.get_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        sort_devices_by_process_index,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+jax.errors.JaxRuntimeError: FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 5 (16136808129870256278); different hosts may have different GPU topologies or driver versions
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 261, in run_jax
+    nrank = a.ranks or len(jax.devices())
+                           ~~~~~~~~~~~^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 1049, in devices
+    return get_backend(backend).devices()
+           ~~~~~~~~~~~^^^^^^^^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 983, in get_backend
+    return _get_backend_uncached(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 962, in _get_backend_uncached
+    bs = backends()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 867, in backends
+    raise RuntimeError(err_msg)
+RuntimeError: Unable to initialize backend 'cuda': FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 4 (16136808129870256278); different hosts may have different GPU topologies or driver versions (set JAX_PLATFORMS='' to automatically choose an available backend)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 261, in run_jax
+    nrank = a.ranks or len(jax.devices())
+                           ~~~~~~~~~~~^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 1049, in devices
+    return get_backend(backend).devices()
+           ~~~~~~~~~~~^^^^^^^^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 983, in get_backend
+    return _get_backend_uncached(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 962, in _get_backend_uncached
+    bs = backends()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 867, in backends
+    raise RuntimeError(err_msg)
+RuntimeError: Unable to initialize backend 'cuda': FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 6 (16136808129870256278); different hosts may have different GPU topologies or driver versions (set JAX_PLATFORMS='' to automatically choose an available backend)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 261, in run_jax
+    nrank = a.ranks or len(jax.devices())
+                           ~~~~~~~~~~~^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 1049, in devices
+    return get_backend(backend).devices()
+           ~~~~~~~~~~~^^^^^^^^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 983, in get_backend
+    return _get_backend_uncached(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 962, in _get_backend_uncached
+    bs = backends()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 867, in backends
+    raise RuntimeError(err_msg)
+RuntimeError: Unable to initialize backend 'cuda': FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 5 (16136808129870256278); different hosts may have different GPU topologies or driver versions (set JAX_PLATFORMS='' to automatically choose an available backend)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 261, in run_jax
+    nrank = a.ranks or len(jax.devices())
+                           ~~~~~~~~~~~^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 1049, in devices
+    return get_backend(backend).devices()
+           ~~~~~~~~~~~^^^^^^^^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 983, in get_backend
+    return _get_backend_uncached(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 962, in _get_backend_uncached
+    bs = backends()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 867, in backends
+    raise RuntimeError(err_msg)
+RuntimeError: Unable to initialize backend 'cuda': FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 7 (16136808129870256278); different hosts may have different GPU topologies or driver versions (set JAX_PLATFORMS='' to automatically choose an available backend)
+E1128 16:58:52.245668 1426278 coordination_service.cc:1489] [16314079938025418018] Shutdown barrier in coordination service has failed:
+DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+external/xla+/xla/pjrt/distributed/coordination/coordination_service.cc:279
+
+This suggests that the workers are out of sync. Either at least one worker (a) crashed early due to program error or scheduler events (e.g. preemption, eviction), (b) was too fast in its execution, or (c) too slow / hanging. Check the logs (both the program and scheduler events) for an earlier error to identify the root cause.
+E1128 16:58:52.245719 1426278 coordination_service.cc:1518] [16314079938025418018] Use error polling to propagate the following error to all tasks: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+E1128 16:58:52.246249 2263899 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError=''] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+external/xla+/xla/pjrt/distributed/coordination/coordination_service.cc:70
+
+E1128 16:58:52.246343 2263901 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+E1128 16:58:52.246218 1426335 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+E1128 16:58:52.246393 2263902 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+F1128 16:58:52.246519 1426335 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+E1128 16:58:52.246428 2263900 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+F1128 16:58:52.246489 2263781 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Failed to disconnect from coordination service with status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+E1128 16:58:52.246695 1426355 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+RPC: /xla.coordination.CoordinationService/ShutdownTask [type.googleapis.com/tensorflow.CoordinationServiceError='']Proceeding with agent shutdown anyway. This is usually caused by an earlier error during execution. Check the logs of (a) this task, (b) the leader (usually slice 0 task 0) and (c) the scheduler (e.g. preemption, eviction) for an earlier error to debug further. [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_agent.cc:422
+
+E1128 16:58:52.246723 1426334 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+F1128 16:58:52.246522 2263899 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: ===
+F1128 16:58:52.246904 1426355 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+F1128 16:58:52.246652 2263902 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+E1128 16:58:52.246982 1426336 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+F1128 16:58:52.247019 1426334 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: ===
+F1128 16:58:52.246698 2263901 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: ===
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+F1128 16:58:52.247240 1426336 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::16314079938025418018::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 4. Some timed out task names:
+2
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1eShutdown::16314079938025418018'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+*** Check failure stack trace: ***
+    @     0x7f4f161086e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7f4f16108692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7f4f16165a6e  std::__1::__function::__func<>::operator()()
+    @     0x7f4f13173287  std::__1::__function::__func<>::operator()()
+    @     0x7f4f1318e3cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7f4f131983cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7f4f13198aa2  std::__1::__function::__func<>::operator()()
+    @     0x7f4f131782c3  tsl::RPCState<>::OnCompleted()
+    @     0x7f4f13176729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7f4f15f59d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7f4f1cb892cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7f0b296256e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7f0b29625692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7f0b29682a6e  std::__1::__function::__func<>::operator()()
+    @     0x7f0b26690287  std::__1::__function::__func<>::operator()()
+    @     0x7f0b266ab3cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7f0b266b53cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7f0b266b5aa2  std::__1::__function::__func<>::operator()()
+    @     0x7f0b266952c3  tsl::RPCState<>::OnCompleted()
+    @     0x7f0b26693729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7f0b29476d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7f0b300a62cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7fc9f93ed6e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7fc9f93ed692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7fc9f944aa6e  std::__1::__function::__func<>::operator()()
+    @     0x7fc9f6458287  std::__1::__function::__func<>::operator()()
+    @     0x7fc9f64733cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7fc9f647d3cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7fc9f647daa2  std::__1::__function::__func<>::operator()()
+    @     0x7fc9f645d2c3  tsl::RPCState<>::OnCompleted()
+    @     0x7fc9f645b729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7fc9f923ed5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7fc9ffe6e2cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7fcd80ab56e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7fcd80ab5692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7fcd80b12a6e  std::__1::__function::__func<>::operator()()
+    @     0x7fcd7db20287  std::__1::__function::__func<>::operator()()
+    @     0x7fcd7db3b3cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7fcd7db453cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7fcd7db45aa2  std::__1::__function::__func<>::operator()()
+    @     0x7fcd7db252c3  tsl::RPCState<>::OnCompleted()
+    @     0x7fcd7db23729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7fcd80906d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7fcd875362cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7fce04ad26e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7fce04ad2692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7fce04b2fa6e  std::__1::__function::__func<>::operator()()
+    @     0x7fce01b3d287  std::__1::__function::__func<>::operator()()
+    @     0x7fce01b583cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7fce01b623cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7fce01b62aa2  std::__1::__function::__func<>::operator()()
+    @     0x7fce01b422c3  tsl::RPCState<>::OnCompleted()
+    @     0x7fce01b40729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7fce04923d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7fce0b5532cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7f0675f3d6e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7f0675f3d692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7f0675f9aa6e  std::__1::__function::__func<>::operator()()
+    @     0x7f0672fa8287  std::__1::__function::__func<>::operator()()
+    @     0x7f0672fc33cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7f0672fcd3cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7f0672fcdaa2  std::__1::__function::__func<>::operator()()
+    @     0x7f0672fad2c3  tsl::RPCState<>::OnCompleted()
+    @     0x7f0672fab729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7f0675d8ed5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7f067c9be2cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7f5cbe2e76e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7f5cbe2e7692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7f5cbe344a6e  std::__1::__function::__func<>::operator()()
+    @     0x7f5cbb352287  std::__1::__function::__func<>::operator()()
+    @     0x7f5cbb36d3cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7f5cbb3773cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7f5cbb377aa2  std::__1::__function::__func<>::operator()()
+    @     0x7f5cbb3572c3  tsl::RPCState<>::OnCompleted()
+    @     0x7f5cbb355729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7f5cbe138d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7f5cc4d682cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7f76c7dbf6e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7f76c7dbf692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7f76c7e1ca6e  std::__1::__function::__func<>::operator()()
+    @     0x7f76c4e2a287  std::__1::__function::__func<>::operator()()
+    @     0x7f76c4e453cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7f76c4e4773a  xla::CoordinationServiceAgent::Shutdown()
+    @     0x7f76c4e28eed  xla::DistributedRuntimeCoordinationServiceClient::Shutdown()
+    @     0x7f76c7e176e3  nanobind::detail::func_create<>()::{lambda()#1}::__invoke()
+    @     0x7f76c4cb3717  nanobind::detail::nb_func_vectorcall_simple_1()
+    @     0x560ed7aeb11e  PyObject_Vectorcall
+srun: error: nid003464: task 1: Aborted
+srun: Terminating StepId=62188428.0
+[2026-11-29T00:58:52.774] error: *** STEP 62188428.0 ON nid003464 CANCELLED AT 2026-11-29T00:58:52 DUE TO TASK FAILURE ***
+srun: error: nid008472: tasks 4-5,7: Aborted
+srun: error: nid008472: task 6: Aborted
+srun: error: nid003464: tasks 0,2-3: Aborted
+[2026-11-28T16:58:53-08:00] run 1 FAILED (jax)
+[2026-11-28T16:58:53-08:00] run 1 done in 312 s
+[2026-11-28T16:58:53-08:00] run 2: timeout 632  $(pf_launch 2 4 nobind) python3 bench/run_bench.py jax --deck collide --particles 2M --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8 --nodes 2 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8
+Traceback (most recent call last):
+Traceback (most recent call last):
+Traceback (most recent call last):
+Traceback (most recent call last):
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 851, in backends
+    backend = _init_backend(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 935, in _init_backend
+    backend = registration.factory()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 598, in make_pjrt_c_api_client
+    return xla_client.make_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        SORT_DEVICES_BY_PROCESS_INDEX.value,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jaxlib/xla_client.py", line 160, in make_c_api_client
+    return _xla.get_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        sort_devices_by_process_index,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+jax.errors.JaxRuntimeError: FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 7 (16136808129870256278); different hosts may have different GPU topologies or driver versions
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 851, in backends
+    backend = _init_backend(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 935, in _init_backend
+    backend = registration.factory()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 598, in make_pjrt_c_api_client
+    return xla_client.make_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        SORT_DEVICES_BY_PROCESS_INDEX.value,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jaxlib/xla_client.py", line 160, in make_c_api_client
+    return _xla.get_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        sort_devices_by_process_index,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+jax.errors.JaxRuntimeError: FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 4 (16136808129870256278); different hosts may have different GPU topologies or driver versions
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 851, in backends
+    backend = _init_backend(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 935, in _init_backend
+    backend = registration.factory()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 598, in make_pjrt_c_api_client
+    return xla_client.make_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        SORT_DEVICES_BY_PROCESS_INDEX.value,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jaxlib/xla_client.py", line 160, in make_c_api_client
+    return _xla.get_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        sort_devices_by_process_index,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+jax.errors.JaxRuntimeError: FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 5 (16136808129870256278); different hosts may have different GPU topologies or driver versions
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 851, in backends
+    backend = _init_backend(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 935, in _init_backend
+    backend = registration.factory()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 598, in make_pjrt_c_api_client
+    return xla_client.make_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        SORT_DEVICES_BY_PROCESS_INDEX.value,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jaxlib/xla_client.py", line 160, in make_c_api_client
+    return _xla.get_c_api_client(
+           ~~~~~~~~~~~~~~~~~~~~~^
+        plugin_name,
+        ^^^^^^^^^^^^
+    ...<4 lines>...
+        sort_devices_by_process_index,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+jax.errors.JaxRuntimeError: FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 6 (16136808129870256278); different hosts may have different GPU topologies or driver versions
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 261, in run_jax
+    nrank = a.ranks or len(jax.devices())
+                           ~~~~~~~~~~~^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 1049, in devices
+    return get_backend(backend).devices()
+           ~~~~~~~~~~~^^^^^^^^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 983, in get_backend
+    return _get_backend_uncached(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 962, in _get_backend_uncached
+    bs = backends()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 867, in backends
+    raise RuntimeError(err_msg)
+RuntimeError: Unable to initialize backend 'cuda': FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 7 (16136808129870256278); different hosts may have different GPU topologies or driver versions (set JAX_PLATFORMS='' to automatically choose an available backend)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 261, in run_jax
+    nrank = a.ranks or len(jax.devices())
+                           ~~~~~~~~~~~^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 1049, in devices
+    return get_backend(backend).devices()
+           ~~~~~~~~~~~^^^^^^^^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 983, in get_backend
+    return _get_backend_uncached(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 962, in _get_backend_uncached
+    bs = backends()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 867, in backends
+    raise RuntimeError(err_msg)
+RuntimeError: Unable to initialize backend 'cuda': FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 4 (16136808129870256278); different hosts may have different GPU topologies or driver versions (set JAX_PLATFORMS='' to automatically choose an available backend)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 261, in run_jax
+    nrank = a.ranks or len(jax.devices())
+                           ~~~~~~~~~~~^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 1049, in devices
+    return get_backend(backend).devices()
+           ~~~~~~~~~~~^^^^^^^^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 983, in get_backend
+    return _get_backend_uncached(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 962, in _get_backend_uncached
+    bs = backends()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 867, in backends
+    raise RuntimeError(err_msg)
+RuntimeError: Unable to initialize backend 'cuda': FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 5 (16136808129870256278); different hosts may have different GPU topologies or driver versions (set JAX_PLATFORMS='' to automatically choose an available backend)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 371, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 367, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 261, in run_jax
+    nrank = a.ranks or len(jax.devices())
+                           ~~~~~~~~~~~^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 1049, in devices
+    return get_backend(backend).devices()
+           ~~~~~~~~~~~^^^^^^^^^
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 983, in get_backend
+    return _get_backend_uncached(platform)
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 962, in _get_backend_uncached
+    bs = backends()
+  File "/pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu/lib/python3.13/site-packages/jax/_src/xla_bridge.py", line 867, in backends
+    raise RuntimeError(err_msg)
+RuntimeError: Unable to initialize backend 'cuda': FAILED_PRECONDITION: Topology fingerprint mismatch between process 0 (17426469271317668378) and process 6 (16136808129870256278); different hosts may have different GPU topologies or driver versions (set JAX_PLATFORMS='' to automatically choose an available backend)
+E1128 17:03:58.944882 1428406 coordination_service.cc:1489] [5702204776719816191] Shutdown barrier in coordination service has failed:
+DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: ===
+external/xla+/xla/pjrt/distributed/coordination/coordination_service.cc:279
+
+This suggests that the workers are out of sync. Either at least one worker (a) crashed early due to program error or scheduler events (e.g. preemption, eviction), (b) was too fast in its execution, or (c) too slow / hanging. Check the logs (both the program and scheduler events) for an earlier error to identify the root cause.
+E1128 17:03:58.944960 1428406 coordination_service.cc:1518] [5702204776719816191] Use error polling to propagate the following error to all tasks: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError=''] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: ===
+external/xla+/xla/pjrt/distributed/coordination/coordination_service.cc:70
+
+E1128 17:03:58.945324 2264145 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+E1128 17:03:58.945697 1428457 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+E1128 17:03:58.945458 2264136 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+E1128 17:03:58.945904 1428430 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+E1128 17:03:58.945504 2264146 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+F1128 17:03:58.945940 1428457 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: ===
+F1128 17:03:58.945591 2264145 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+E1128 17:03:58.946005 1428468 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+F1128 17:03:58.945604 2264026 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Failed to disconnect from coordination service with status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+E1128 17:03:58.946024 1428409 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+RPC: /xla.coordination.CoordinationService/ShutdownTask [type.googleapis.com/tensorflow.CoordinationServiceError='']Proceeding with agent shutdown anyway. This is usually caused by an earlier error during execution. Check the logs of (a) this task, (b) the leader (usually slice 0 task 0) and (c) the scheduler (e.g. preemption, eviction) for an earlier error to debug further. [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_agent.cc:422
+
+F1128 17:03:58.946098 1428430 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: ===
+F1128 17:03:58.945650 2264136 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: ===
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+F1128 17:03:58.946243 1428468 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: ===
+E1128 17:03:58.945632 2264134 coordination_service_agent.cc:288] Polled an error from coordination service (this can be an error from this or another task).
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+F1128 17:03:58.945728 2264146 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+F1128 17:03:58.946256 1428409 client.h:86] Terminating process because the JAX distributed service detected fatal errors. This most likely indicates that another task died; see the other task logs for more details. Disable Python buffering, i.e. `python -u`, to be sure to see all the previous output. absl::Status: INTERNAL: Shutdown barrier has failed.
+Barrier result: 'DEADLINE_EXCEEDED: Barrier timed out. Id: Shutdown::5702204776719816191::0. This usually happens because a task triggered the barrier too early or too slowly. Please look at the task logs (both timed out and first task) to debug further.
+# of tasks that reached the barrier: 4/8.
+The first task at the barrier: 7. Some timed out task names:
+0
+1
+ [type.googleapis.com/tensorflow.BarrierError='\n\x1dShutdown::5702204776719816191'] [type.googleapis.com/tensorflow.CoordinationServiceError='']
+
+RPC: /xla.coordination.CoordinationService/PollForError [type.googleapis.com/tensorflow.CoordinationServiceError='']
+=== Source Location Trace: === 
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+external/xla+/xla/pjrt/distributed/coordination/coordination_service_error_util.cc:64
+
+*** Check failure stack trace: ***
+    @     0x7efbfe5db6e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7efbfe5db692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7efbfe638a6e  std::__1::__function::__func<>::operator()()
+    @     0x7efbfb646287  std::__1::__function::__func<>::operator()()
+    @     0x7efbfb6613cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7efbfb66373a  xla::CoordinationServiceAgent::Shutdown()
+    @     0x7efbfb644eed  xla::DistributedRuntimeCoordinationServiceClient::Shutdown()
+    @     0x7efbfe6336e3  nanobind::detail::func_create<>()::{lambda()#1}::__invoke()
+    @     0x7efbfb4cf717  nanobind::detail::nb_func_vectorcall_simple_1()
+    @     0x556c227b611e  PyObject_Vectorcall
+*** Check failure stack trace: ***
+    @     0x7f0a3d8436e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7f0a3d843692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7f0a3d8a0a6e  std::__1::__function::__func<>::operator()()
+    @     0x7f0a3a8ae287  std::__1::__function::__func<>::operator()()
+    @     0x7f0a3a8c93cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7f0a3a8d33cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7f0a3a8d3aa2  std::__1::__function::__func<>::operator()()
+    @     0x7f0a3a8b32c3  tsl::RPCState<>::OnCompleted()
+    @     0x7f0a3a8b1729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7f0a3d694d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7f0a442c42cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7ff851f236e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7ff851f23692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7ff851f80a6e  std::__1::__function::__func<>::operator()()
+    @     0x7ff84ef8e287  std::__1::__function::__func<>::operator()()
+    @     0x7ff84efa93cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7ff84efb33cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7ff84efb3aa2  std::__1::__function::__func<>::operator()()
+    @     0x7ff84ef932c3  tsl::RPCState<>::OnCompleted()
+    @     0x7ff84ef91729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7ff851d74d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7ff8589a42cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7f8c73a436e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7f8c73a43692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7f8c73aa0a6e  std::__1::__function::__func<>::operator()()
+    @     0x7f8c70aae287  std::__1::__function::__func<>::operator()()
+    @     0x7f8c70ac93cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7f8c70ad33cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7f8c70ad3aa2  std::__1::__function::__func<>::operator()()
+    @     0x7f8c70ab32c3  tsl::RPCState<>::OnCompleted()
+    @     0x7f8c70ab1729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7f8c73894d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7f8c7a4c42cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7efd875b06e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7efd875b0692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7efd8760da6e  std::__1::__function::__func<>::operator()()
+    @     0x7efd8461b287  std::__1::__function::__func<>::operator()()
+    @     0x7efd846363cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7efd846403cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7efd84640aa2  std::__1::__function::__func<>::operator()()
+    @     0x7efd846202c3  tsl::RPCState<>::OnCompleted()
+    @     0x7efd8461e729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7efd87401d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7efd8e0312cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7ffb864336e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7ffb86433692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7ffb86490a6e  std::__1::__function::__func<>::operator()()
+    @     0x7ffb8349e287  std::__1::__function::__func<>::operator()()
+    @     0x7ffb834b93cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7ffb834c33cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7ffb834c3aa2  std::__1::__function::__func<>::operator()()
+    @     0x7ffb834a32c3  tsl::RPCState<>::OnCompleted()
+    @     0x7ffb834a1729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7ffb86284d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7ffb8ceb42cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7fdac8a916e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7fdac8a91692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7fdac8aeea6e  std::__1::__function::__func<>::operator()()
+    @     0x7fdac5afc287  std::__1::__function::__func<>::operator()()
+    @     0x7fdac5b173cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7fdac5b213cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7fdac5b21aa2  std::__1::__function::__func<>::operator()()
+    @     0x7fdac5b012c3  tsl::RPCState<>::OnCompleted()
+    @     0x7fdac5aff729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7fdac88e2d5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7fdacf5122cc  start_thread
+*** Check failure stack trace: ***
+    @     0x7f0aba70c6e4  absl::lts_20260526::log_internal::LogMessage::SendToLog()
+    @     0x7f0aba70c692  absl::lts_20260526::log_internal::LogMessage::Flush()
+    @     0x7f0aba769a6e  std::__1::__function::__func<>::operator()()
+    @     0x7f0ab7777287  std::__1::__function::__func<>::operator()()
+    @     0x7f0ab77923cd  xla::CoordinationServiceAgent::SetError()
+    @     0x7f0ab779c3cb  xla::CoordinationServiceAgent::StartPollingForError()::$_0::operator()()
+    @     0x7f0ab779caa2  std::__1::__function::__func<>::operator()()
+    @     0x7f0ab777c2c3  tsl::RPCState<>::OnCompleted()
+    @     0x7f0ab777a729  absl::lts_20260526::internal_any_invocable::LocalInvoker<>()
+    @     0x7f0aba55dd5d  tsl::(anonymous namespace)::PThread::ThreadFn()
+    @     0x7f0ac118d2cc  start_thread
+srun: error: nid008472: task 6: Aborted
+srun: Terminating StepId=62188428.1
+srun: error: nid003464: task 1: Aborted
+[2026-11-29T01:04:01.445] error: *** STEP 62188428.1 ON nid003464 CANCELLED AT 2026-11-29T01:04:01 DUE TO TASK FAILURE ***
+srun: error: nid008472: tasks 4-5,7: Aborted
+srun: error: nid003464: tasks 0,2-3: Aborted
+[2026-11-28T17:04:01-08:00] run 2 FAILED (jax)
+[2026-11-28T17:04:01-08:00] run 2 done in 308 s
+[2026-11-28T17:04:01-08:00] run 3: timeout 391  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 2M --machine "${MACHINE}" --variant kk_default --nodes 2 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 8 --launch "$(pf_launch 2 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.2M.8 -screen none -v x 50 -v y 50 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 2000000, "procs": 8, "loop_time": 0.818498, "mpsps": 2443.5001673797615}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.2M.8.r1 -screen none -v x 50 -v y 50 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 2000000, "procs": 8, "loop_time": 0.822412, "mpsps": 2431.871130285064}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.2M.8.r2 -screen none -v x 50 -v y 50 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 2000000, "procs": 8, "loop_time": 0.822167, "mpsps": 2432.595810826754}
+[2026-11-28T17:04:20-08:00] run 3 done in 19 s
+[2026-11-28T17:04:20-08:00] run 4: timeout 392  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 2M --machine "${MACHINE}" --variant kk_default --nodes 2 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 8 --launch "$(pf_launch 2 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.2M.8 -screen none -v x 50 -v y 50 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 2000000, "procs": 8, "loop_time": 0.992981, "mpsps": 2014.1372292118378}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.2M.8.r1 -screen none -v x 50 -v y 50 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 2000000, "procs": 8, "loop_time": 0.998785, "mpsps": 2002.4329560415904}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.2M.8.r2 -screen none -v x 50 -v y 50 -v z 80 -v steps 1000 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 2000000, "procs": 8, "loop_time": 1.00088, "mpsps": 1998.2415474382544}
+[2026-11-28T17:04:39-08:00] run 4 done in 19 s
+[2026-11-28T17:04:39-08:00] run 5: timeout 405  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 2M --machine "${MACHINE}" --variant kk_default --nodes 2 --reps 3 --stats 100 --out "${RESULTS_DIR}" --procs 8 --launch "$(pf_launch 2 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.2M.8 -screen none -v x 50 -v y 50 -v z 80 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 2000000, "procs": 8, "loop_time": 1.629, "mpsps": 1219.3805960712095}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.2M.8.r1 -screen none -v x 50 -v y 50 -v z 80 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 2000000, "procs": 8, "loop_time": 1.62066, "mpsps": 1225.5168783088372}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.2M.8.r2 -screen none -v x 50 -v y 50 -v z 80 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 2000000, "procs": 8, "loop_time": 1.62906, "mpsps": 1219.2115090911325}
+[2026-11-28T17:05:03-08:00] run 5 done in 24 s
+[2026-11-28T17:05:03-08:00] run 6 SKIPPED (jax failed 2x in this job)
+[2026-11-28T17:05:03-08:00] run 7 SKIPPED (jax failed 2x in this job)
+[2026-11-28T17:05:03-08:00] run 8: timeout 419  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck free --particles 32M --machine "${MACHINE}" --variant kk_default --nodes 2 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 8 --launch "$(pf_launch 2 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.32M.8 -screen none -v x 125 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 32000000, "procs": 8, "loop_time": 3.46204, "mpsps": 9243.105221199063}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.32M.8.r1 -screen none -v x 125 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 32000000, "procs": 8, "loop_time": 3.47065, "mpsps": 9220.174895192544}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.free.pm-gpu_kk_default.32M.8.r2 -screen none -v x 125 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "free", "particles": 32000000, "procs": 8, "loop_time": 3.57483, "mpsps": 8951.474615576126}
+[2026-11-28T17:05:34-08:00] run 8 done in 31 s
+[2026-11-28T17:05:34-08:00] run 9: timeout 427  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck collide --particles 32M --machine "${MACHINE}" --variant kk_default --nodes 2 --reps 3 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --procs 8 --launch "$(pf_launch 2 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.32M.8 -screen none -v x 125 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 32000000, "procs": 8, "loop_time": 4.45406, "mpsps": 7184.4564285169035}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.32M.8.r1 -screen none -v x 125 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 32000000, "procs": 8, "loop_time": 4.47211, "mpsps": 7155.4590562396725}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.collide.pm-gpu_kk_default.32M.8.r2 -screen none -v x 125 -v y 160 -v z 160 -v steps 1000 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "collide", "particles": 32000000, "procs": 8, "loop_time": 4.45018, "mpsps": 7190.720375355604}
+[2026-11-28T17:06:09-08:00] run 9 done in 35 s
+[2026-11-28T17:06:09-08:00] run 10: timeout 639  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-default/spa" --deck sphere --particles 32M --machine "${MACHINE}" --variant kk_default --nodes 2 --reps 3 --stats 100 --out "${RESULTS_DIR}" --procs 8 --launch "$(pf_launch 2 4 nobind)" --accel '-k on g 4 -sf kk -v reorder 10'
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.32M.8 -screen none -v x 125 -v y 160 -v z 160 -v statsevery 100 -v seed 12345 -k on g 4 -sf kk -v reorder 10
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 32000000, "procs": 8, "loop_time": 13.6993, "mpsps": 2317.322472827079}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.32M.8.r1 -screen none -v x 125 -v y 160 -v z 160 -v statsevery 100 -v seed 12346 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 32000000, "procs": 8, "loop_time": 13.707, "mpsps": 2315.9605344714378}
++ srun --mem=0 -N 2 -n 8 --ntasks-per-node=4 -c 32 --cpu-bind=cores --gpus-per-node=4 --gpu-bind=none /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-gpu/logs/log.28Nov26.sphere.pm-gpu_kk_default.32M.8.r2 -screen none -v x 125 -v y 160 -v z 160 -v statsevery 100 -v seed 12347 -k on g 4 -sf kk -v reorder 10
+[1] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[5] This process is not using the same device it did during gtl_init.
+ Current device_id 1 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[2] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[6] This process is not using the same device it did during gtl_init.
+ Current device_id 2 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[3] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+[7] This process is not using the same device it did during gtl_init.
+ Current device_id 3 original device_id 0.
+ Use of IPC is disabled from this point. IPC PUT protocol may be used instead 
+{"deck": "sphere", "particles": 32000000, "procs": 8, "loop_time": 13.7179, "mpsps": 2314.1088520837734}
+[2026-11-28T17:07:53-08:00] run 10 done in 104 s
+[2026-11-28T17:07:53-08:00] 10 runs, 2 failed, 2 skipped
+JOB FAILED: runs 1 2 failed; 2 skipped -- see the FAILED lines above
