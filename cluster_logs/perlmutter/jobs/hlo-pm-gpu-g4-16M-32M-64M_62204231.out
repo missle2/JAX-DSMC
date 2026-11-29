@@ -1,0 +1,225 @@
+[runtime] pm-gpu on nid001296: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-11-28T22:35:08-08:00] job 62204231 hlo-pm-gpu-g4-16M-32M-64M: 1 node(s) nid001296...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/hlo-pm-gpu-g4-16M-32M-64M.plan: 7 runs
+[2026-11-28T22:35:09-08:00] run 1: mkdir -p "${RESULTS_DIR}/hlo"
+[2026-11-28T22:35:09-08:00] run 1 done in 0 s
+[2026-11-28T22:35:09-08:00] run 2: rm -rf /pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_16M_g4; XLA_FLAGS='--xla_gpu_enable_command_buffer= --xla_dump_to=/pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_16M_g4 --xla_dump_hlo_as_text' BENCH_DUMP_AFTER=1140 timeout 1200  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck sphere --particles 16M --machine "${MACHINE}" --variant hlo_jax_cprefix_sortpairs --nodes 1 --reps 1 --steps 200 --stats 100 --out "${RESULTS_DIR}/hlo" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 16000000 start (process 1)
+[run_bench] jax sphere 16000000 start (process 2)
+[run_bench] jax sphere 16000000 start (process 3)
+[run_bench] jax sphere 16000000 start (process 0)
+{"deck": "sphere", "particles": 16000000, "procs": 4, "loop_time": 3.002833509002812, "mpsps": 1057.372279708707, "compile_s": 1.4429365589749068}
+W1128 22:35:44.042773  589632 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 22:35:44.043167  589655 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 22:35:44.043150  589667 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 22:35:44.043308  589657 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-28T22:35:46-08:00] run 2 done in 37 s
+[2026-11-28T22:35:46-08:00] run 3: python3 bench/hlo_copies.py /pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_16M_g4 > ${RESULTS_DIR}/hlo/jax_sphere_16M_g4_copies.txt; head -40 ${RESULTS_DIR}/hlo/jax_sphere_16M_g4_copies.txt
+106 optimized modules in /pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_16M_g4
+
+== module_0029.jit_stage.after_optimizations.txt: 1 large copies
+    1 x copy       s32[3790636]           in main.1
+
+== module_0029.jit_stage.sm_8.0_gpu_after_optimizations.txt: 1 large copies
+    1 x copy       s32[3850091]           in main.1
+
+== module_0044.jit__broadcast_arrays.after_optimizations.txt: 1 large copies
+    1 x copy       s32[5792768]           in main.1
+
+== module_0045.jit_broadcast_in_dim.after_optimizations.txt: 1 large copies
+    1 x copy       s32[5792768,1]         in main.1
+
+== module_0046.jit__squeeze.after_optimizations.txt: 1 large copies
+    1 x copy       s32[5792768]           in main.1
+
+== module_0052.jit_atleast_1d.after_optimizations.txt: 1 large copies
+    1 x copy       f64[5792768]           in main.1
+
+== module_0053.jit_atleast_1d.after_optimizations.txt: 1 large copies
+    1 x copy       s32[5792768]           in main.1
+
+== module_0060.jit__inner_run.after_optimizations.txt: 8 large copies
+    1 x copy       s32[5792768]           in region_0.175_spmd.sunk.clone  (while body)
+    1 x copy       f64[5792768]           in region_102.157_spmd.sunk.clone  (while body)
+    1 x copy       f64[5792768]           in region_104.111_spmd
+    1 x copy       f64[5792768]           in region_113.120_spmd
+    1 x copy       f64[5792768]           in region_122.129_spmd
+    1 x copy       f64[5792768]           in region_131.138_spmd
+    1 x copy       f64[5792768]           in region_140.147_spmd
+    1 x copy       f64[5792768]           in region_149.156_spmd
+
+== module_0061.jit_inner.after_optimizations.txt: 8 large copies
+    6 x copy       f64[5792768]           in main.0_spmd
+    2 x copy       s32[5792768]           in main.0_spmd
+
+== module_0071.jit__broadcast_arrays.after_optimizations.txt: 1 large copies
+    1 x copy       s32[5792768]           in main.1
+
+[2026-11-28T22:35:48-08:00] run 3 done in 2 s
+[2026-11-28T22:35:48-08:00] run 4: rm -rf /pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_32M_g4; XLA_FLAGS='--xla_gpu_enable_command_buffer= --xla_dump_to=/pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_32M_g4 --xla_dump_hlo_as_text' BENCH_DUMP_AFTER=1140 timeout 1200  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck sphere --particles 32M --machine "${MACHINE}" --variant hlo_jax_cprefix_sortpairs --nodes 1 --reps 1 --steps 200 --stats 100 --out "${RESULTS_DIR}/hlo" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 32000000 start (process 3)
+[run_bench] jax sphere 32000000 start (process 2)
+[run_bench] jax sphere 32000000 start (process 0)
+[run_bench] jax sphere 32000000 start (process 1)
+{"deck": "sphere", "particles": 32000000, "procs": 4, "loop_time": 2.620278454036452, "mpsps": 2422.8432223378054, "compile_s": 1.4114804390119389}
+W1128 22:36:18.672046  590392 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 22:36:18.672187  590407 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 22:36:18.672332  590399 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 22:36:18.672600  590401 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-28T22:36:20-08:00] run 4 done in 32 s
+[2026-11-28T22:36:20-08:00] run 5: python3 bench/hlo_copies.py /pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_32M_g4 > ${RESULTS_DIR}/hlo/jax_sphere_32M_g4_copies.txt; head -40 ${RESULTS_DIR}/hlo/jax_sphere_32M_g4_copies.txt
+106 optimized modules in /pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_32M_g4
+
+== module_0029.jit_stage.after_optimizations.txt: 1 large copies
+    1 x copy       s32[7640759]           in main.1
+
+== module_0029.jit_stage.sm_8.0_gpu_after_optimizations.txt: 1 large copies
+    1 x copy       s32[7640770]           in main.1
+
+== module_0044.jit__broadcast_arrays.after_optimizations.txt: 1 large copies
+    1 x copy       s32[11485184]          in main.1
+
+== module_0045.jit_broadcast_in_dim.after_optimizations.txt: 1 large copies
+    1 x copy       s32[11485184,1]        in main.1
+
+== module_0046.jit__squeeze.after_optimizations.txt: 1 large copies
+    1 x copy       s32[11485184]          in main.1
+
+== module_0052.jit_atleast_1d.after_optimizations.txt: 1 large copies
+    1 x copy       f64[11485184]          in main.1
+
+== module_0053.jit_atleast_1d.after_optimizations.txt: 1 large copies
+    1 x copy       s32[11485184]          in main.1
+
+== module_0060.jit__inner_run.after_optimizations.txt: 4 large copies
+    2 x copy       s32[11485184]          in region_0.175_spmd.sunk.clone.clone  (while body)
+    2 x copy       f64[11485184]          in region_0.175_spmd.sunk.clone.clone  (while body)
+
+== module_0061.jit_inner.after_optimizations.txt: 8 large copies
+    6 x copy       f64[11485184]          in main.0_spmd
+    2 x copy       s32[11485184]          in main.0_spmd
+
+== module_0072.jit__broadcast_arrays.after_optimizations.txt: 1 large copies
+    1 x copy       s32[11485184]          in main.1
+
+== module_0073.jit_broadcast_in_dim.after_optimizations.txt: 1 large copies
+    1 x copy       s32[11485184,1]        in main.1
+
+== module_0074.jit__squeeze.after_optimizations.txt: 1 large copies
+    1 x copy       s32[11485184]          in main.1
+
+[2026-11-28T22:36:21-08:00] run 5 done in 1 s
+[2026-11-28T22:36:21-08:00] run 6: rm -rf /pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_64M_g4; XLA_FLAGS='--xla_gpu_enable_command_buffer= --xla_dump_to=/pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_64M_g4 --xla_dump_hlo_as_text' BENCH_DUMP_AFTER=1140 timeout 1200  $(pf_launch 1 4 nobind) python3 bench/run_bench.py jax --deck sphere --particles 64M --machine "${MACHINE}" --variant hlo_jax_cprefix_sortpairs --nodes 1 --reps 1 --steps 200 --stats 100 --out "${RESULTS_DIR}/hlo" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 64000000 start (process 3)
+[run_bench] jax sphere 64000000 start (process 1)
+[run_bench] jax sphere 64000000 start (process 2)
+[run_bench] jax sphere 64000000 start (process 0)
+{"deck": "sphere", "particles": 64000000, "procs": 4, "loop_time": 11.272335279965773, "mpsps": 1126.1598782961808, "compile_s": 1.5212667880114168}
+W1128 22:37:42.004196  591127 pjrt_client.cc:1720] WatchTasksAsync failed for task 0: CANCELLED: CANCELLED
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:CANCELLED:CANCELLED [type.googleapis.com/tensorflow.DerivedStatus='']
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 22:37:42.004354  591165 pjrt_client.cc:1720] WatchTasksAsync failed for task 3: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 22:37:42.004620  591166 pjrt_client.cc:1720] WatchTasksAsync failed for task 1: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: ===
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+W1128 22:37:42.004713  591164 pjrt_client.cc:1720] WatchTasksAsync failed for task 2: UNAVAILABLE: failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+Additional GRPC error information from remote target coordination_service while calling /xla.coordination.CoordinationService/WatchTasks:
+:UNAVAILABLE:failed to connect to all addresses; last error: UNKNOWN: ipv4:128.55.66.0:63815: Failed to connect to remote host: Connection refused
+=== Source Location Trace: === 
+external/xla+/xla/tsl/distributed_runtime/rpc/grpc_util.h:89
+
+[2026-11-28T22:37:43-08:00] run 6 done in 82 s
+[2026-11-28T22:37:43-08:00] run 7: python3 bench/hlo_copies.py /pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_64M_g4 > ${RESULTS_DIR}/hlo/jax_sphere_64M_g4_copies.txt; head -40 ${RESULTS_DIR}/hlo/jax_sphere_64M_g4_copies.txt
+136 optimized modules in /pscratch/sd/a/aajain/sparta-scaling/hlo_dump/jax_sphere_64M_g4
+
+== module_0003.jit_stage.after_optimizations.txt: 1 large copies
+    1 x copy       f64[1600000]           in main.1
+
+== module_0010.jit_stage.after_optimizations.txt: 1 large copies
+    1 x copy       f64[1600000]           in main.1
+
+== module_0011.jit_stage.after_optimizations.txt: 1 large copies
+    1 x copy       s8[1600000]            in main.1
+
+== module_0025.jit_scatter.after_optimizations.txt: 1 large copies
+    1 x copy       s32[1600002]           in main.2
+
+== module_0029.jit_stage.after_optimizations.txt: 1 large copies
+    1 x copy       s32[15281511]          in main.1
+
+== module_0029.jit_stage.sm_8.0_gpu_after_optimizations.txt: 1 large copies
+    1 x copy       s32[15281555]          in main.1
+
+== module_0044.jit__broadcast_arrays.after_optimizations.txt: 1 large copies
+    1 x copy       s32[22955008]          in main.1
+
+== module_0045.jit_broadcast_in_dim.after_optimizations.txt: 1 large copies
+    1 x copy       s32[22955008,1]        in main.1
+
+== module_0046.jit__squeeze.after_optimizations.txt: 1 large copies
+    1 x copy       s32[22955008]          in main.1
+
+== module_0047.jit_scatter-add.after_optimizations.txt: 1 large copies
+    1 x copy       s32[1600001]           in main.2
+
+== module_0052.jit_atleast_1d.after_optimizations.txt: 1 large copies
+    1 x copy       f64[22955008]          in main.1
+
+== module_0053.jit_atleast_1d.after_optimizations.txt: 1 large copies
+    1 x copy       s32[22955008]          in main.1
+
+== module_0054.jit_atleast_1d.after_optimizations.txt: 1 large copies
+    1 x copy       s32[1600002]           in main.1
+[2026-11-28T22:37:45-08:00] run 7 done in 2 s
+[2026-11-28T22:37:45-08:00] 7 runs, 0 failed, 0 skipped

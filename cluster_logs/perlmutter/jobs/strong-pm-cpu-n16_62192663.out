@@ -1,0 +1,165 @@
+[runtime] pm-cpu on nid005538: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T00:16:19-08:00] job 62192663 strong-pm-cpu-n16: 16 node(s) nid005538,nid005541,nid005580...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/strong-pm-cpu-n16.ee814eee.plan: 6 runs
+[2026-11-29T00:16:20-08:00] run 1: OMP_NUM_THREADS=8 timeout 331  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck free --particles 8M --machine "${MACHINE}" --variant kkomp16x8 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 256 --launch "$(pf_launch 16 16 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 16 -n 256 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.free.pm-cpu_kkomp16x8.8M.256 -screen none -v x 80 -v y 100 -v z 100 -v seed 12345 -k on t 8 -sf kk
+{"deck": "free", "particles": 8000000, "procs": 256, "loop_time": 0.0682128, "mpsps": 11728.004128257451}
+[2026-11-29T00:16:29-08:00] run 1 done in 9 s
+[2026-11-29T00:16:29-08:00] run 2: OMP_NUM_THREADS=1 timeout 331  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 8M --machine "${MACHINE}" --variant mpi256smt --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 4096 --launch "$(pf_launch 16 256 bind)" --accel ''
++ srun --mem=0 -N 16 -n 4096 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.8M.4096 -screen none -v x 80 -v y 100 -v z 100 -v seed 12345
+{"deck": "collide", "particles": 8000000, "procs": 4096, "loop_time": 0.0933788, "mpsps": 8567.25509430406}
+[2026-11-29T00:16:50-08:00] run 2 done in 21 s
+[2026-11-29T00:16:50-08:00] run 3: OMP_NUM_THREADS=4 timeout 334  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck sphere --particles 8M --machine "${MACHINE}" --variant kkomp32x4 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 512 --launch "$(pf_launch 16 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 16 -n 512 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.sphere.pm-cpu_kkomp32x4.8M.512 -screen none -v x 80 -v y 100 -v z 100 -v seed 12345 -k on t 4 -sf kk
+{"deck": "sphere", "particles": 8000000, "procs": 512, "loop_time": 0.721194, "mpsps": 11009.309680890301}
+[2026-11-29T00:16:56-08:00] run 3 done in 6 s
+[2026-11-29T00:16:56-08:00] run 4: OMP_NUM_THREADS=8 timeout 340  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck free --particles 64M --machine "${MACHINE}" --variant kkomp16x8 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 256 --launch "$(pf_launch 16 16 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 16 -n 256 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.free.pm-cpu_kkomp16x8.64M.256 -screen none -v x 160 -v y 200 -v z 200 -v seed 12345 -k on t 8 -sf kk
+{"deck": "free", "particles": 64000000, "procs": 256, "loop_time": 0.303796, "mpsps": 21066.768489381033}
+[2026-11-29T00:17:00-08:00] run 4 done in 4 s
+[2026-11-29T00:17:00-08:00] run 5: OMP_NUM_THREADS=1 timeout 341  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 64M --machine "${MACHINE}" --variant mpi256smt --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 4096 --launch "$(pf_launch 16 256 bind)" --accel ''
++ srun --mem=0 -N 16 -n 4096 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.64M.4096 -screen none -v x 160 -v y 200 -v z 200 -v seed 12345
+MPICH ERROR [Rank 3812] [job id 62192663.4] [Sun Nov 29 00:17:08 2026] [nid005804] - Abort(941769871) (rank 3812 in comm 0): Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7f3d1c, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7ffc60) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+
+aborting job:
+Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7f3d1c, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7ffc60) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+MPICH ERROR [Rank 3875] [job id 62192663.4] [Sun Nov 29 00:17:08 2026] [nid006505] - Abort(472007823) (rank 3875 in comm 0): Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x795a30, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7f2cb0) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+
+aborting job:
+Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x795a30, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7f2cb0) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+MPICH ERROR [Rank 3830] [job id 62192663.4] [Sun Nov 29 00:17:08 2026] [nid005804] - Abort(941769871) (rank 3830 in comm 0): Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7d7244, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x800790) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+
+aborting job:
+Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7d7244, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x800790) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+MPICH ERROR [Rank 4001] [job id 62192663.4] [Sun Nov 29 00:17:08 2026] [nid006505] - Abort(203572367) (rank 4001 in comm 0): Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7e3c98, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7efc10) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+
+aborting job:
+Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7e3c98, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7efc10) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+MPICH ERROR [Rank 3745] [job id 62192663.4] [Sun Nov 29 00:17:08 2026] [nid005804] - Abort(136463503) (rank 3745 in comm 0): Fatal error in internal_Recv: Other MPI error, error stack:
+MPICH ERROR [Rank 4003] [job id 62192663.4] [Sun Nov 29 00:17:08 2026] [nid006505] - Abort(270681231) (rank 4003 in comm 0): Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7d7248, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7f1190) failed
+internal_Recv(132).............: MPI_Recv(buf=0x7d720c, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7ed120) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+
+
+aborting job:
+Fatal error in internal_Recv: Other MPI error, error stack:
+aborting job:
+Fatal error in internal_Recv: Other MPI error, error stack:
+srun: error: nid005790: tasks 3504,3536,3552: Segmentation fault
+srun: Terminating StepId=62192663.4
+internal_Recv(132).............: MPI_Recv(buf=0x7d7248, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7f1190) failed
+MPIR_Wait(805).................: 
+MPICH ERROR [Rank 4054] [job id 62192663.4] [Sun Nov 29 00:17:08 2026] [nid006505] - Abort(404898959) (rank 4054 in comm 0): Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7f3d68, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7ffc40) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+
+aborting job:
+Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7f3d68, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7ffc40) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+internal_Recv(132).............: MPI_Recv(buf=0x7d720c, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7ed120) failed
+MPIR_Wait(805).................: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+MPICH ERROR [Rank 4084] [job id 62192663.4] [Sun Nov 29 00:17:08 2026] [nid006505] - Abort(740443279) (rank 4084 in comm 0): Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7f3e10, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7ffce0) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+
+aborting job:
+Fatal error in internal_Recv: Other MPI error, error stack:
+internal_Recv(132).............: MPI_Recv(buf=0x7f3e10, count=1, MPI_INT, MPI_ANY_SOURCE, 0, MPI_COMM_WORLD, status=0x7ffce0) failed
+MPIR_Wait(805).................: 
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+MPIR_Wait_state(745)...........: 
+MPIDI_progress_test(160).......: 
+MPIDI_OFI_handle_cq_error(1060): OFI poll failed (ofi_events.c:1062:MPIDI_OFI_handle_cq_error:Input/output error - PTLTE_NOT_FOUND)
+srun: error: nid006505: tasks 3875,4001,4003,4054,4084: Exited with exit code 255
+srun: error: nid005804: tasks 3745,3812,3830: Exited with exit code 255
+srun: error: nid005804: tasks 3760,3768,3776,3800: Segmentation fault
+[2026-11-29T08:17:10.660] error: *** STEP 62192663.4 ON nid005538 CANCELLED AT 2026-11-29T08:17:10 DUE TO TASK FAILURE ***
+srun: error: nid005804: tasks 3584-3744,3746-3759,3761-3767,3769-3775,3777-3799,3801-3811,3813-3829,3831-3839: Terminated
+srun: error: nid006505: tasks 3840-3874,3876-4000,4002,4004-4053,4055-4083,4085-4095: Terminated
+srun: error: nid005790: tasks 3328-3503,3505-3535,3537-3551,3553-3583: Terminated
+srun: error: nid005541: tasks 256-511: Terminated
+srun: error: nid005580: tasks 512-767: Terminated
+srun: error: nid005615: tasks 1024-1279: Terminated
+srun: error: nid005586: tasks 768-1023: Terminated
+srun: error: nid005538: tasks 0-255: Terminated
+srun: error: nid005682: tasks 1536-1791: Terminated
+srun: error: nid005688: tasks 2048-2303: Terminated
+srun: error: nid005692: tasks 2304-2559: Terminated
+srun: error: nid005778: tasks 3072-3327: Terminated
+srun: error: nid005762: tasks 2816-3071: Terminated
+srun: error: nid005716: tasks 2560-2815: Terminated
+srun: error: nid005684: tasks 1792-2047: Terminated
+srun: error: nid005679: tasks 1280-1535: Terminated
+srun: Force Terminated StepId=62192663.4
+SPARTA failed (exit 143); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.64M.4096
+[2026-11-29T00:17:22-08:00] run 5 FAILED (sparta, exit 1)
+[2026-11-29T00:17:22-08:00] run 5 done in 22 s
+[2026-11-29T00:17:22-08:00] run 6: OMP_NUM_THREADS=4 timeout 369  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck sphere --particles 64M --machine "${MACHINE}" --variant kkomp32x4 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 512 --launch "$(pf_launch 16 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 16 -n 512 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.sphere.pm-cpu_kkomp32x4.64M.512 -screen none -v x 160 -v y 200 -v z 200 -v seed 12345 -k on t 4 -sf kk
+{"deck": "sphere", "particles": 64000000, "procs": 512, "loop_time": 3.90457, "mpsps": 16256.393263790891}
+[2026-11-29T00:17:35-08:00] run 6 done in 13 s
+[2026-11-29T00:17:35-08:00] 6 runs, 1 failed, 0 skipped
+JOB FAILED: runs 5 failed; 0 skipped -- see the FAILED lines above

@@ -1,0 +1,50 @@
+[runtime] pm-cpu on nid004319: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T03:53:04-08:00] job 62192671 weak-pm-cpu-n16: 16 node(s) nid004319,nid004328,nid004345...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/weak-pm-cpu-n16.79b7ce4d.plan: 6 runs
+[2026-11-29T03:53:04-08:00] run 1: OMP_NUM_THREADS=8 timeout 332  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck free --particles 16M --machine "${MACHINE}" --variant kkomp16x8 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 256 --launch "$(pf_launch 16 16 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 16 -n 256 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.free.pm-cpu_kkomp16x8.16M.256 -screen none -v x 100 -v y 125 -v z 128 -v seed 12345 -k on t 8 -sf kk
+{"deck": "free", "particles": 16000000, "procs": 256, "loop_time": 0.129046, "mpsps": 12398.679540628924}
+[2026-11-29T03:53:14-08:00] run 1 done in 10 s
+[2026-11-29T03:53:14-08:00] run 2: OMP_NUM_THREADS=1 timeout 332  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 16M --machine "${MACHINE}" --variant mpi256smt --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 4096 --launch "$(pf_launch 16 256 bind)" --accel ''
++ srun --mem=0 -N 16 -n 4096 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.16M.4096 -screen none -v x 100 -v y 125 -v z 128 -v seed 12345
+srun: error: nid004447: task 2579: Segmentation fault
+srun: Terminating StepId=62192671.1
+[2026-11-29T11:53:22.420] error: *** STEP 62192671.1 ON nid004319 CANCELLED AT 2026-11-29T11:53:22 DUE TO TASK FAILURE ***
+srun: error: nid004389: tasks 1024-1279: Terminated
+srun: error: nid004328: tasks 256-511: Terminated
+srun: error: nid004345: tasks 512-767: Terminated
+srun: error: nid004416: tasks 1536-1791: Terminated
+srun: error: nid004424: tasks 1792-2047: Terminated
+srun: error: nid004438: tasks 2048-2303: Terminated
+srun: error: nid004319: tasks 0-255: Terminated
+srun: error: nid004347: tasks 768-1023: Terminated
+srun: error: nid004447: tasks 2560-2578,2580-2815: Terminated
+srun: error: nid004527: tasks 3584-3839: Terminated
+srun: error: nid004397: tasks 1280-1535: Terminated
+srun: error: nid004471: tasks 3328-3583: Terminated
+srun: error: nid004460: tasks 2816-3071: Terminated
+srun: error: nid004465: tasks 3072-3327: Terminated
+srun: error: nid004541: tasks 3840-4095: Terminated
+srun: error: nid004445: tasks 2304-2559: Terminated
+srun: Force Terminated StepId=62192671.1
+SPARTA failed (exit 143); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.16M.4096
+[2026-11-29T03:53:34-08:00] run 2 FAILED (sparta, exit 1)
+[2026-11-29T03:53:34-08:00] run 2 done in 20 s
+[2026-11-29T03:53:34-08:00] run 3: OMP_NUM_THREADS=4 timeout 339  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck sphere --particles 16M --machine "${MACHINE}" --variant kkomp32x4 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 512 --launch "$(pf_launch 16 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 16 -n 512 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.sphere.pm-cpu_kkomp32x4.16M.512 -screen none -v x 100 -v y 125 -v z 128 -v seed 12345 -k on t 4 -sf kk
+{"deck": "sphere", "particles": 16000000, "procs": 512, "loop_time": 1.15428, "mpsps": 13753.185605745573}
+[2026-11-29T03:53:41-08:00] run 3 done in 7 s
+[2026-11-29T03:53:41-08:00] run 4: OMP_NUM_THREADS=8 timeout 372  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck free --particles 256M --machine "${MACHINE}" --variant kkomp16x8 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 256 --launch "$(pf_launch 16 16 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 16 -n 256 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.free.pm-cpu_kkomp16x8.256M.256 -screen none -v x 250 -v y 320 -v z 320 -v seed 12345 -k on t 8 -sf kk
+{"deck": "free", "particles": 256000000, "procs": 256, "loop_time": 1.27662, "mpsps": 20052.952327239112}
+[2026-11-29T03:53:47-08:00] run 4 done in 6 s
+[2026-11-29T03:53:47-08:00] run 5: OMP_NUM_THREADS=1 timeout 377  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 256M --machine "${MACHINE}" --variant mpi256smt --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 4096 --launch "$(pf_launch 16 256 bind)" --accel ''
++ srun --mem=0 -N 16 -n 4096 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.256M.4096 -screen none -v x 250 -v y 320 -v z 320 -v seed 12345
+{"deck": "collide", "particles": 256000000, "procs": 4096, "loop_time": 2.44841, "mpsps": 10455.765170049133}
+[2026-11-29T03:54:12-08:00] run 5 done in 25 s
+[2026-11-29T03:54:12-08:00] run 6: OMP_NUM_THREADS=4 timeout 486  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck sphere --particles 256M --machine "${MACHINE}" --variant kkomp32x4 --nodes 16 --reps 1 --out "${RESULTS_DIR}" --procs 512 --launch "$(pf_launch 16 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 16 -n 512 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.sphere.pm-cpu_kkomp32x4.256M.512 -screen none -v x 250 -v y 320 -v z 320 -v seed 12345 -k on t 4 -sf kk
+{"deck": "sphere", "particles": 256000000, "procs": 512, "loop_time": 22.8944, "mpsps": 11087.445856191905}
+[2026-11-29T03:55:05-08:00] run 6 done in 53 s
+[2026-11-29T03:55:05-08:00] 6 runs, 1 failed, 0 skipped
+JOB FAILED: runs 2 failed; 0 skipped -- see the FAILED lines above

@@ -1,0 +1,110 @@
+[runtime] pm-cpu on nid004196: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T04:31:59-08:00] job 62192673 weak-pm-cpu-n32: 32 node(s) nid004196,nid004557,nid004588...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/weak-pm-cpu-n32.f2617e88.plan: 6 runs
+[2026-11-29T04:31:59-08:00] run 1: OMP_NUM_THREADS=8 timeout 335  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck free --particles 32M --machine "${MACHINE}" --variant kkomp16x8 --nodes 32 --reps 1 --out "${RESULTS_DIR}" --procs 512 --launch "$(pf_launch 32 16 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 32 -n 512 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.free.pm-cpu_kkomp16x8.32M.512 -screen none -v x 125 -v y 160 -v z 160 -v seed 12345 -k on t 8 -sf kk
+{"deck": "free", "particles": 32000000, "procs": 512, "loop_time": 0.145297, "mpsps": 22023.854587500085}
+[2026-11-29T04:32:08-08:00] run 1 done in 9 s
+[2026-11-29T04:32:08-08:00] run 2: OMP_NUM_THREADS=1 timeout 335  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 32M --machine "${MACHINE}" --variant mpi256smt --nodes 32 --reps 1 --out "${RESULTS_DIR}" --procs 8192 --launch "$(pf_launch 32 256 bind)" --accel ''
++ srun --mem=0 -N 32 -n 8192 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.32M.8192 -screen none -v x 125 -v y 160 -v z 160 -v seed 12345
+srun: error: nid004557: task 499: Segmentation fault
+srun: Terminating StepId=62192673.1
+[2026-11-29T12:32:17.088] error: *** STEP 62192673.1 ON nid004196 CANCELLED AT 2026-11-29T12:32:17 DUE TO TASK FAILURE ***
+srun: error: nid004591: tasks 1368,1456: Segmentation fault
+srun: error: nid004660: tasks 2207,2276: Segmentation fault
+srun: error: nid004588: tasks 561,728: Segmentation fault
+srun: error: nid004590: tasks 1024-1031,1033-1047,1049-1055,1057-1059,1061-1111,1113-1174,1177-1279: Terminated
+srun: error: nid004590: tasks 1032,1048,1056,1060,1112,1175-1176: Segmentation fault
+srun: error: nid004196: tasks 0-7,10,12-22,24-36,38,41-66,68-73,75-89,92-99,101-102,104-117,119-130,132-155,157-171,173-199,201,203-213,215-255: Terminated
+srun: error: nid004196: tasks 8-9,11,23,37,39-40,67,74,90-91,100,103,118,131,156,172,200,202,214: Segmentation fault
+srun: error: nid004606: tasks 1536-1540,1542-1546,1548-1647,1649-1791: Terminated
+srun: error: nid004606: tasks 1541,1547,1648: Segmentation fault
+srun: error: nid004826: tasks 4608-4641,4643-4689,4691-4707,4709-4734,4736-4746,4748-4800,4802-4834,4836-4841,4843-4849,4851-4857,4859-4863: Terminated
+srun: error: nid004826: tasks 4642,4690,4708,4735,4747,4801,4835,4842,4850,4858: Segmentation fault
+srun: error: nid004810: tasks 4096-4199,4201-4215,4217-4279,4281-4335,4337-4351: Terminated
+srun: error: nid004810: tasks 4200,4216,4280,4336: Segmentation fault
+srun: error: nid004858: tasks 4864-4872,4874-4904,4906-5063,5065-5076,5078-5088,5091-5098,5100-5119: Terminated
+srun: error: nid004858: tasks 4873,4905,5064,5077,5089-5090,5099: Segmentation fault
+srun: error: nid004660: tasks 2048-2206,2208-2275,2277-2303: Terminated
+srun: error: nid004557: tasks 256-498,500-511: Terminated
+srun: error: nid004589: tasks 768,771-891,893-925,927-934,936-951,953-959,961-1023: Terminated
+srun: error: nid004589: tasks 769-770,892,926,935,952,960: Segmentation fault
+srun: error: nid004816: tasks 4352-4607: Terminated
+srun: error: nid004918: tasks 6656-6911: Terminated
+srun: error: nid004870: tasks 5376-5631: Terminated
+srun: error: nid004787: tasks 3328-3583: Terminated
+srun: error: nid004904: tasks 6144-6399: Terminated
+srun: error: nid004670: tasks 2304-2559: Terminated
+srun: error: nid004591: tasks 1280-1367,1369-1455,1457-1535: Terminated
+srun: error: nid004861: tasks 5120-5375: Terminated
+srun: error: nid004889: tasks 5888-6143: Terminated
+srun: error: nid004789: tasks 3584-3839: Terminated
+srun: error: nid005873: tasks 7680-7935: Terminated
+srun: error: nid004775: tasks 2560-2815: Terminated
+srun: error: nid004786: tasks 3072-3327: Terminated
+srun: error: nid004873: tasks 5632-5887: Terminated
+srun: error: nid004785: tasks 2816-3071: Terminated
+srun: error: nid004917: tasks 6400-6655: Terminated
+srun: error: nid004588: tasks 512-560,562-727,729-767: Terminated
+srun: error: nid004801: tasks 3840-4095: Terminated
+srun: error: nid004652: tasks 1792-2047: Terminated
+srun: error: nid005298: tasks 6912-7167: Terminated
+srun: error: nid006029: tasks 7936-8191: Terminated
+srun: error: nid005775: tasks 7424-7679: Terminated
+srun: error: nid005504: tasks 7168-7423: Terminated
+srun: Force Terminated StepId=62192673.1
+SPARTA failed (exit 143); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.32M.8192
+[2026-11-29T04:32:28-08:00] run 2 FAILED (sparta, exit 1)
+[2026-11-29T04:32:28-08:00] run 2 done in 20 s
+[2026-11-29T04:32:28-08:00] run 3: OMP_NUM_THREADS=4 timeout 342  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck sphere --particles 32M --machine "${MACHINE}" --variant kkomp32x4 --nodes 32 --reps 1 --out "${RESULTS_DIR}" --procs 1024 --launch "$(pf_launch 32 32 bind)" --accel '-k on t 4 -sf kk'
++ srun --mem=0 -N 32 -n 1024 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.sphere.pm-cpu_kkomp32x4.32M.1024 -screen none -v x 125 -v y 160 -v z 160 -v seed 12345 -k on t 4 -sf kk
+{"deck": "sphere", "particles": 32000000, "procs": 1024, "loop_time": 1.57215, "mpsps": 20191.719271697995}
+[2026-11-29T04:32:36-08:00] run 3 done in 8 s
+[2026-11-29T04:32:36-08:00] run 4: OMP_NUM_THREADS=8 timeout 410  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck free --particles 512M --machine "${MACHINE}" --variant kkomp16x8 --nodes 32 --reps 1 --out "${RESULTS_DIR}" --procs 512 --launch "$(pf_launch 32 16 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 32 -n 512 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.free.pm-cpu_kkomp16x8.512M.512 -screen none -v x 320 -v y 400 -v z 400 -v seed 12345 -k on t 8 -sf kk
+{"deck": "free", "particles": 512000000, "procs": 512, "loop_time": 1.60315, "mpsps": 31937.123787543274}
+[2026-11-29T04:32:43-08:00] run 4 done in 7 s
+[2026-11-29T04:32:43-08:00] run 5: OMP_NUM_THREADS=1 timeout 415  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 512M --machine "${MACHINE}" --variant mpi256smt --nodes 32 --reps 1 --out "${RESULTS_DIR}" --procs 8192 --launch "$(pf_launch 32 256 bind)" --accel ''
++ srun --mem=0 -N 32 -n 8192 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.512M.8192 -screen none -v x 320 -v y 400 -v z 400 -v seed 12345
+srun: error: nid004785: tasks 2912,3000: Segmentation fault
+srun: Terminating StepId=62192673.4
+[2026-11-29T12:32:52.106] error: *** STEP 62192673.4 ON nid004196 CANCELLED AT 2026-11-29T12:32:52 DUE TO TASK FAILURE ***
+srun: error: nid004589: tasks 768-1023: Terminated
+srun: error: nid004606: tasks 1536-1791: Terminated
+srun: error: nid004660: tasks 2048-2303: Terminated
+srun: error: nid004870: tasks 5376-5631: Terminated
+srun: error: nid004826: tasks 4608-4863: Terminated
+srun: error: nid004801: tasks 3840-4095: Terminated
+srun: error: nid005298: tasks 6912-7167: Terminated
+srun: error: nid004858: tasks 4864-5119: Terminated
+srun: error: nid004904: tasks 6144-6399: Terminated
+srun: error: nid004889: tasks 5888-6143: Terminated
+srun: error: nid004810: tasks 4096-4351: Terminated
+srun: error: nid004789: tasks 3584-3839: Terminated
+srun: error: nid005504: tasks 7168-7423: Terminated
+srun: error: nid004591: tasks 1280-1535: Terminated
+srun: error: nid004787: tasks 3328-3583: Terminated
+srun: error: nid004670: tasks 2304-2559: Terminated
+srun: error: nid004590: tasks 1024-1279: Terminated
+srun: error: nid004873: tasks 5632-5887: Terminated
+srun: error: nid004652: tasks 1792-2047: Terminated
+srun: error: nid004816: tasks 4352-4607: Terminated
+srun: error: nid004785: tasks 2816-2911,2913-2999,3001-3071: Terminated
+srun: error: nid004918: tasks 6656-6911: Terminated
+srun: error: nid004588: tasks 512-767: Terminated
+srun: error: nid005873: tasks 7680-7935: Terminated
+srun: error: nid004917: tasks 6400-6655: Terminated
+srun: error: nid004775: tasks 2560-2815: Terminated
+srun: error: nid004196: tasks 0-255: Terminated
+srun: error: nid004861: tasks 5120-5375: Terminated
+srun: error: nid004557: tasks 256-511: Terminated
+srun: error: nid006029: tasks 7936-8191: Terminated
+srun: error: nid005775: tasks 7424-7679: Terminated
+srun: error: nid004786: tasks 3072-3327: Terminated
+srun: Force Terminated StepId=62192673.4
+SPARTA failed (exit 143); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi256smt.512M.8192
+[2026-11-29T04:33:03-08:00] run 5 FAILED (sparta, exit 1)
+[2026-11-29T04:33:03-08:00] run 5 done in 20 s
+[2026-11-29T04:33:03-08:00] run 6 SKIPPED (sparta failed 2x in this job)
+[2026-11-29T04:33:03-08:00] 6 runs, 2 failed, 1 skipped
+JOB FAILED: runs 2 5 failed; 1 skipped -- see the FAILED lines above
