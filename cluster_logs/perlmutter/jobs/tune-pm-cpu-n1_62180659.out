@@ -1,0 +1,54 @@
+[runtime] pm-cpu on nid005786: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-28T16:40:59-08:00] job 62180659 tune-pm-cpu-n1: 1 node(s) nid005786...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/tune-pm-cpu-n1.5b5db30e.plan: 16 runs
+[2026-11-28T16:40:59-08:00] run 1: XLA_FLAGS=--xla_force_host_platform_device_count=128 timeout 1178  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 8M --machine "${MACHINE}" --variant jaxcpu_1x128 --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+{"deck": "collide", "particles": 8000000, "procs": 128, "loop_time": 11.14109437505249, "mpsps": 71.8062313331971, "compile_s": 2.4948219978250563}
+[2026-11-28T16:42:03-08:00] run 1 done in 64 s
+[2026-11-28T16:42:03-08:00] run 2: XLA_FLAGS=--xla_force_host_platform_device_count=128 timeout 21649  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jaxcpu_1x128 --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 173.58498231193516, "mpsps": 45.73728219030453, "compile_s": 5.702651186031289}
+[2026-11-28T16:48:41-08:00] run 2 done in 398 s
+[2026-11-28T16:48:41-08:00] run 3: XLA_FLAGS=--xla_force_host_platform_device_count=128 timeout 1178  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 8M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 1 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+{"deck": "collide", "particles": 8000000, "procs": 128, "loop_time": 10.386689577018842, "mpsps": 77.02165295957693, "compile_s": 4.783066716976464}
+[2026-11-28T16:49:41-08:00] run 3 done in 60 s
+[2026-11-28T16:49:41-08:00] run 4: XLA_FLAGS=--xla_force_host_platform_device_count=128 timeout 21649  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 1 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 134.11712505598553, "mpsps": 59.20076955635318, "compile_s": 6.067754615913145}
+[2026-11-28T16:55:00-08:00] run 4 done in 319 s
+[2026-11-28T16:55:00-08:00] run 5: XLA_FLAGS=--xla_force_host_platform_device_count=128 timeout 1178  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 8M --machine "${MACHINE}" --variant jaxcpu_sortpairs --nodes 1 --reps 1 --out "${RESULTS_DIR}" --set sort=full --platform cpu
+{"deck": "collide", "particles": 8000000, "procs": 128, "loop_time": 13.350375985028222, "mpsps": 59.92340596977643, "compile_s": 2.8820659519406036}
+[2026-11-28T16:56:02-08:00] run 5 done in 62 s
+[2026-11-28T16:56:02-08:00] run 6: XLA_FLAGS=--xla_force_host_platform_device_count=128 timeout 21649  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jaxcpu_sortpairs --nodes 1 --reps 1 --out "${RESULTS_DIR}" --set sort=full --platform cpu
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 178.93257108004764, "mpsps": 44.370375231730485, "compile_s": 6.300276129040867}
+[2026-11-28T17:02:45-08:00] run 6 done in 403 s
+[2026-11-28T17:02:45-08:00] run 7: XLA_FLAGS=--xla_force_host_platform_device_count=128 timeout 1178  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 8M --machine "${MACHINE}" --variant jaxcpu_cprefix_sortpairs --nodes 1 --reps 1 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --platform cpu
+{"deck": "collide", "particles": 8000000, "procs": 128, "loop_time": 10.448510771035217, "mpsps": 76.56593533096752, "compile_s": 5.187962034950033}
+[2026-11-28T17:03:42-08:00] run 7 done in 57 s
+[2026-11-28T17:03:42-08:00] run 8: XLA_FLAGS=--xla_force_host_platform_device_count=128 timeout 21649  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jaxcpu_cprefix_sortpairs --nodes 1 --reps 1 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --platform cpu
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 147.46439454203937, "mpsps": 53.84240065988607, "compile_s": 6.6637520380318165}
+[2026-11-28T17:09:21-08:00] run 8 done in 339 s
+[2026-11-28T17:09:21-08:00] run 9: XLA_FLAGS='--xla_force_host_platform_device_count=128 --xla_cpu_use_thunk_runtime=false' timeout 1178  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 8M --machine "${MACHINE}" --variant jaxcpu_nothunk --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+W1128 17:09:22.636726 2111745 debug_options_flags.cc:1695] "xla_cpu_use_thunk_runtime" is no longer supported and will be removed in a future release.
+{"deck": "collide", "particles": 8000000, "procs": 128, "loop_time": 11.356573465047404, "mpsps": 70.44378328218393, "compile_s": 2.4402110029477626}
+[2026-11-28T17:11:54-08:00] run 9 done in 153 s
+[2026-11-28T17:11:54-08:00] run 10: XLA_FLAGS='--xla_force_host_platform_device_count=128 --xla_cpu_use_thunk_runtime=false' timeout 21649  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jaxcpu_nothunk --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+W1128 17:11:55.367977 2112912 debug_options_flags.cc:1695] "xla_cpu_use_thunk_runtime" is no longer supported and will be removed in a future release.
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 170.39130461099558, "mpsps": 46.59454505689409, "compile_s": 5.6121909560170025}
+[2026-11-28T17:19:37-08:00] run 10 done in 463 s
+[2026-11-28T17:19:37-08:00] run 11: XLA_FLAGS='--xla_force_host_platform_device_count=128 --xla_cpu_multi_thread_eigen=false' timeout 1178  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 8M --machine "${MACHINE}" --variant jaxcpu_noeigen --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+{"deck": "collide", "particles": 8000000, "procs": 128, "loop_time": 11.599262300995179, "mpsps": 68.9699033645754, "compile_s": 2.421538273105398}
+[2026-11-28T17:22:10-08:00] run 11 done in 153 s
+[2026-11-28T17:22:10-08:00] run 12: XLA_FLAGS='--xla_force_host_platform_device_count=128 --xla_cpu_multi_thread_eigen=false' timeout 21649  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jaxcpu_noeigen --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 174.83962188498117, "mpsps": 45.40907395248715, "compile_s": 5.634426217060536}
+[2026-11-28T17:29:59-08:00] run 12 done in 469 s
+[2026-11-28T17:29:59-08:00] run 13: XLA_FLAGS='--xla_force_host_platform_device_count=128 --xla_cpu_enable_concurrency_optimized_scheduler=true' timeout 1178  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 8M --machine "${MACHINE}" --variant jaxcpu_concsched --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+{"deck": "collide", "particles": 8000000, "procs": 128, "loop_time": 11.85802387597505, "mpsps": 67.46486669004268, "compile_s": 2.447621320025064}
+[2026-11-28T17:32:34-08:00] run 13 done in 155 s
+[2026-11-28T17:32:34-08:00] run 14: XLA_FLAGS='--xla_force_host_platform_device_count=128 --xla_cpu_enable_concurrency_optimized_scheduler=true' timeout 21649  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jaxcpu_concsched --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 179.0679251520196, "mpsps": 44.336836500785566, "compile_s": 5.602229514974169}
+[2026-11-28T17:40:30-08:00] run 14 done in 476 s
+[2026-11-28T17:40:30-08:00] run 15: XLA_FLAGS='--xla_force_host_platform_device_count=128 --xla_cpu_parallel_codegen_split_count=8' timeout 1178  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 8M --machine "${MACHINE}" --variant jaxcpu_split8 --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+{"deck": "collide", "particles": 8000000, "procs": 128, "loop_time": 11.967230910086073, "mpsps": 66.84921566322865, "compile_s": 2.447276299004443}
+[2026-11-28T17:43:03-08:00] run 15 done in 153 s
+[2026-11-28T17:43:03-08:00] run 16: XLA_FLAGS='--xla_force_host_platform_device_count=128 --xla_cpu_parallel_codegen_split_count=8' timeout 21649  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jaxcpu_split8 --nodes 1 --reps 1 --out "${RESULTS_DIR}"  --platform cpu
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 176.55708759999834, "mpsps": 44.967355476473514, "compile_s": 5.584263359080069}
+[2026-11-28T17:50:58-08:00] run 16 done in 475 s
+[2026-11-28T17:50:58-08:00] 16 runs, 0 failed
