@@ -417,46 +417,55 @@ def _global_state(st: S.State):
 
 
 def create_particles(dec: Decomp, seed):
-    """Every rank creates the particles of its brick on its own device; assembled into one
-    global (rank-sharded) State."""
-    cfg, geo = dec.cfg, dec.geo
-    sharding = NamedSharding(dec.mesh, P(AXIS))
-    per_rank = {}
-    for r, dev in enumerate(dec.mesh.devices.ravel()):
-        if dev.process_index != jax.process_index():
-            continue
-        with jax.default_device(dev):
-            c_r = jax.tree.map(lambda a: a, _rank_consts_host(dec, r))
-            st = S.create_particles(cfg, c_r, geo, dec.deck.temp, dec.deck.vstream, seed)
-        per_rank[r] = jax.device_put(st, dev)
-    fields = {}
-    for f in S.State._fields:
-        shards = [per_rank[r] for r in sorted(per_rank)]
-        arrs = [jnp.atleast_1d(getattr(s, f)) for s in shards]
-        shape = (arrs[0].shape[0] * dec.layout.nrank,) + arrs[0].shape[1:]
-        fields[f] = jax.make_array_from_single_device_arrays(shape, sharding, arrs)
-    return S.State(**fields)
+    """Every rank creates the particles of its brick on its own device, all ranks in one
+    shard_map: one executable per (cfg, mesh), reused by every rep (``sim3d.create_core``).
+    Host inputs are built for this process's ranks only; the padded cut-cell length is the
+    maximum over ALL ranks (every process computes it), so the program is the same everywhere."""
+    cfg, geo, L = dec.cfg, dec.geo, dec.layout
+    N = cfg.capacity
+    counts_all = G3.create_counts(geo, geo.n_create, seed=seed)
+    m = 1
+    if cfg.has_surf:
+        kmax = 0
+        for r in range(L.nrank):
+            gid_local, valid = S.brick_cells(geo.grid, np.asarray(L.offset(r)), np.asarray(L.extent(r)), cfg.bdim)
+            _row, is_cut = S.cut_mask(geo, gid_local)
+            kmax = max(kmax, int(np.where(valid & is_cut, counts_all[gid_local], 0).sum()))
+        m = S.cut_bucket(kmax)
+    devs = list(dec.mesh.devices.ravel())
+    local = [(r, d) for r, d in enumerate(devs) if d.process_index == jax.process_index()]
+    parts = {k: [] for k in ("cell", "n", "cut_part", "cut_row", "cut_ok")}
+    for r, dev in local:
+        cell, n, cp, cr = S.create_inputs(cfg, L.offset(r), L.extent(r), geo, counts_all)
+        if len(cp) > m:
+            raise RuntimeError(f"rank {r}: {len(cp)} cut-cell particles > padded length {m}")
+        cp, cr, ok = S.pad_cut(cp, cr, m, N) if cfg.has_surf else (np.full(m, N, np.int32), np.zeros(m, np.int32),
+                                                                     np.zeros(m, bool))
+        for k, a in (("cell", cell), ("n", np.array([n], np.int32)), ("cut_part", cp), ("cut_row", cr),
+                     ("cut_ok", ok)):
+            parts[k].append(jax.device_put(a, dev))
+    sharded = NamedSharding(dec.mesh, P(AXIS))
+    glob = {k: jax.make_array_from_single_device_arrays((v[0].shape[0] * L.nrank,), sharded, v)
+            for k, v in parts.items()}
+    rep = NamedSharding(dec.mesh, P())
+    xout = S.cut_xout(geo, cfg)
+    xout_g = jax.make_array_from_callback(xout.shape, rep, lambda idx: xout[idx])
+    seed_np = np.asarray(seed, np.int64)
+    seed_g = jax.make_array_from_callback((), rep, lambda idx: seed_np)
+    fn = _create_fn(cfg, dec.mesh, _spec_key(dec.consts), S.create_vscale(cfg, dec.deck.temp),
+                    tuple(float(a) for a in dec.deck.vstream))
+    return fn(glob["cell"], glob["n"], glob["cut_part"], glob["cut_row"], glob["cut_ok"], dec.consts, xout_g, seed_g)
 
 
-def _rank_consts_host(dec: Decomp, r):
-    """Rank r's constants as single-device arrays (for creation)."""
-    c = dec.consts
+@functools.lru_cache(maxsize=None)
+def _create_fn(cfg, mesh, consts_spec, vscale, vstream):
+    def inner(cell, n, cut_part, cut_row, cut_ok, consts, xout, seed):
+        st = S.create_core(cell, n[0], cut_part, cut_row, cut_ok, _local_consts(consts), xout, seed, cfg, vscale, vstream)
+        return _global_state(st)
 
-    def pick(a, f):
-        if a is None:
-            return None
-        if f in RANK_FIELDS:
-            return jnp.asarray(np.asarray(a.addressable_data(_shard_pos(a, r)))[0])
-        return jnp.asarray(np.asarray(a.addressable_data(0)))
+    f = shard_map(inner, mesh=mesh, in_specs=(P(AXIS),) * 5 + (consts_spec, P(), P()), out_specs=_state_spec())
+    return jax.jit(f)
 
-    return S.Consts(**{f: pick(getattr(c, f), f) for f in S.Consts._fields})
-
-
-def _shard_pos(arr, r):
-    for i, s in enumerate(arr.addressable_shards):
-        if (s.index[0].start or 0) == r:
-            return i
-    raise KeyError(r)
 
 
 def _inner_run(state, consts, seeds, step0, dt, cfg, layout, L, M, nsteps):
@@ -502,6 +511,33 @@ def rank_seeds(dec: Decomp, seed):
         s = np.array([int(rng.mix64(np.uint64(seed) * rng.GOLDEN + np.uint64(r + 1))) for r in range(dec.layout.nrank)],
                      np.uint64)
     return jax.make_array_from_callback((dec.layout.nrank,), NamedSharding(dec.mesh, P(AXIS)), lambda idx: s[idx])
+
+
+MAX_STATS = ("nlane", "nwalk")  # reduced over ranks by max; every other Stats field by sum
+
+
+def reduce_stats(dec: Decomp, chunks):
+    """Per-step totals over ranks of the chunks' Stats (max for MAX_STATS) and every rank's
+    final particle count, reduced on the devices into replicated arrays (one executable per
+    chunk plan, cached across reps).  Replaces a process_allgather of every per-rank array
+    (10 s per call at 2 x 32 host devices, 2026-11-29) -- same values: integer sums."""
+    out, np_last = _reduce_fn(dec.mesh, len(chunks))(chunks)
+    return {k: np.asarray(v) for k, v in out.items()}, np.asarray(np_last)
+
+
+@functools.lru_cache(maxsize=None)
+def _reduce_fn(mesh, nchunk):
+    def f(chunks):
+        out = {}
+        for k in S.Stats._fields:
+            v = jnp.concatenate([getattr(st, k) for st in chunks])  # (steps, nrank)
+            if k in MAX_STATS:
+                out[k] = v.max(axis=1)
+            else:
+                out[k] = (v.astype(jnp.int64) if jnp.issubdtype(v.dtype, jnp.integer) else v).sum(axis=1)
+        return out, chunks[-1].np[-1]
+
+    return jax.jit(f, out_shardings=NamedSharding(mesh, P()))
 
 
 def _inner_diag(state, cfg):

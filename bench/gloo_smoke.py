@@ -22,6 +22,13 @@ fails both processes after 30.0 s with exactly the cluster's error ("Gloo contex
 failed: DEADLINE_EXCEEDED: GetKeyValue() timed out ... duration: 29.999999942s"); the same skew
 behind wait_at_barrier passes; a skew before a LATER collective (context already set up) is
 harmless.  -> sparta_jax.driver._sync barriers before particle creation and before each run.
+
+--mode async / async_block (2026-11-29): two collective programs dispatched back to back without
+waiting, as the timed loop does.  jax 0.6.2, 2 x 32 devices: hangs (2/2, after ~100-300
+iterations); waiting between them passes.  jax 0.12.1 (the clusters'): passes 3/3 at 2 x 64
+devices, 1500 iterations -- not the cause of the 2-node CPU timeouts (62197704).  Those were
+per-rank recompiles of particle creation and a per-array process_allgather (sim3d.create_core,
+decomp3d.reduce_stats): local 2 x 64, 4M free went from 200 / 140 / >300 s per rep to 43 / 39 / 39.
 """
 
 from __future__ import annotations
@@ -99,6 +106,24 @@ def child(a):
             print(f"[p{me}] barrier waited {time.perf_counter() - t0:.1f} s", flush=True)
         timed(f"new collective after a {a.skew} s skew ({a.mode})", f2)
         timed("repeat", f2)
+    if a.mode in ("async", "async_block"):
+        # two different collective programs dispatched back to back, as the timed loop does
+        # (step executable, then diagnostics); async_block waits for each before the next
+        f2 = mk(2)
+        f2.lower(x).compile()
+        y = x
+        t0 = time.perf_counter()
+        for k in range(a.iters):
+            y = f1(y)
+            if a.mode == "async_block":
+                y.block_until_ready()
+            z = f2(y)
+            if a.mode == "async_block":
+                z.block_until_ready()
+            if k % max(1, a.iters // 5) == 0:
+                print(f"[p{me}] iter {k} dispatched ({time.perf_counter() - t0:.1f} s)", flush=True)
+        jax.block_until_ready((y, z))
+        print(f"[p{me}] {a.iters} async iterations done in {time.perf_counter() - t0:.1f} s", flush=True)
     print(f"[p{me}] OK, fds {nfd()}", flush=True)
 
 
@@ -106,8 +131,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--spawn", type=int, default=0, help="launch this many local processes (no srun)")
     p.add_argument("--devices", type=int, default=16, help="host devices per process")
-    p.add_argument("--mode", choices=("basic", "skew", "barrier"), default="basic")
+    p.add_argument("--mode", choices=("basic", "skew", "barrier", "async", "async_block"), default="basic")
     p.add_argument("--skew", type=float, default=60.0, help="seconds the last process arrives late")
+    p.add_argument("--iters", type=int, default=200, help="async modes: loop iterations")
     p.add_argument("--coordinator", default="")
     p.add_argument("--nproc", type=int, default=1)
     p.add_argument("--pid", type=int, default=0)
@@ -120,7 +146,7 @@ def main():
         for k in [k for k in env if k.startswith("SLURM_")]:
             env.pop(k)
         procs = [subprocess.Popen([sys.executable, __file__, "--devices", str(a.devices), "--mode", a.mode,
-                                   "--skew", str(a.skew), "--coordinator", f"127.0.0.1:{port}",
+                                   "--skew", str(a.skew), "--iters", str(a.iters), "--coordinator", f"127.0.0.1:{port}",
                                    "--nproc", str(a.spawn), "--pid", str(i)], env=env) for i in range(a.spawn)]
         t0 = time.time()
         rc = [q.wait() for q in procs]

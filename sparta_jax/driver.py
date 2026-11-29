@@ -185,18 +185,6 @@ def dump_json(result, path):
 # ---------------------------------------------------------------------------------------------
 
 
-def _to_host(tree):
-    """Host copies of (possibly multi-process) arrays.  Per-rank stats are sharded over ranks,
-    so with several processes each holds only its own ranks' part and np.asarray refuses
-    ("spans non-addressable devices": every multi-process run, Perlmutter CPU tune 62133655):
-    gather them (outside the timed loop)."""
-    if jax.process_count() > 1:
-        from jax.experimental import multihost_utils
-
-        return multihost_utils.process_allgather(tree, tiled=True)
-    return jax.device_get(tree)
-
-
 _BARRIERS = [0]
 
 
@@ -288,9 +276,7 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
             diags.append(DD.diagnostics(dec, state))
         jax.block_until_ready((state, diags))
         loop = time.perf_counter() - t_start
-        chunks = _to_host(chunks)
-        per_rank = {k: np.concatenate([np.asarray(getattr(st, k)) for st in chunks]) for k in S.Stats._fields}
-        stats = {k: (v.max(axis=1) if k in ("nlane", "nwalk") else v.sum(axis=1)) for k, v in per_rank.items()}
+        stats, np_rank = DD.reduce_stats(dec, chunks)
         diags = jax.device_get(diags)
         rows = [_stats_row(step0, 0.0, diag0, {k: 0 for k in stats})]
         for c in range(nchunk):
@@ -306,7 +292,6 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
         w(f"Loop time of {loop:g} on {nrank} procs for {r.nsteps} steps with {nend} particles\n\n")
         if int(stats["overflow"].sum()):
             raise RuntimeError(f"capacity/buffer overflow: {int(stats['overflow'].sum())} particles lost")
-        np_rank = per_rank["np"][-1]
         out["runs"].append(
             {
                 "dt": r.dt,

@@ -332,50 +332,89 @@ def create_particles(cfg: Config, consts: Consts, geo: G3.Geometry3, temp, vstre
     cell, rejected inside the body in cut cells (``Grid::outside_surfs`` with the cell's flow
     point), Maxwellian velocities as SPARTA draws them (vn cos theta1, vr cos/sin theta2).
     Returns a sorted State.  Runs on the device; the counts come from the host."""
-    gid_local, valid = brick_cells(geo.grid, np.asarray(consts.offset), np.asarray(consts.extent), cfg.bdim)
     counts_all = G3.create_counts(geo, geo.n_create, seed=seed)
+    cell, n, cut_part, cut_row = create_inputs(cfg, consts.offset, consts.extent, geo, counts_all)
+    cut_part, cut_row, cut_ok = pad_cut(cut_part, cut_row, cut_bucket(len(cut_part)), cfg.capacity)
+    return _create_jit(
+        jnp.asarray(cell), jnp.int32(n), jnp.asarray(cut_part), jnp.asarray(cut_row), jnp.asarray(cut_ok), consts,
+        jnp.asarray(cut_xout(geo, cfg)), jnp.asarray(seed, jnp.int64),
+        cfg=cfg, vscale=create_vscale(cfg, temp), vstream=tuple(float(a) for a in vstream),
+    )
+
+
+# Creation compiles once per (cfg, mesh): every input has a static length -- the cells padded to
+# the capacity, the cut-cell particles to a power-of-two bucket -- and the seed is traced.  Before,
+# the per-brick particle count was the array length and the seed a static argument, so every rank
+# of every rep compiled its own executable: 110-200 s of the 1-node Perlmutter CPU runs (128 ranks)
+# and the bulk of the 2-node ones that timed out (strong-pm-cpu-n2 62197704, 2026-11-29).
+
+
+def create_vscale(cfg: Config, temp):
+    return math.sqrt(2.0 * G3.BOLTZ * temp / cfg.mass)
+
+
+def cut_xout(geo: G3.Geometry3, cfg: Config):
+    return np.asarray(geo.cut.xout) if cfg.has_surf else np.zeros((1, 3))
+
+
+def cut_mask(geo: G3.Geometry3, gid_local):
+    """Cut-table row of every local cell and whether the cell is cut."""
+    row = np.minimum(np.searchsorted(geo.cut.gid, gid_local), len(geo.cut.gid) - 1)
+    return row, geo.cut.gid[row] == gid_local
+
+
+def create_inputs(cfg: Config, offset, extent, geo: G3.Geometry3, counts_all):
+    """Host part of CreateParticles for one brick: the local cell of every particle padded to
+    the capacity with DEAD, the particle count, and the particles in cut cells (slot, cut row)."""
+    gid_local, valid = brick_cells(geo.grid, np.asarray(offset), np.asarray(extent), cfg.bdim)
     counts = np.where(valid, counts_all[gid_local], 0)
     n = int(counts.sum())
     if n > cfg.capacity:
         raise ValueError(f"capacity {cfg.capacity} < {n} particles")
-    state = empty_state(cfg)
-    cell = np.repeat(np.arange(len(counts), dtype=np.int32), counts)
-    cut_part = cut_row = None
+    cell = np.full(cfg.capacity, cfg.DEAD, np.int32)
+    cell[:n] = np.repeat(np.arange(len(counts), dtype=np.int32), counts)
+    cut_part = cut_row = np.zeros(0, np.int32)
     if cfg.has_surf:
-        row = np.searchsorted(geo.cut.gid, gid_local)
-        row = np.minimum(row, len(geo.cut.gid) - 1)
-        is_cut = geo.cut.gid[row] == gid_local
-        cut_part = np.nonzero(is_cut[cell])[0]
-        cut_row = row[cell[cut_part]]
-    vscale = math.sqrt(2.0 * G3.BOLTZ * temp / cfg.mass)
-    x, v = _create_device(
-        jnp.asarray(cell),
-        consts,
-        None if cut_part is None else jnp.asarray(cut_part, jnp.int32),
-        None if cut_row is None else jnp.asarray(cut_row, jnp.int32),
-        jnp.asarray(geo.cut.xout) if cfg.has_surf else None,
-        cfg,
-        vscale,
-        tuple(float(a) for a in vstream),
-        int(seed),
-    )
-    N = cfg.capacity
-    pad = N - n
-    full = lambda a, fill: jnp.concatenate([a, jnp.full(pad, fill, a.dtype)])  # noqa: E731
-    state = state._replace(
-        x=full(x[0], 0.0),
-        y=full(x[1], 0.0),
-        z=full(x[2], 0.0),
-        vx=full(v[0], 0.0),
-        vy=full(v[1], 0.0),
-        vz=full(v[2], 0.0),
-        cell=full(jnp.asarray(cell), cfg.DEAD),
+        row, is_cut = cut_mask(geo, gid_local)
+        cut_part = np.nonzero(is_cut[cell[:n]])[0].astype(np.int32)
+        cut_row = row[cell[cut_part]].astype(np.int32)
+    return cell, n, cut_part, cut_row
+
+
+def cut_bucket(k):
+    """Padded length of the cut-cell particle list (a power of two, at least 256)."""
+    return max(256, 1 << max(0, int(k) - 1).bit_length())
+
+
+def pad_cut(cut_part, cut_row, m, capacity):
+    """To length m: padding slots ``capacity`` (out of range: dropped by the scatter), row 0,
+    and a validity mask (padding never counts as inside the body)."""
+    k = len(cut_part)
+    p = np.full(m, capacity, np.int32)
+    p[:k] = cut_part
+    r = np.zeros(m, np.int32)
+    r[:k] = cut_row
+    ok = np.zeros(m, bool)
+    ok[:k] = True
+    return p, r, ok
+
+
+def create_core(cell, n, cut_part, cut_row, cut_ok, consts, cut_xout, seed, cfg: Config, vscale, vstream):
+    """Device part of CreateParticles (traced; jitted alone or inside a shard_map): the sorted
+    State of the brick's n particles in slots 0..n-1 of ``cell``."""
+    x, v = _create_device(cell, consts, cut_part, cut_row, cut_ok, cut_xout, seed, cfg, vscale, vstream)
+    live = jnp.arange(cfg.capacity) < n
+    keep = lambda a: jnp.where(live, a, 0.0)  # noqa: E731
+    state = empty_state(cfg)._replace(
+        x=keep(x[0]), y=keep(x[1]), z=keep(x[2]), vx=keep(v[0]), vy=keep(v[1]), vz=keep(v[2]), cell=cell
     )
     return sort_full(state, cfg)
 
 
-@functools.partial(jax.jit, static_argnames=("cfg", "vscale", "vstream", "seed"))
-def _create_device(cell, consts, cut_part, cut_row, cut_xout, cfg, vscale, vstream, seed):
+_create_jit = jax.jit(create_core, static_argnames=("cfg", "vscale", "vstream"))
+
+
+def _create_device(cell, consts, cut_part, cut_row, cut_ok, cut_xout, seed, cfg, vscale, vstream):
     n = cell.shape[0]
     key = functools.partial(rng.step_key, seed, 2**31 - 1)  # a step no run reaches
     q = jnp.arange(n, dtype=jnp.int64)
@@ -386,15 +425,15 @@ def _create_device(cell, consts, cut_part, cut_row, cut_xout, cfg, vscale, vstre
     if cfg.has_surf:
         # rejection inside the body for the particles of cut cells, redrawn until outside
         # (at most 1000 rounds; a sliver cell can need many)
-        lo_c = [lo[a][cut_part] for a in range(3)]
-        xc = [x[a][cut_part] for a in range(3)]
+        lo_c = [lo[a].at[cut_part].get(mode="clip") for a in range(3)]
+        xc = [x[a].at[cut_part].get(mode="clip") for a in range(3)]
         xo = cut_xout[cut_row]
-        qc = q[cut_part]
-        bad = ~_outside_cell(xc, xo, cut_row, consts, cfg)
+        qc = q.at[cut_part].get(mode="clip")
+        bad = ~_outside_cell(xc, xo, cut_row, consts, cfg) & cut_ok
         carry = (xc, bad, jnp.int32(1))
         body = functools.partial(_redraw, lo_c=lo_c, xo=xo, cut_row=cut_row, qc=qc, key=key, consts=consts, cfg=cfg)
         xc, bad, _t = jax.lax.while_loop(_redraw_cond, body, carry)
-        x = [x[a].at[cut_part].set(xc[a]) for a in range(3)]
+        x = [x[a].at[cut_part].set(xc[a], mode="drop") for a in range(3)]
     vn = vscale * jnp.sqrt(-jnp.log1p(-rng.uniform(key(400), q)))
     vr = vscale * jnp.sqrt(-jnp.log1p(-rng.uniform(key(401), q)))
     t1 = 2.0 * math.pi * rng.uniform(key(402), q)
