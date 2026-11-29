@@ -43,6 +43,8 @@ def main():
     p.add_argument("--decks", nargs="+", default=["free", "collide", "sphere"])
     p.add_argument("--codes", nargs="+", default=["sparta", "jax"])
     p.add_argument("--gpus", type=int, default=1, help="GPUs of one node (> 1: decomposed, one report per process)")
+    p.add_argument("--hlo", action="store_true",
+                   help="no profiler: dump XLA's optimized HLO and list its large copies (bench/hlo_copies.py)")
     p.add_argument("--submit", action="store_true")
     a = p.parse_args()
     pf = matrix.PLATFORMS[a.platform]
@@ -51,7 +53,9 @@ def main():
     G = a.gpus
     cfg = matrix.best_config(a.platform)
     out = '"${RESULTS_DIR}/profile"'
-    lines = [f"mkdir -p {out}; {NSYS} --version"]
+    if a.hlo:
+        out = '"${RESULTS_DIR}/hlo"'
+    lines = [f"mkdir -p {out}" if a.hlo else f"mkdir -p {out}; {NSYS} --version"]
     nrun = 0
     for size in a.particles:
         n = parse_n(size)
@@ -67,6 +71,21 @@ def main():
                     xf = (r.env.get("XLA_FLAGS", "") + " --xla_gpu_enable_command_buffer=").strip()
                     r.env = dict(r.env, XLA_FLAGS=xf)
                 tag = f"{code}_{deck}_{size}" + (f"_g{G}" if G > 1 else "")
+                if a.hlo:
+                    if code != "jax":
+                        continue
+                    # dumps stay outside results/ (sync_logs copies results/); only the summary syncs
+                    # absolute: XLA_FLAGS is single-quoted in the plan line
+                    dump = os.path.join(os.path.dirname(os.path.abspath(matrix.default_results())), "hlo_dump", tag)
+                    r.env = dict(r.env, XLA_FLAGS=f"{r.env['XLA_FLAGS']} --xla_dump_to={dump} --xla_dump_hlo_as_text")
+                    line = matrix.plan_line(r, a.platform)
+                    line = line.replace(f"--variant {shlex.quote(r.variant)}", f"--variant hlo_{r.variant}")
+                    line = line.replace('--out "${RESULTS_DIR}"', f"--out {out}")
+                    lines.append(f"rm -rf {dump}; {line}")
+                    lines.append(f"python3 bench/hlo_copies.py {dump} > ${{RESULTS_DIR}}/hlo/{tag}_copies.txt; "
+                                 f"head -40 ${{RESULTS_DIR}}/hlo/{tag}_copies.txt")
+                    nrun += 1
+                    continue
                 rep = f"${{RESULTS_DIR}}/profile/{tag}" + ("_r%q{SLURM_PROCID}" if G > 1 else "")
                 # --cuda-graph-trace=node: XLA launches most of a step as CUDA graphs (command buffers),
                 # which the default trace reports as one opaque graph launch, not its kernels (first
@@ -91,7 +110,7 @@ def main():
                                  f"cuda_api_sum --format csv --output {rk} {rk}.nsys-rep > /dev/null && ls {rk}_*.csv")
     plan_dir = os.path.join(matrix.ROOT, "bench", "plans", a.platform)
     os.makedirs(plan_dir, exist_ok=True)
-    name = f"profile-{a.platform}-g{G}-" + "-".join(a.particles)
+    name = f"{'hlo' if a.hlo else 'profile'}-{a.platform}-g{G}-" + "-".join(a.particles)
     plan = os.path.join(plan_dir, f"{name}.plan")
     with open(plan, "w") as fh:
         fh.write("\n".join(lines) + "\n")
