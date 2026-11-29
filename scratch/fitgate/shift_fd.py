@@ -19,6 +19,35 @@ clears the jit caches and runs every seed from the stored start states.
 
     PYTHONPATH=. python3 scratch/fitgate/shift_fd.py --gate c10_spec --seeds 0 8
     PYTHONPATH=. python3 scratch/fitgate/shift_fd.py --gate c10_spec --report
+
+routefd (64 seeds): radius 0.029 +- 0.003 (eps 0.2 / 0.1 combined) against the adjoint's 0.039,
+nose 0.016 +- 0.004 against 0.023 -- the shift route over-priced by 0.020 +- 0.007 of the
+radius's 0.047 excess (x 2: a wall move delta shifts by 2 delta), 0.014 +- 0.007 of the nose's
+0.025: about half.
+
+``--route pre`` (prefd): the rest of a wall move -- at each step's end the particles within
+eps w of the wall moving into it (inside a wall moved out by eps w: there they had already
+reflected) reflected now, their impulse onto the body's tally (they then never meet the nominal
+wall).  A wall move delta = pre(delta) + 2 delta x shift (+ the curvature's velocity route:
+tally, pathwise_v); production prices pre with its order term (~0.002).  The residual predicts
+~-0.02 for the radius.  eps 0.2 / 0.1 / 0.05.  Rows to ``pre_<gate>_s<a>-<b>.jsonl``.
+NOT a derivative at these eps (preflight 2026-11-29, one seed: radius 0.50 / 0.38 / 0.19 at
+eps 0.2 / 0.1 / 0.05, nose ~0 against its -0.26 rest): linear only for eps << v_n dt ~ 5 cm
+(the shell's particles are most of a step's hits beyond that, and their reflection uses the
+normal at their end point, a partial curvature route), where the FD noise is prohibitive.
+Not submitted.
+
+``--route vel`` (velfd, 2026-11-29): the other wall route.  spec_order.py put the hit-slip
+(order) term at ~0 under every fit, so the radius excess's rest (~0.027 after the measured shift
+route) is in tally + pathwise_v (+ the flight part of pathwise_x) or the volume term (pathwise_x
+~ -volume for every control, so the excess regression cannot tell them apart).  Each body hit's
+outgoing velocity is reflected about the moved wall's normal (r = R + eps w(theta): its crossing
+along the incoming line by Newton, its normal) instead of the nominal circle's, applied to the
+forward's own v_out as a difference; the post-hit flight takes the new velocity for the rest of
+the step; hit point, time and position route nominal; the impulse difference onto the body's
+tally.  Against tally + pathwise_v + flight (radius 0.576, nose -0.253).  Preflight: dv on every
+detected hit, mean dv_x / eps -1319 per hit vs the dumps' hit_dv -1357; one seed FD 0.554 (eps
+0.1).  Rows to ``vel_<gate>_s<a>-<b>.jsonl``.
 """
 
 from __future__ import annotations
@@ -44,14 +73,33 @@ from jax_dsmc.mesh import levelset as levelset_mod  # noqa: E402
 jax.config.update("jax_enable_x64", True)
 CENTRE = (5.0, 5.0)  # the circle's (fitlab lab.CENTRE)
 VARIANTS = (("radius", 0.2), ("radius", 0.1), ("nose", 0.2), ("nose", 0.1))
+# route "pre": the particles a wall moved out by eps w would already have reflected
+PRE_VARIANTS = tuple((f"pre_{k}", e) for k in ("radius", "nose") for e in (0.2, 0.1, 0.05))
+# route "vel": each body hit's outgoing velocity reflected about the moved wall's normal at its
+# hit point (the hit point, its time and the position route nominal)
+VEL_VARIANTS = tuple((f"vel_{k}", e) for k in ("radius", "nose") for e in (0.2, 0.1, 0.05))
+ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS}
+RADIUS = 3.0  # the circle's (fitlab lab.RADIUS)
+NEWTON = 4
 _ORIGINAL = boundary.apply_faces
 _PATCH = {"eps": 0.0, "kind": "radius"}
 
 
 def weight(kind, theta):
+    kind = kind.removeprefix("pre_").removeprefix("vel_")
     if kind == "radius":
         return jnp.ones_like(theta)
     return jnp.maximum(0.0, jnp.cos(theta - EM.BUMP_CENTRES["bump_nose"][0])) ** 4
+
+
+def weight_slope(kind, theta):
+    """``d w / d theta``."""
+    kind = kind.removeprefix("pre_").removeprefix("vel_")
+    if kind == "radius":
+        return jnp.zeros_like(theta)
+    c = jnp.cos(theta - EM.BUMP_CENTRES["bump_nose"][0])
+    sn = jnp.sin(theta - EM.BUMP_CENTRES["bump_nose"][0])
+    return jnp.where(c > 0.0, -4.0 * c**3 * sn, 0.0)
 
 
 def shifted_apply_faces(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw):
@@ -63,12 +111,94 @@ def shifted_apply_faces(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     x, v_new, alive_new = out[0], out[1], out[2]
     phi, g = levelset_mod.value_and_grad(mesh.body, x)
     n = g / jnp.linalg.norm(g, axis=-1, keepdims=True)
+    theta = jnp.arctan2(x[:, 1] - CENTRE[1], x[:, 0] - CENTRE[0])
+    if _PATCH["kind"].startswith("pre_"):
+        return pre_reflected(out, x, v_new, alive_new, phi, g, n, theta, mass, kw)
     reach = jnp.linalg.norm(v_new[:, : x.shape[1]], axis=-1) * dt
     changed = jnp.any(v_new != v, axis=-1)
     hit = alive_new & changed & (phi <= 1.05 * reach + 1e-9)
-    theta = jnp.arctan2(x[:, 1] - CENTRE[1], x[:, 0] - CENTRE[0])
+    if _PATCH["kind"].startswith("vel_"):
+        return vel_rotated(out, x_old, v, hit, dt, mass, mesh, kw)
     step = jnp.where(hit, eps * weight(_PATCH["kind"], theta), 0.0)
     return (x + step[:, None] * n, *out[1:])
+
+
+def pre_reflected(out, x, v, alive, phi, g, n, theta, mass, kw):
+    """The particles ending the step within ``eps w`` of the wall and moving into it reflected
+    now (their impulse onto the body's tally: they never meet the nominal wall)."""
+    if not kw.get("return_tallies"):
+        raise ValueError("route pre needs the surface tallies")
+    dim = x.shape[1]
+    d = phi / jnp.linalg.norm(g, axis=-1)
+    n3 = jnp.zeros_like(v).at[:, :dim].set(n)
+    vn = jnp.sum(v * n3, axis=-1)
+    sel = alive & (d >= 0.0) & (d < _PATCH["eps"] * weight(_PATCH["kind"], theta)) & (vn < 0.0)
+    v_ref = v - 2.0 * vn[:, None] * n3
+    impulse = jnp.where(sel[:, None], mass * (v - v_ref), 0.0).sum(axis=0)
+    tallies = out[-1]
+    tallies = tallies._replace(
+        hits=tallies.hits.at[2 * dim].add(jnp.sum(sel, dtype=jnp.int32)),
+        momentum=tallies.momentum.at[2 * dim].add(impulse),
+    )
+    return (x, jnp.where(sel[:, None], v_ref, v), *out[2:-1], tallies)
+
+
+def _reflect(v, n2):
+    n3 = jnp.zeros_like(v).at[:, : n2.shape[1]].set(n2)
+    return v - 2.0 * jnp.sum(v * n3, axis=-1)[:, None] * n3
+
+
+def vel_rotated(out, x_old, v_in, hit, dt, mass, mesh, kw):
+    """The hits' outgoing velocities moved by the change of the circle's reflection when the
+    wall is at ``r = R + eps w(theta)`` (hit point on the moved wall along the incoming line,
+    the moved wall's normal there), applied to the forward's own ``v_out`` (its element
+    normals) as a difference; the post-hit flight takes the new velocity for the rest of the
+    step, the hit point and time nominal; the impulse difference onto the body's tally."""
+    if not kw.get("return_tallies"):
+        raise ValueError("route vel needs the surface tallies")
+    x, v_out = out[0], out[1]
+    dim = x.shape[1]
+    eps, kind = _PATCH["eps"], _PATCH["kind"]
+    c = jnp.asarray(CENTRE)
+    p0 = x_old - c
+    d = v_in[:, :dim]
+    a = jnp.sum(d * d, axis=-1)
+    b = 2.0 * jnp.sum(p0 * d, axis=-1)
+    disc = b * b - 4.0 * a * (jnp.sum(p0 * p0, axis=-1) - RADIUS**2)
+    ok = hit & (disc > 0.0) & (a > 0.0)
+    a_s = jnp.where(ok, a, 1.0)
+    t_h = jnp.where(ok, (-b - jnp.sqrt(jnp.where(ok, disc, 0.0))) / (2.0 * a_s), 0.0)
+    t_h = jnp.clip(t_h, 0.0, dt)
+    p_h = p0 + t_h[:, None] * d
+    r_hat = p_h / jnp.linalg.norm(p_h, axis=-1, keepdims=True)
+    # the moved wall's crossing: Newton on |p(t)| - R - eps w(theta(t)) from the nominal one
+    t = t_h
+    for _ in range(NEWTON):
+        p = p0 + t[:, None] * d
+        r = jnp.linalg.norm(p, axis=-1)
+        th = jnp.arctan2(p[:, 1], p[:, 0])
+        f = r - RADIUS - eps * weight(kind, th)
+        dth = (p[:, 0] * d[:, 1] - p[:, 1] * d[:, 0]) / (r * r)
+        fp = jnp.sum(p * d, axis=-1) / r - eps * weight_slope(kind, th) * dth
+        t = t - jnp.where(ok & (jnp.abs(fp) > 1e-12), f / jnp.where(ok, fp, 1.0), 0.0)
+    p = p0 + t[:, None] * d
+    r = jnp.linalg.norm(p, axis=-1)
+    th = jnp.arctan2(p[:, 1], p[:, 0])
+    rh = p / r[:, None]
+    t_hat = jnp.stack((-rh[:, 1], rh[:, 0]), axis=1)
+    nm = rh - (eps * weight_slope(kind, th) / r)[:, None] * t_hat
+    nm = nm / jnp.linalg.norm(nm, axis=-1, keepdims=True)
+    good = ok & jnp.all(jnp.isfinite(nm), axis=-1)
+    dv = jnp.where(good[:, None], _reflect(v_in, nm) - _reflect(v_in, r_hat), 0.0)
+    v_new = v_out + dv
+    x_new = x + jnp.clip(dt - t_h, 0.0, dt)[:, None] * dv[:, :dim]
+    # never into the body: those keep the nominal position
+    inside = levelset_mod.inside(mesh.body, x_new)
+    x_new = jnp.where(inside[:, None], x, x_new)
+    impulse = jnp.where(good[:, None], -mass * dv, 0.0).sum(axis=0)
+    tallies = out[-1]
+    tallies = tallies._replace(momentum=tallies.momentum.at[2 * dim].add(impulse))
+    return (x_new, v_new, *out[2:-1], tallies)
 
 
 boundary.apply_faces = shifted_apply_faces
@@ -79,7 +209,7 @@ def capture(state0, obj, key, cfg, scale):
     return float(t[cfg["steps"] - cfg["window"] :].sum() * scale)
 
 
-def run_job(gate, cfg, parameter, seed_start, seeds, out):
+def run_job(gate, cfg, parameter, seed_start, seeds, out, variants=VARIANTS):
     p0 = float(EM.nominal(cfg, parameter))
     obj = P.objects(cfg, parameter, p0)
     scale = float(obj[0][2].fnum[0]) / (cfg["window"] * float(obj[0][2].dt))
@@ -89,13 +219,15 @@ def run_job(gate, cfg, parameter, seed_start, seeds, out):
     todo = [s for s in seeds if s not in done]
     rows, states = {}, {}
     t0 = time.time()
+    _PATCH.update(eps=0.0, kind="radius")  # the nominal runs unpatched, whatever ran before
+    jax.clear_caches()
     for seed in todo:
         key = jax.random.key(seed_start + seed)
         states[seed] = P.initial(cfg, parameter, p0, key, cfg["warmup"])
         rows[seed] = {"gate": gate, "seed": seed,
                       "objective": capture(states[seed], obj, key, cfg, scale)}  # fmt: skip
         print(f"  seed {seed}: start state + nominal ({time.time() - t0:.0f}s)", flush=True)
-    for kind, eps in VARIANTS:
+    for kind, eps in variants:
         _PATCH.update(eps=eps, kind=kind)
         jax.clear_caches()
         for seed in todo:
@@ -109,6 +241,63 @@ def run_job(gate, cfg, parameter, seed_start, seeds, out):
         with out.open("a") as fh:
             fh.write(json.dumps(rows[seed]) + "\n")
         print(json.dumps(rows[seed]), flush=True)
+
+
+def report_pre(gate):
+    sys.path.insert(0, "scratch/fitlab")
+    import lab  # noqa: PLC0415
+
+    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"pre_{gate}_s*.jsonl"))
+            for line in p.read_text().splitlines()]  # fmt: skip
+    order = {"radius": [], "nose": []}
+    for _seed, path in lab.seed_files(lab.CASES["spec"]):
+        meta = json.loads(path.with_suffix(".json").read_text())
+        for kind, control in (("radius", "radius"), ("nose", "bump_nose")):
+            order[kind].append(meta["production"][control]["terms"][lab.BASE_VARIANT]["order"])
+    print(f"{gate}: {len(rows)} FD seeds; d J / d eps of reflecting the inward particles within "
+          f"eps w of the wall at each step's end, against production's order term")  # fmt: skip
+    for kind in order:
+        for k, eps in PRE_VARIANTS:
+            if k != f"pre_{kind}":
+                continue
+            x = np.array([r[f"fd_{k}_{eps}"] for r in rows])
+            print(f"  {kind:6s} eps {eps:4.2f}: FD {x.mean():+.4f} +- "
+                  f"{x.std(ddof=1) / len(x) ** 0.5:.4f}   order {np.mean(order[kind]):+.4f}")  # fmt: skip
+
+
+def report_vel(gate):
+    sys.path.insert(0, "scratch/fitlab")
+    import lab  # noqa: PLC0415
+
+    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"vel_{gate}_s*.jsonl"))
+            for line in p.read_text().splitlines()]  # fmt: skip
+    pred = {"radius": [], "nose": []}
+    parts = {"radius": [], "nose": []}
+    for _seed, path in lab.seed_files(lab.CASES["spec"]):
+        meta = json.loads(path.with_suffix(".json").read_text())
+        z = lab.load(path, ("hit_x", "hit_dx", "hit_gx"))
+        prod = meta["variants"].index(lab.BASE_VARIANT)
+        rel = z["hit_x"] - np.asarray(CENTRE)
+        theta = np.arctan2(rel[:, 1], rel[:, 0])
+        n = np.stack((np.cos(theta), np.sin(theta)), axis=1)
+        for kind, control in (("radius", "radius"), ("nose", "bump_nose")):
+            i = meta["controls"].index(control)
+            w = np.asarray(weight(kind, jnp.asarray(theta)))
+            flight = float(np.sum(z["hit_gx"][prod] * (z["hit_dx"][i] - 2.0 * w[:, None] * n)))
+            t = meta["production"][control]["terms"][lab.BASE_VARIANT]
+            parts[kind].append((t["pathwise_tally"], t["pathwise_v"], flight))
+            pred[kind].append(t["pathwise_tally"] + t["pathwise_v"] + flight)
+    print(f"{gate}: {len(rows)} FD seeds; d J / d eps of the reflections about the moved wall's "
+          f"normal, against the adjoint's tally + pathwise_v + pathwise_x's flight part")  # fmt: skip
+    for kind in pred:
+        tl, pv, fl = np.mean(parts[kind], axis=0)
+        print(f"  {kind}: adjoint {np.mean(pred[kind]):+.4f} (tally {tl:+.4f}, pathwise_v "
+              f"{pv:+.4f}, flight {fl:+.4f})")  # fmt: skip
+        for k, eps in VEL_VARIANTS:
+            if k == f"vel_{kind}":
+                x = np.array([r[f"fd_{k}_{eps}"] for r in rows])
+                print(f"    eps {eps:4.2f}: FD {x.mean():+.4f} +- "
+                      f"{x.std(ddof=1) / len(x) ** 0.5:.4f}")  # fmt: skip
 
 
 def report(gate):
@@ -146,13 +335,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--gate", required=True)
     ap.add_argument("--seeds", type=int, nargs=2, help="first, end (exclusive)")
+    ap.add_argument("--route", choices=tuple(ROUTES), default="shift")
     ap.add_argument("--report", action="store_true")
     args = ap.parse_args()
     if args.report:
-        return report(args.gate)
+        return {"shift": report, "pre": report_pre, "vel": report_vel}[args.route](args.gate)
     cfg, parameter, _fd, seed_start, _rows = V.gate_config(args.gate)
-    out = VG.OUT_DIR / f"shift_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
-    run_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out)
+    out = VG.OUT_DIR / f"{args.route}_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
+    run_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out, ROUTES[args.route])
 
 
 if __name__ == "__main__":

@@ -1645,6 +1645,18 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _velfd_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``velfd`` (2026-11-29): routefd measured the reflection-shift route (half of c10_spec's
+    radius excess); the hit-slip (order) term is ~0 under every fit (spec_order.py).
+    ``shift_fd.py --route vel``: the other wall route -- each body hit's outgoing velocity
+    reflected about the moved wall's normal at its hit point, the position route nominal --
+    against the adjoint's tally + pathwise_v + flight (radius 0.576).  eps 0.2 / 0.1 / 0.05,
+    w = 1 and the nose bump; 64 seeds, ~2 forwards per seed.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/shift_fd.py --gate c10_spec --route vel"
+    return {f"velfd_s{a}": f"{run} --seeds {a} {a + 8}" for a in range(0, 64, 8)}
+
+
 def _routefd_jobs(gpus_per_node: int) -> dict[str, str]:
     """``routefd`` (2026-11-28): bumpsw put c10_spec's wall excess at the nose and, across radius,
     the bumps and cos 2 theta, at ~0.5 x pathwise_x (pathwise_v right).
@@ -2003,6 +2015,7 @@ NEW_GROUPS = {
     "volh": _volh_jobs,
     "bumpsw": _bumpsw_jobs,
     "routefd": _routefd_jobs,
+    "velfd": _velfd_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,
