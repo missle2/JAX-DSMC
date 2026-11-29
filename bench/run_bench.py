@@ -364,6 +364,16 @@ def main(argv=None):
             p.error("--exe is required for sparta")
         run_sparta(a)
     else:
+        # a hung run is killed by the plan line's `timeout` or the job limit with SIGTERM (srun
+        # forwards it): print every thread's Python stack first, so the job log shows where it
+        # hung -- compile, setup, the step loop or a collective (H200 sphere 131M: 26 min of
+        # silence, jobs 36558281/36562554, 2026-11-28)
+        import faulthandler
+        import signal
+
+        faulthandler.register(signal.SIGTERM, all_threads=True, chain=True)
+        print(f"[run_bench] jax {a.deck} {a.particles} start (process {os.environ.get('SLURM_PROCID', '0')})",
+              file=sys.stderr, flush=True)
         run_jax(a)
 
 

@@ -108,7 +108,11 @@ class Job:
 
     @property
     def walltime_s(self):
-        return min(self.est_s * 1.5 + 600, 12 * 3600)
+        # at least one run's full timeout: a slow run must hit its own `timeout` (logged as
+        # FAILED, the job goes on) before the job limit (single H200 sphere 131M: 21 min limit
+        # under a 26 min timeout, job 36562554, 2026-11-28)
+        hang = max((run_timeout(r) for r in self.runs), default=0) + 300
+        return min(max(self.est_s * 1.5 + 600, hang), 12 * 3600)
 
     @property
     def node_hours(self):
@@ -202,6 +206,11 @@ def default_accel(platform, cfg):
     return cfg.get("sparta", {}).get("accel", "")
 
 
+def run_timeout(run: Run):
+    """Seconds before a plan line's `timeout` kills a run: 3x its estimate + 5 min."""
+    return int(run.est_s * 3 + 300)
+
+
 def plan_line(run: Run, platform):
     out = '"${RESULTS_DIR}"'
     env = " ".join(f"{k}={shlex.quote(str(v))}" for k, v in run.env.items())
@@ -210,7 +219,7 @@ def plan_line(run: Run, platform):
         f"--deck {run.deck} --particles {label(run.particles)} --machine \"${{MACHINE}}\" "
         f"--variant {shlex.quote(run.variant)} --nodes {run.nodes} --reps {run.reps}{steps} --out {out}"
     )
-    tmo = int(run.est_s * 3 + 300)
+    tmo = run_timeout(run)
     gpu = PLATFORMS[platform]["gpu"]
     # GPU ranks see all GPUs of their node (nobind): Kokkos picks one by local rank, JAX by
     # run_bench.visible_gpu_ids (NCCL needs its peers visible); one rank on one GPU binds below

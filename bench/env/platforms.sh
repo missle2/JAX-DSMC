@@ -55,7 +55,11 @@ case "${PLATFORM}" in
     GPUS_PER_NODE=4; CORES_PER_NODE=64; SMT=2
     # GPU node-hours are charged to the project's GPU account: ACCOUNT=m1234_g
     : "${ACCOUNT:?set ACCOUNT (NERSC GPU account, e.g. m1234_g)}"
-    SB_ARGS="-A ${ACCOUNT} -C ${CONSTRAINT:-gpu} -q ${QOS:-regular} --gpus-per-node=4"
+    # 40 GB A100 nodes only: plain -C gpu can mix in 80 GB nodes (other HBM bandwidth; JAX
+    # refuses the mix: "Topology fingerprint mismatch", weak-pm-gpu-n2 62188428, 2026-11-28),
+    # and every Perlmutter row so far is from 40 GB cards
+    CONSTRAINT="${CONSTRAINT:-gpu&hbm40g}"
+    SB_ARGS="-A ${ACCOUNT} -C ${CONSTRAINT} -q ${QOS:-regular} --gpus-per-node=4"
     MODULES="${MODULES:-PrgEnv-gnu cudatoolkit craype-accel-nvidia80 cray-mpich cmake python}"
     KOKKOS_PRESET=kokkos_cuda; KOKKOS_ARCH="${KOKKOS_ARCH:-AMPERE80 ZEN3}"
     JAX_FLAVOR="${JAX_FLAVOR:-cuda12}"
@@ -159,7 +163,7 @@ pf_resources_shared() {  # $1 = GPUs
   if [ "${SITE}" = curc ]; then
     pf_alpine_share "$1"
   else
-    echo "-A ${ACCOUNT} -C ${CONSTRAINT:-gpu} -q shared -N 1 -n $1 -c 32 --gpus-per-task=1$(pf_mail)"
+    echo "-A ${ACCOUNT} -C ${CONSTRAINT:-gpu&hbm40g} -q shared -N 1 -n $1 -c 32 --gpus-per-task=1$(pf_mail)"
   fi
 }
 

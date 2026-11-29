@@ -31,7 +31,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 PLATFORMS = ["alp-h200", "alp-rtx6000", "pm-gpu", "alp-l40", "alp-mi100"]  # A100: Perlmutter's (Alpine's queue)
 NAME = {"alp-h200": "H200", "alp-rtx6000": "RTX PRO 6000", "alp-a100": "A100 40GB", "alp-l40": "L40",
-        "alp-mi100": "MI100", "pm-gpu": "A100 80GB (Perlmutter)"}
+        "alp-mi100": "MI100", "pm-gpu": "A100 40GB (Perlmutter)"}
 DECKS = ["free", "collide", "sphere"]
 # dataviz reference palette (light), validated: slot 1 blue = SPARTA, slot 2 orange = sparta_jax
 BLUE, ORANGE = "#257de0", "#f47230"
