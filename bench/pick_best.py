@@ -32,6 +32,9 @@ def main():
                    help="results root (rows in <root>/<platform>/rows.jsonl) or a platform's results dir")
     p.add_argument("--rows", help="(old) a rows.jsonl file: its directory is used as --results")
     p.add_argument("--min-gain", type=float, default=0.03)
+    p.add_argument("--max-ranks-per-node", type=int, default=0,
+                   help="CPU SPARTA: only layouts with at most this many MPI ranks per node may win "
+                        "(the baseline still scores them)")
     a = p.parse_args()
     root = os.path.dirname(a.rows) if a.rows else a.results
     rows = []
@@ -80,9 +83,16 @@ def main():
                     med[(v, d)] = sorted(x)[len(x) // 2]
         return med
 
+    def eligible(v):
+        """--max-ranks-per-node: pure MPI at 256 ranks/node (SMT) won collide on one node by
+        0.3-2.5 % over the Kokkos/OpenMP layouts, then segfaulted in random tasks in ~1 of 4
+        multi-node runs (Perlmutter CPU, 2026-11-29); kkomp32x4 / 16x8 never failed there."""
+        r = tune[v]
+        return gpu or not a.max_ranks_per_node or r.code != "sparta" or r.ranks_per_node <= a.max_ranks_per_node
+
     def choose(med, base, label):
-        """Per deck: the fastest variant (> min-gain over the baseline, else the baseline);
-        overall (decks without their own tuning rows, e.g. free): best geometric mean."""
+        """Per deck: the fastest eligible variant (> min-gain over the baseline, else the
+        baseline); overall (decks without their own tuning rows, e.g. free): best geometric mean."""
         decks = sorted({d for (v, d) in med if v == base})
         if not decks:
             print(f"{label}: no baseline rows ({base}); skipped")
@@ -90,14 +100,14 @@ def main():
         per = {}
         for d in decks:
             ratio = {v: med[(v, d)] / med[(base, d)] for (v, dd) in med if dd == d}
-            best = max(ratio, key=ratio.get)
+            best = max((v for v in ratio if eligible(v)), key=ratio.get, default=base)
             per[d] = best if ratio[best] >= 1.0 + a.min_gain else base
             top = ", ".join(f"{v} {x:.3f}" for v, x in sorted(ratio.items(), key=lambda t: -t[1])[:6])
             print(f"{label} {d}: {per[d]} ({ratio[per[d]]:.3f}x {base}); top: {top}")
         scores = {v: math.exp(sum(math.log(med[(v, d)] / med[(base, d)]) for d in decks) / len(decks))
-                  for v in {v for (v, _d) in med} if all((v, d) in med for d in decks)}
-        overall = max(scores, key=scores.get)
-        if scores[overall] < 1.0 + a.min_gain:
+                  for v in {v for (v, _d) in med} if all((v, d) in med for d in decks) and eligible(v)}
+        overall = max(scores, key=scores.get, default=base)
+        if scores.get(overall, 0.0) < 1.0 + a.min_gain:
             overall = base
         print(f"{label} overall (other decks): {overall} ({scores[overall]:.3f}x)")
         return overall, per

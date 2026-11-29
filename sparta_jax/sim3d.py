@@ -92,7 +92,7 @@ class Config:
     sort: str = "pack"  # "pack": one int64 key (cell << 32 | slot); "full": (cell, slot) pairs
     starts: str = "scatter"  # bucket starts: "scatter" (histogram + prefix sum) | "search" (binary search)
     # "all": attempt k on every cell (masked) | "prefix": only on the cells with > k attempts
-    # (cells ordered by attempt count; a lax.switch over static prefix sizes).  Same results.
+    # (cells ordered by attempt count; one while_loop per static prefix size).  Same results.
     collide_mode: str = "all"
     collide_unroll: int = 0  # attempts run unconditionally before the while_loop (no predicate)
 
@@ -1218,22 +1218,23 @@ def _prefix_branch(vx, vy, vz, vremax, k, m, state, npc, nattempt, by_count, see
     return _attempt_cells(vx, vy, vz, vremax, cells, act, k, state, npc, seed, istep, cfg)
 
 
-def _collide_prefix(carry, state: State, npc, nattempt, by_count, m_of_k, seed, istep, cfg: Config):
+def _collide_prefix(carry, state: State, npc, nattempt, by_count, m_of_k, seed, istep, size, cfg: Config):
     """("prefix") attempt k on the cells with more than k attempts: they are the first m_k
-    entries of the cells ordered by attempt count (descending), so the attempt runs on the
-    smallest static prefix that holds them."""
+    entries of the cells ordered by attempt count (descending); this attempt runs on the static
+    prefix ``size`` (>= m_k).  Draws are keyed by (cell, k), so any prefix that holds the m_k
+    cells gives the same result."""
     vx, vy, vz, vremax, k, ncoll = carry
     m = m_of_k[jnp.minimum(k, m_of_k.shape[0] - 1)]
-    sizes = _prefix_sizes(cfg.ncell_local)
-    branch = jnp.sum((jnp.asarray(sizes[1:], jnp.int32) >= m).astype(jnp.int32))  # smallest size >= m
-    fns = [
-        functools.partial(
-            _prefix_branch, state=state, npc=npc, nattempt=nattempt, by_count=by_count, seed=seed, istep=istep, size=sz, cfg=cfg
-        )
-        for sz in sizes
-    ]
-    vx, vy, vz, vremax, nc = jax.lax.switch(branch, fns, vx, vy, vz, vremax, k, m)
+    vx, vy, vz, vremax, nc = _prefix_branch(vx, vy, vz, vremax, k, m, state, npc, nattempt, by_count, seed, istep, size, cfg)
     return vx, vy, vz, vremax, k + 1, ncoll + nc
+
+
+def _prefix_cond(carry, kmax, m_of_k, sizes, b):
+    """Attempt k still to run, and its smallest static prefix is sizes[b]."""
+    k = carry[4]
+    m = m_of_k[jnp.minimum(k, m_of_k.shape[0] - 1)]
+    branch = jnp.sum((jnp.asarray(sizes[1:], jnp.int32) >= m).astype(jnp.int32))  # smallest size >= m
+    return (k < kmax) & (branch == b)
 
 
 def _collide_cond(carry, kmax):
@@ -1261,26 +1262,33 @@ def collide(state: State, dt, seed, istep, consts: Consts, cfg: Config):
         # count (an over-estimate of the prefix; the per-cell k < nattempt test is exact)
         hist = jnp.zeros(65, jnp.int32).at[jnp.minimum(nattempt, 64)].add(1)
         m_of_k = Cl - jnp.cumsum(hist, dtype=jnp.int32)[:64]
-        body = functools.partial(
-            _collide_prefix,
-            state=state,
-            npc=npc,
-            nattempt=nattempt,
-            by_count=by_count,
-            m_of_k=m_of_k,
-            seed=seed,
-            istep=istep,
-            cfg=cfg,
+        sizes = _prefix_sizes(Cl)
+        step = functools.partial(
+            _collide_prefix, state=state, npc=npc, nattempt=nattempt, by_count=by_count, m_of_k=m_of_k,
+            seed=seed, istep=istep, cfg=cfg,
         )
+        for _ in range(cfg.collide_unroll):  # masked when k >= nattempt: exact either way
+            carry = step(carry, size=sizes[0])
+        # m_k never grows with k, so the prefix only shrinks: one while_loop per static prefix
+        # size, in order, runs the same attempts as one loop over a lax.switch -- without the
+        # switch, whose branches XLA gave a full copy of a velocity array per attempt at some
+        # sizes (4-GPU sphere, 16M / 64M particles: 6.5 s / 37 s of device copies per profile
+        # vs 0.9 s at 32M; HLO dump 62204231, 2026-11-29)
+        for b, sz in enumerate(sizes):
+            carry = jax.lax.while_loop(
+                functools.partial(_prefix_cond, kmax=kmax, m_of_k=m_of_k, sizes=tuple(sizes), b=b),
+                functools.partial(step, size=sz), carry,
+            )
+        vx, vy, vz, vremax, _k, ncoll = carry
     else:
         body = functools.partial(
             _collide_attempt, state=state, npc=npc, nattempt=nattempt, seed=seed, istep=istep, cfg=cfg
         )
-    for _ in range(cfg.collide_unroll):  # masked when k >= nattempt: exact either way
-        carry = body(carry)
-    vx, vy, vz, vremax, _k, ncoll = jax.lax.while_loop(
-        functools.partial(_collide_cond, kmax=kmax), body, carry
-    )
+        for _ in range(cfg.collide_unroll):  # masked when k >= nattempt: exact either way
+            carry = body(carry)
+        vx, vy, vz, vremax, _k, ncoll = jax.lax.while_loop(
+            functools.partial(_collide_cond, kmax=kmax), body, carry
+        )
     state = state._replace(vx=vx, vy=vy, vz=vz, vremax=vremax, remain=remain)
     return state, _isum(nattempt), ncoll
 

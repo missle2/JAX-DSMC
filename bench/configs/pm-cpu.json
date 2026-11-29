@@ -10,14 +10,14 @@
   "ranks_per_node": 16,
   "decks": {
    "collide": {
-    "tag": "mpi256smt",
+    "tag": "kkomp32x4",
     "env": {
-     "OMP_NUM_THREADS": 1
+     "OMP_NUM_THREADS": 4
     },
     "extra": "",
-    "accel": "",
-    "build": "mpi",
-    "ranks_per_node": 256
+    "accel": "-k on t 4 -sf kk",
+    "build": "kokkos_omp",
+    "ranks_per_node": 32
    },
    "free": {
     "tag": "kkomp16x8",
