@@ -1643,6 +1643,20 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _pulse_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``pulse`` (2026-11-28): splitsw put c10_spec's radius excess inside the captured
+    dynamics (switched FD 0.534 at L 300 vs adjoint 0.575-0.581; cos 2 theta closes).
+    scratch/fitgate/pulse_fd.py moves the wall only during parts of the capture (the window,
+    its halves, the 100 pre-window steps, the whole capture), collision volumes frozen: FD of
+    the wall terms of those hits alone, against the dumps' per-hit terms.  Radius seeds 0-31,
+    cos 2 theta 0-15; ~1.7 full forwards per seed.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/pulse_fd.py"
+    jobs = {f"pulse_spec_s{a}": f"{run} --gate c10_spec --seeds {a} {a + 8}" for a in range(0, 32, 8)}
+    jobs |= {f"pulse_m2_s{a}": f"{run} --gate c10_spec_m2 --seeds {a} {a + 8}" for a in (0, 8)}
+    return jobs
+
+
 def _splitsw_jobs(gpus_per_node: int) -> dict[str, str]:
     """``splitsw`` (2026-11-28): splitlin closed the volume channel, so the radius excess is the
     wall's.  ``split_fd.py --switch``: the FD with the state at the capture's start held fixed
@@ -1933,6 +1947,7 @@ NEW_GROUPS = {
     "splitfd": _splitfd_jobs,
     "splitlin": _splitlin_jobs,
     "splitsw": _splitsw_jobs,
+    "pulse": _pulse_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,
