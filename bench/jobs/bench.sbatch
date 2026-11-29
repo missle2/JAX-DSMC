@@ -56,10 +56,17 @@ while IFS= read -r line || [ -n "${line}" ]; do
   # </dev/null: srun (inside the line) forwards the job's stdin to its tasks and so reads the
   # rest of the plan file -- every job stopped after run 1 with "1 runs, 0 failed" (Alpine
   # jobs 36503311-60, 2026-11-27)
-  if ! bash -c "${line}" < /dev/null; then
+  rc=0; bash -c "${line}" < /dev/null || rc=$?
+  if [ "${rc}" -eq 124 ]; then
+    # killed by its own `timeout` (estimate too short, or a hang): a failure, but not evidence
+    # of a broken setup, so the code's other runs still go (pm-cpu single 62188488: two
+    # under-estimated 1-rank runs skipped 30 good ones, 2026-11-28)
+    fail=$((fail + 1)); failed_runs+=("${n}")
+    echo "[$(date -Iseconds)] run ${n} FAILED (${code}, TIMEOUT)"
+  elif [ "${rc}" -ne 0 ]; then
     fail=$((fail + 1)); cfail[${code}]=$(( ${cfail[${code}]:-0} + 1 ))
     failed_runs+=("${n}")
-    echo "[$(date -Iseconds)] run ${n} FAILED (${code})"
+    echo "[$(date -Iseconds)] run ${n} FAILED (${code}, exit ${rc})"
   fi
   echo "[$(date -Iseconds)] run ${n} done in $(( $(date +%s) - t0 )) s"
 done < "${PLAN}"

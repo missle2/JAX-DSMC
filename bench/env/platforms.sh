@@ -229,7 +229,7 @@ pf_modules() {  # [$1 = module list; default MODULES]
 #           recommendation for CUDA-aware MPI)
 #   node    one process per node with all its GPUs (sparta_jax process-per-node variant)
 # -c counts hardware threads: SMT=2 on Perlmutter
-pf_launch() {  # $1 = nodes, $2 = ranks per node, [$3 = bind | nobind | node]
+pf_launch() {  # $1 = nodes, $2 = ranks per node, [$3 = bind | nobind | node | core (CPU: 1 core)]
   # CPUs per rank: what the ALLOCATION has (SLURM_CPUS_ON_NODE), not the whole node's count.
   # A single-GPU job (Alpine gpu-normal, NERSC shared) gets a fraction of the node, and a step
   # asking for more never starts: srun waits until `timeout` kills it (Alpine validate/tune1
@@ -245,7 +245,13 @@ pf_launch() {  # $1 = nodes, $2 = ranks per node, [$3 = bind | nobind | node]
       node)   echo "srun --mem=0 -N $1 -n $1 --ntasks-per-node=1 -c ${avail} --cpu-bind=cores --gpus-per-node=${GRES_COUNT:-${GPUS_PER_NODE}} --gpu-bind=none" ;;
     esac
   else
-    echo "srun --mem=0 -N $1 -n ${n} --ntasks-per-node=$2 -c ${c} --cpu-bind=cores"
+    if [ "${3:-bind}" = core ]; then
+      # one physical core (its SMT siblings): per-core runs; XLA and OpenMP size their thread
+      # pools from this affinity mask
+      echo "srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c ${SMT:-1} --cpu-bind=cores"
+    else
+      echo "srun --mem=0 -N $1 -n ${n} --ntasks-per-node=$2 -c ${c} --cpu-bind=cores"
+    fi
   fi
 }
 

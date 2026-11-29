@@ -66,6 +66,9 @@ DEFAULT_MPSPS = {
     ("cpu", "sparta"): {"free": 1200.0, "collide": 600.0, "sphere": 400.0},
     ("cpu", "jax"): {"free": 150.0, "collide": 40.0, "sphere": 20.0},
 }
+# one CPU core (core_run) before its own rows exist: SPARTA ~1.3x the per-core share of the
+# Perlmutter node (mpi128 at 32M: free 1177, collide 648, sphere 746 Mpsps); JAX from the 1x1 rows
+CORE_MPSPS = {"sparta": {"free": 12.0, "collide": 6.5, "sphere": 7.5}, "jax": {"free": 6.0, "collide": 4.0, "sphere": 1.5}}
 SETUP_S = {"sparta": 10.0, "jax": 90.0}  # per run: launch, geometry, creation, compile (first rep)
 BYTES_PER_PARTICLE = {"sparta": 120.0, "jax": 260.0}  # device memory incl. temporaries (to be measured)
 
@@ -142,7 +145,7 @@ def load_rows(results_dir):
         return [json.loads(ln) for ln in fh if ln.strip()]
 
 
-def throughput(platform, code, deck, particles_per_device, rows, width=None):
+def throughput(platform, code, deck, particles_per_device, rows, width=None, variant=None):
     """Mpsps per device (per node on CPU platforms), measured if possible.  ``width``: parallel
     width per node of the run (GPUs, or CPU ranks / JAX host devices); only rows of that width
     count -- a 128-device JAX CPU run priced from the single-core rows was estimated 12x too
@@ -152,13 +155,25 @@ def throughput(platform, code, deck, particles_per_device, rows, width=None):
     cand = [r for r in rows if r["code"] == code and r["deck"] == deck and r.get("machine", "").startswith(platform)]
     if width is not None:
         cand = [r for r in cand if r["procs"] // max(1, r.get("nodes", 1)) == width]
+    if variant is not None and variant.endswith("_core") and not any(r["variant"] == variant for r in cand):
+        return CORE_MPSPS[code][deck]  # other 1-rank rows had the node's threads: not comparable
+    if variant is not None and any(r["variant"] == variant for r in cand):
+        # the run's own variant when it has rows: same width is not the same work per rank
+        # (1 rank x 8 OpenMP threads vs 1 core: 6-8x, 2026-11-28)
+        cand = [r for r in cand if r["variant"] == variant]
     if cand:
         def per_dev(r):
             ndev = max(1, r["procs"] if pf["gpu"] else r.get("nodes", 1))
             return r["particles"] / ndev, r["mpsps"] / ndev
 
         best = min(cand, key=lambda r: abs(math.log(max(1.0, per_dev(r)[0]) / max(1.0, particles_per_device))))
-        return per_dev(best)[1]
+        mp = per_dev(best)[1]
+        if not pf["gpu"] and particles_per_device > 2 * max(per_dev(r)[0] for r in cand):
+            # beyond the measured sizes on CPU: past the caches throughput falls (SPARTA 1 rank x
+            # 8 threads, free: 302 Mpsps at 1M, 48 at 16M), so do not extrapolate the small rows
+            # (65M and 131M were priced at 1M's rate and hit their timeouts, 62188488, 2026-11-28)
+            mp /= 6.0
+        return mp
     return DEFAULT_MPSPS[(kind, code)][deck]
 
 
@@ -167,7 +182,7 @@ def estimate(run: Run, platform, rows):
     ndev = run.nodes * run.ranks_per_node if pf["gpu"] else run.nodes
     per_dev = run.particles / max(1, ndev)
     width = run.ranks_per_node * (run.threads if (run.code == "jax" and not pf["gpu"]) else 1)
-    mpsps = throughput(platform, run.code, run.deck, per_dev, rows, width) * ndev
+    mpsps = throughput(platform, run.code, run.deck, per_dev, rows, width, run.variant) * ndev
     steps = STEPS_TOTAL[run.deck] if run.steps is None else STEPS_TOTAL[run.deck] - (100 if run.deck != "sphere" else 1000) + run.steps
     per_rep = steps * run.particles / (mpsps * 1e6)
     setup = SETUP_S[run.code] + (run.particles / 1e8) * (20.0 if run.code == "jax" else 5.0)
@@ -224,6 +239,8 @@ def plan_line(run: Run, platform):
     # GPU ranks see all GPUs of their node (nobind): Kokkos picks one by local rank, JAX by
     # run_bench.visible_gpu_ids (NCCL needs its peers visible); one rank on one GPU binds below
     bind = "node" if "_pernode" in run.variant else ("nobind" if gpu else "bind")
+    if not gpu and is_core_run(run):
+        bind = "core"
     accel = run.accel
     if gpu and run.ranks_per_node == 1:  # one GPU (possibly a shared-QOS fraction of a node)
         bind = "bind"
@@ -301,7 +318,10 @@ def runs_single(platform, rows, codes, cfg, per_device):
     for code in codes:
         for deck in DECKS:
             for n in sizes:
-                r = mk_run(platform, code, deck, n, 1, rpn, cfg)
+                if per_device and not pf["gpu"]:
+                    r = core_run(platform, code, deck, n, cfg)
+                else:
+                    r = mk_run(platform, code, deck, n, 1, rpn, cfg)
                 r.reps = 2
                 if not fits_memory(r, platform):
                     break
@@ -309,6 +329,26 @@ def runs_single(platform, rows, codes, cfg, per_device):
                     break
                 out.append(r)
     return out
+
+
+def core_run(platform, code, deck, n, cfg):
+    """One CPU core (bench.html's per-core numbers): one rank / process, one thread, pinned to
+    one physical core (pf_launch ... core).  SPARTA: the plain MPI build; JAX: the deck's tuned
+    settings on one host device.  (Before 2026-11-28 a 1-rank run had the whole node: SPARTA ran
+    its deck's OpenMP threads, JAX its 128-device layout and XLA's thread pool.)"""
+    if code == "sparta":
+        return Run("sparta", deck, n, 1, 1, variant="mpi_core", sparta_build="mpi", env={"OMP_NUM_THREADS": 1},
+                   threads=1)
+    jc = deck_cfg(cfg, "jax", deck)
+    env = dict(jc.get("env", {}))
+    xf = re.sub(r"--xla_force_host_platform_device_count=\d+", "", env.get("XLA_FLAGS", "")).strip()
+    env["XLA_FLAGS"] = (xf + " --xla_force_host_platform_device_count=1").strip()
+    return Run("jax", deck, n, 1, 1, variant=jc.get("tag", "jaxcpu") + "_core", env=env, extra=jc.get("extra", ""),
+               threads=1)
+
+
+def is_core_run(run: Run):
+    return run.variant.endswith("_core") and run.ranks_per_node == 1 and run.nodes == 1
 
 
 GPU_STEPS = {"free": 1000, "collide": 1000, "sphere": None}  # SPARTA's *.gpu.steps practice
@@ -346,7 +386,10 @@ def _mk_run(platform, code, deck, n, nodes, rpn, cfg):
             nodes=nodes,
             ranks_per_node=rpn,
             variant=sc.get("tag", "kk" if pf["gpu"] else "mpi"),
-            accel=default_accel(platform, cfg),
+            # the deck's own switches: they go with its build and threads (pm-cpu collide = the
+            # plain mpi build, which rejects -k on; sphere = 4 threads per rank) -- the overall
+            # pick's '-k on t 8 -sf kk' went to every deck before (plans of 2026-11-28 evening)
+            accel=sc["accel"] if "accel" in sc else default_accel(platform, cfg),
             sparta_build=sc.get("build", "default" if pf["gpu"] else "mpi"),
             env=dict(sc.get("env", {})),
             wrap=sc.get("wrap", "").replace("{nodes}", str(nodes)),
