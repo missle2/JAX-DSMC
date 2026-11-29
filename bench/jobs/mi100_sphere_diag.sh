@@ -17,7 +17,9 @@ REPO="$PWD"
 mkdir -p joblogs bench/plans/alp-mi100
 BUILDS="${*:-dbg:dbg default:k47:k47}"
 TAGS="default $(for b in ${BUILDS}; do IFS=: read -r _v t _k <<< "${b}"; echo -n "${t} "; done)"
-B=$(sbatch --parsable --job-name=build_mi100_diag --time=04:00:00 --output="${REPO}/build_mi100_diag_%j.out" \
+MAIL="$(PLATFORM=alp-mi100 bash -c 'source bench/env/platforms.sh > /dev/null && pf_mail')"
+# shellcheck disable=SC2086
+B=$(sbatch --parsable ${MAIL} --job-name=build_mi100_diag --time=04:00:00 --output="${REPO}/build_mi100_diag_%j.out" \
   bench/env/build_alpine.sbatch PLATFORMS= MI100_VARIANTS="${BUILDS}")
 echo "build job ${B}"
 PLAN="${REPO}/bench/plans/alp-mi100/sphtest.plan"

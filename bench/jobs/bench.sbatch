@@ -36,20 +36,37 @@ ulimit -c 0
 source bench/env/runtime.sh
 echo "[$(date -Iseconds)] job ${SLURM_JOB_ID} ${SLURM_JOB_NAME}: ${SLURM_JOB_NUM_NODES} node(s) $(scontrol show hostnames "${SLURM_JOB_NODELIST}" | head -3 | paste -sd, -)..."
 echo "plan ${PLAN}: $(grep -cv '^\s*\(#\|$\)' "${PLAN}") runs"
-n=0; fail=0
+n=0; fail=0; skipped=0
+declare -A cfail=()   # failures per code (sparta / jax / other)
+failed_runs=()
+MAX_CODE_FAILS="${MAX_CODE_FAILS:-2}"
 while IFS= read -r line || [ -n "${line}" ]; do
   case "${line}" in ''|'#'*) continue ;; esac
   n=$((n + 1))
+  code=other
+  case "${line}" in *"run_bench.py sparta"*) code=sparta ;; *"run_bench.py jax"*) code=jax ;; esac
+  # a setup that fails twice (e.g. multi-node JAX not initialising) would fail -- or hang until
+  # its timeout -- on every remaining line: skip that code's lines, finish the others
+  if [ "${code}" != other ] && [ "${cfail[${code}]:-0}" -ge "${MAX_CODE_FAILS}" ]; then
+    skipped=$((skipped + 1)); echo "[$(date -Iseconds)] run ${n} SKIPPED (${code} failed ${cfail[${code}]}x in this job)"
+    continue
+  fi
   echo "[$(date -Iseconds)] run ${n}: ${line}"
   t0=$(date +%s)
   # </dev/null: srun (inside the line) forwards the job's stdin to its tasks and so reads the
   # rest of the plan file -- every job stopped after run 1 with "1 runs, 0 failed" (Alpine
   # jobs 36503311-60, 2026-11-27)
   if ! bash -c "${line}" < /dev/null; then
-    fail=$((fail + 1)); echo "[$(date -Iseconds)] run ${n} FAILED"
+    fail=$((fail + 1)); cfail[${code}]=$(( ${cfail[${code}]:-0} + 1 ))
+    failed_runs+=("${n}")
+    echo "[$(date -Iseconds)] run ${n} FAILED (${code})"
   fi
   echo "[$(date -Iseconds)] run ${n} done in $(( $(date +%s) - t0 )) s"
 done < "${PLAN}"
-echo "[$(date -Iseconds)] ${n} runs, ${fail} failed"
-# a check job is the gate of the jobs submitted --after it (afterok): any failed line fails it
-case "${SLURM_JOB_NAME}" in check-*) [ "${fail}" = 0 ] || exit 1 ;; esac
+echo "[$(date -Iseconds)] ${n} runs, ${fail} failed, ${skipped} skipped"
+# Loud failure: any failed or skipped run fails the job (state FAILED -> the FAIL mail, and
+# `afterok` dependents do not start).  The runs that succeeded are recorded regardless.
+if [ "${fail}" -gt 0 ] || [ "${skipped}" -gt 0 ]; then
+  echo "JOB FAILED: runs ${failed_runs[*]} failed; ${skipped} skipped -- see the FAILED lines above"
+  exit 1
+fi

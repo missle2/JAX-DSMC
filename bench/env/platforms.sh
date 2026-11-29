@@ -134,13 +134,14 @@ esac
 # node can still share memory bandwidth: noted in the report.
 pf_alpine_share() {  # $1 = GPUs -> sbatch resource flags for that many GPUs of one node
   local c=$(( CORES_PER_NODE / GRES_COUNT )) m=$(( MEM_MB_PER_NODE * 9 / 10 / GRES_COUNT ))
-  echo "${SB_ARGS} -N 1 --ntasks=$1 --cpus-per-task=${c} --mem=$(( m * $1 ))M --gres=gpu:${GRES}:$1"
+  echo "${SB_ARGS} -N 1 --ntasks=$1 --cpus-per-task=${c} --mem=$(( m * $1 ))M --gres=gpu:${GRES}:$1$(pf_mail)"
 }
 
-# NERSC jobs mail the user at the end (and on failure); MAIL_USER= (empty) turns it off
+# Jobs mail the user when they fail or hit their time limit (bench.sbatch exits 1 when any run
+# failed or was skipped); MAIL_TYPE=END,FAIL for every job end, MAIL_USER= (empty) for none.
 pf_mail() {
   local u="${MAIL_USER-aakash.jain@colorado.edu}"
-  [ -n "${u}" ] && echo " --mail-user=${u} --mail-type=END,FAIL"
+  [ -n "${u}" ] && echo " --mail-user=${u} --mail-type=${MAIL_TYPE:-FAIL,TIME_LIMIT}"
 }
 
 pf_resources() {  # $1 = nodes
