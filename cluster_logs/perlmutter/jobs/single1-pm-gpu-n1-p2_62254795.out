@@ -1,0 +1,14 @@
+[runtime] pm-gpu on nid001200: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-11-29T13:59:29-08:00] job 62254795 single1-pm-gpu-n1-p2: 1 node(s) nid001200...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/single1-pm-gpu-n1-p2.f49a5538.plan: 2 runs
+[2026-11-29T13:59:29-08:00] run 1: BENCH_DUMP_AFTER=735 timeout 795  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 32768K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8_u0 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8 --set collide_unroll=0
+[run_bench] jax collide 32768000 start (process 0)
+{"deck": "collide", "particles": 32768000, "procs": 1, "loop_time": 15.380678324960172, "mpsps": 2130.4652049593433, "compile_s": 4.415162791032344}
+{"deck": "collide", "particles": 32768000, "procs": 1, "loop_time": 15.37247987498995, "mpsps": 2131.601424524319, "compile_s": 0.0}
+[2026-11-29T14:00:15-08:00] run 1 done in 46 s
+[2026-11-29T14:00:15-08:00] run 2: BENCH_DUMP_AFTER=930 timeout 990  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 65536K --machine "${MACHINE}" --variant jax_cprefix_sortpairs_cunroll8_u0 --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full --set collide_unroll=8 --set collide_unroll=0
+[run_bench] jax collide 65536000 start (process 0)
+{"deck": "collide", "particles": 65536000, "procs": 1, "loop_time": 30.15209650003817, "mpsps": 2173.513871578284, "compile_s": 4.854244720889255}
+{"deck": "collide", "particles": 65536000, "procs": 1, "loop_time": 30.160714764962904, "mpsps": 2172.8928014707344, "compile_s": 0.0}
+[2026-11-29T14:01:34-08:00] run 2 done in 79 s
+[2026-11-29T14:01:34-08:00] 2 runs, 0 failed, 0 skipped
