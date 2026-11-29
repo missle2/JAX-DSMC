@@ -372,6 +372,8 @@ def main(argv=None):
         import signal
 
         faulthandler.register(signal.SIGTERM, all_threads=True, chain=True)
+        if os.environ.get("BENCH_DUMP_AFTER"):  # srun kills tasks without forwarding SIGTERM
+            faulthandler.dump_traceback_later(float(os.environ["BENCH_DUMP_AFTER"]), repeat=False)
         print(f"[run_bench] jax {a.deck} {a.particles} start (process {os.environ.get('SLURM_PROCID', '0')})",
               file=sys.stderr, flush=True)
         run_jax(a)

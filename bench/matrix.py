@@ -70,7 +70,7 @@ DEFAULT_MPSPS = {
 # Perlmutter node (mpi128 at 32M: free 1177, collide 648, sphere 746 Mpsps); JAX from the 1x1 rows
 CORE_MPSPS = {"sparta": {"free": 12.0, "collide": 6.5, "sphere": 7.5}, "jax": {"free": 6.0, "collide": 4.0, "sphere": 1.5}}
 SETUP_S = {"sparta": 10.0, "jax": 90.0}  # per run: launch, geometry, creation, compile (first rep)
-BYTES_PER_PARTICLE = {"sparta": 120.0, "jax": 260.0}  # device memory incl. temporaries (to be measured)
+BYTES_PER_PARTICLE = {"sparta": 160.0, "jax": 260.0}  # sparta: 256M per A100 40GB failed to allocate (2026-11-28)  # device memory incl. temporaries (to be measured)
 
 
 @dataclasses.dataclass
@@ -254,7 +254,10 @@ def plan_line(run: Run, platform):
             f"--launch \"{launch}\" --accel {shlex.quote(accel)}"
         )
     else:
-        line = f"{env} timeout {tmo} {run.wrap} {launch} python3 bench/run_bench.py jax {common} {run.extra}"
+        # BENCH_DUMP_AFTER: run_bench prints every thread's stack itself shortly before the timeout
+        # (srun does not pass the timeout's SIGTERM on: hung runs printed nothing, 2026-11-28)
+        line = (f"{env} BENCH_DUMP_AFTER={max(60, tmo - 60)} timeout {tmo} {run.wrap} {launch} python3 bench/run_bench.py jax "
+                f"{common} {run.extra}")
         if not PLATFORMS[platform]["gpu"]:
             line += " --platform cpu"
     return line.strip()
@@ -802,6 +805,9 @@ def main():
     p.add_argument("--redo", action="store_true", help="also run what the results already hold")
     p.add_argument("--after", default="", help="sbatch --dependency=afterok:<jobid>[:<jobid>...]")
     p.add_argument("--only", default="", help="regex: keep only the jobs whose name matches (e.g. '^tune-')")
+    p.add_argument("--jax-set", nargs="*", default=[], metavar="KEY=VALUE",
+                   help="extra sparta_jax Config overrides for every JAX run (e.g. lane_scale=6); needs --tag")
+    p.add_argument("--tag", default="", help="suffix for the JAX variant name of a --jax-set experiment")
     p.add_argument("--exclude", nargs="*", default=[], metavar="CODE:DECK",
                    help="leave these runs out, e.g. jax:sphere (code or deck may be *)")
     p.add_argument("--submit", action="store_true")
@@ -816,6 +822,14 @@ def main():
     jobs = []
     for ph in phases:
         jobs += build_jobs(ph, a.platform, a.nodes, rows, a.prune_seconds, a.codes, big=a.big)
+    if a.jax_set:
+        if not a.tag:
+            p.error("--jax-set needs --tag (its rows must not count as the tuned variant's)")
+        for j in jobs:
+            for r in j.runs:
+                if r.code == "jax":
+                    r.extra = (r.extra + "".join(f" --set {kv}" for kv in a.jax_set)).strip()
+                    r.variant += a.tag
     if not a.redo:
         jobs = dedupe(jobs, a.platform, rows)
     if a.only:
