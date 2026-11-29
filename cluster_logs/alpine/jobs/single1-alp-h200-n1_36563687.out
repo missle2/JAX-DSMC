@@ -1,0 +1,14 @@
+[runtime] alp-h200 on c3gpu-g5-u1: jax env /projects/aaja8389/jax-env-313 (0.12.1), spa /projects/aaja8389/sparta-scaling/builds/sparta-alp-h200-default/spa
+[2026-11-28T19:18:02-07:00] job 36563687 single1-alp-h200-n1: 1 node(s) c3gpu-g5-u1...
+plan /projects/aaja8389/JAX-DSMC-sparta/bench/plans/alp-h200/single1-alp-h200-n1.93025193.plan: 1 runs
+[2026-11-28T19:18:02-07:00] run 1: timeout 1589  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 131072K --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 131072000 start (process 0)
+srun: forcing job termination
+srun: got SIGCONT
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+slurmstepd: error: *** STEP 36563687.0 ON c3gpu-g5-u1 CANCELLED AT 2026-11-28T19:44:31 ***
+srun: error: c3gpu-g5-u1: task 0: Killed
+[2026-11-28T19:44:34-07:00] run 1 FAILED (jax)
+[2026-11-28T19:44:34-07:00] run 1 done in 1592 s
+[2026-11-28T19:44:34-07:00] 1 runs, 1 failed, 0 skipped
+JOB FAILED: runs 1 failed; 0 skipped -- see the FAILED lines above
