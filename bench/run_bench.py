@@ -232,9 +232,18 @@ def init_jax(a):
     """jax.distributed when launched as several processes (srun); CPU collectives on CPU."""
     import jax
 
-    nproc = int(os.environ.get("SLURM_NTASKS", "1"))
+    nproc = int(os.environ.get("SLURM_NTASKS", os.environ.get("OMPI_COMM_WORLD_SIZE", "1")))
     if a.platform == "cpu" and nproc > 1:
         jax.config.update("jax_cpu_collectives_implementation", a.cpu_collectives)
+        if a.cpu_collectives == "mpi":  # before the backend exists (MPI_Finalize ordering)
+            sys.path.insert(0, ROOT)
+            from sparta_jax import driver
+
+            driver.mpi_exit_after_finalize()
+            # XLA's MPI collectives run only on the thread that initialized MPI ("Communicator
+            # requested from a thread that is not the one MPI was initialized from", local
+            # Open MPI test 2026-11-29): execute on the calling thread
+            jax.config.update("jax_cpu_enable_async_dispatch", False)
     if nproc > 1:
         ids = None if a.platform == "cpu" else visible_gpu_ids()
         jax.distributed.initialize(local_device_ids=ids)
@@ -356,7 +365,13 @@ def main(argv=None):
     p.add_argument("--headroom", type=float, default=None)
     p.add_argument("--set", action="append", help="sim3d.Config override key=value")
     p.add_argument("--platform", default=os.environ.get("JAX_PLATFORMS", "gpu"))
-    p.add_argument("--cpu-collectives", default="gloo", choices=("gloo", "mpi"))
+    # mpi: MPItrampoline (MPITRAMPOLINE_LIB = libmpiwrapper.so built against the system MPI),
+    # one host device per process; gloo makes every host device a TCP peer and hung in its first
+    # collective across 2 Perlmutter nodes (62243739, 2026-11-29).  jax 0.12.1 (latest): mpi
+    # fails in random processes with "Communicator requested from a thread that is not the one
+    # MPI was initialized from" even with synchronous dispatch -- not usable yet (local Open MPI,
+    # 16 x 1, 2026-11-29); kept for when XLA lifts that restriction
+    p.add_argument("--cpu-collectives", default=os.environ.get("JAX_CPU_COLLECTIVES", "gloo"), choices=("gloo", "mpi"))
     p.add_argument("--cache", default=os.environ.get("JAX_COMPILATION_CACHE_DIR"))
     a = p.parse_args(argv)
     if a.code == "sparta":
@@ -377,6 +392,8 @@ def main(argv=None):
         print(f"[run_bench] jax {a.deck} {a.particles} start (process {os.environ.get('SLURM_PROCID', '0')})",
               file=sys.stderr, flush=True)
         run_jax(a)
+        if "sparta_jax.driver" in sys.modules:  # exit status for mpi_exit_after_finalize
+            sys.modules["sparta_jax.driver"].mpi_exit_ok()
 
 
 if __name__ == "__main__":

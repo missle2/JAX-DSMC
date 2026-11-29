@@ -29,6 +29,14 @@ iterations); waiting between them passes.  jax 0.12.1 (the clusters'): passes 3/
 devices, 1500 iterations -- not the cause of the 2-node CPU timeouts (62197704).  Those were
 per-rank recompiles of particle creation and a per-array process_allgather (sim3d.create_core,
 decomp3d.reduce_stats): local 2 x 64, 4M free went from 200 / 140 / >300 s per rep to 43 / 39 / 39.
+With those fixed, the next 2-node gate (62243739) hung in the first gloo collective of the run
+(both processes in diag0's device_get, all 256 ranks connected), while 2 x 128 on one host passes.
+
+--collectives mpi (MPItrampoline, `mpirun -np P ... --devices 1`; 2026-11-29, jax 0.12.1, Open
+MPI 4.1): this smoke test passes 4 and 16 processes (with driver.mpi_exit_after_finalize), but the
+real deck fails in random processes: XLA's MPI collectives accept calls only from the thread
+that initialized MPI, and XLA:CPU runs them on pool threads (async dispatch off and
+--xla_cpu_use_thunk_runtime=false do not help).
 """
 
 from __future__ import annotations
@@ -45,8 +53,17 @@ def child(a):
     import jax
 
     jax.config.update("jax_platforms", "cpu")
-    jax.config.update("jax_cpu_collectives_implementation", "gloo")
-    if a.coordinator:  # spawned locally
+    jax.config.update("jax_cpu_collectives_implementation", a.collectives)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from sparta_jax import driver as _drv
+    if a.collectives == "mpi":
+        _drv.mpi_exit_after_finalize()
+    if "OMPI_COMM_WORLD_SIZE" in os.environ:  # mpirun (Open MPI) on one host
+        jax.distributed.initialize(coordinator_address=a.coordinator or "127.0.0.1:61235",
+                                   num_processes=int(os.environ["OMPI_COMM_WORLD_SIZE"]),
+                                   process_id=int(os.environ["OMPI_COMM_WORLD_RANK"]))
+        a.nproc = int(os.environ["OMPI_COMM_WORLD_SIZE"])
+    elif a.coordinator:  # spawned locally
         jax.distributed.initialize(coordinator_address=a.coordinator, num_processes=a.nproc, process_id=a.pid)
     else:  # srun
         jax.distributed.initialize()
@@ -125,6 +142,7 @@ def child(a):
         jax.block_until_ready((y, z))
         print(f"[p{me}] {a.iters} async iterations done in {time.perf_counter() - t0:.1f} s", flush=True)
     print(f"[p{me}] OK, fds {nfd()}", flush=True)
+    _drv.mpi_exit_ok()
 
 
 def main():
@@ -133,6 +151,8 @@ def main():
     p.add_argument("--devices", type=int, default=16, help="host devices per process")
     p.add_argument("--mode", choices=("basic", "skew", "barrier", "async", "async_block"), default="basic")
     p.add_argument("--skew", type=float, default=60.0, help="seconds the last process arrives late")
+    p.add_argument("--collectives", choices=("gloo", "mpi"), default="gloo",
+                   help="mpi: MPItrampoline (MPITRAMPOLINE_LIB = libmpiwrapper.so built against the system MPI)")
     p.add_argument("--iters", type=int, default=200, help="async modes: loop iterations")
     p.add_argument("--coordinator", default="")
     p.add_argument("--nproc", type=int, default=1)
@@ -153,7 +173,7 @@ def main():
         print(f"exit codes {rc} after {time.time() - t0:.0f} s -> {'OK' if not any(rc) else 'FAILED'}")
         sys.exit(1 if any(rc) else 0)
     os.environ.setdefault("XLA_FLAGS", f"--xla_force_host_platform_device_count={a.devices}")
-    if not a.coordinator:
+    if not a.coordinator and "OMPI_COMM_WORLD_SIZE" not in os.environ:
         a.nproc = int(os.environ.get("SLURM_NTASKS", "1"))
     child(a)
 

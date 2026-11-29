@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
+import sys
 import time
 
 import jax
@@ -183,6 +185,31 @@ def dump_json(result, path):
 # ---------------------------------------------------------------------------------------------
 # decomposed (multi-device / multi-process) runs
 # ---------------------------------------------------------------------------------------------
+
+
+_EXIT_STATUS = [1]  # set to 0 by mpi_exit_ok() when the program finished normally
+
+
+def mpi_exit_after_finalize():
+    """With MPI CPU collectives (jax_cpu_collectives_implementation="mpi"): call BEFORE the CPU
+    backend exists (before jax.distributed.initialize / the first jax.devices()).  JAX registers
+    MPI_Finalize with atexit when it creates the backend; XLA's cached communicators are freed
+    later, when the interpreter tears the collectives object down -- "MPI_Comm_free() called
+    after MPI_FINALIZE", every process aborts (local Open MPI test, 2026-11-29).  atexit runs
+    last-in first-out, so this handler runs right AFTER MPI_Finalize and leaves with os._exit
+    before that teardown; the status is 0 only if mpi_exit_ok() was called."""
+    import atexit
+
+    def leave():
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(_EXIT_STATUS[0])
+
+    atexit.register(leave)
+
+
+def mpi_exit_ok():
+    _EXIT_STATUS[0] = 0
 
 
 _BARRIERS = [0]
