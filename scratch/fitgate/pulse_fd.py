@@ -63,7 +63,7 @@ def objects(cfg, parameter, value, volume=None):
         grid = dataclasses.replace(grid, volume=volume)
     seen = EM._a_max_seen.get((static.N, tuple(grid.n)), 0)
     static = dataclasses.replace(static, A_max=max(static.A_max, seen))
-    return [grid, sp, params, None, faces, wall, res, mesh], static, capacity
+    return [[grid, sp, params, None, faces, wall, res, mesh], static, capacity]
 
 
 def pushed(state, body):
