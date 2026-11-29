@@ -4,6 +4,7 @@
     python3 bench/drop_stale_rows.py --platform pm-gpu pm-cpu [--dry-run]
     python3 bench/drop_stale_rows.py --platform pm-gpu --host nid003464 --nodes 2   # one bad job
     python3 bench/drop_stale_rows.py --platform pm-gpu --deck sphere --fix-grep "Walk lane from"   # a later fix
+    python3 bench/drop_stale_rows.py --platform pm-gpu --deck collide sphere --single-too --fix-grep "Collide prefix mode"
 
     python3 bench/drop_stale_rows.py --platform pm-cpu --variant kkomp32x4 --command-has '-k on t 8'
 
@@ -46,7 +47,9 @@ def main():
     p.add_argument("--variant", help="drop the rows of this variant whose command contains --command-has")
     p.add_argument("--command-has", help="with --variant: e.g. '-k on t 8' (switches of another deck)")
     p.add_argument("--fix-grep", default=None, help="commit message of the fix (default: the migration-buffer fix)")
-    p.add_argument("--deck", default=None, help="only rows of this deck (default rule)")
+    p.add_argument("--deck", nargs="+", default=None, help="only rows of these decks (default rule)")
+    p.add_argument("--single-too", action="store_true",
+                   help="default rule: single-device rows too (a fix inside the step, e.g. the collide prefix loops)")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
     if a.variant:
@@ -83,9 +86,10 @@ def main():
     for plat in a.platform:
         f = os.path.join(a.results, plat, "rows.jsonl")
         rows = [json.loads(ln) for ln in open(f) if ln.strip()]
-        keep = [r for r in rows if not (r["code"] == "jax" and r.get("procs", 1) > 1 and (a.deck is None or r["deck"] == a.deck)
-                                        and not has_fix(r.get("rev", "")))]
-        print(f"{plat}: {len(rows) - len(keep)} stale multi-device JAX rows, {len(keep)} kept ({f})")
+        keep = [r for r in rows if not (r["code"] == "jax" and (a.single_too or r.get("procs", 1) > 1)
+                                        and (a.deck is None or r["deck"] in a.deck) and not has_fix(r.get("rev", "")))]
+        what = "JAX" if a.single_too else "multi-device JAX"
+        print(f"{plat}: {len(rows) - len(keep)} stale {what} rows, {len(keep)} kept ({f})")
         if not a.dry_run:
             with open(f, "w") as fh:
                 fh.writelines(json.dumps(r) + "\n" for r in keep)
