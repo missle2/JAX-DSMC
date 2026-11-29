@@ -41,5 +41,40 @@
    }
   }
  },
- "cpu_ranks_per_node": 16
+ "cpu_ranks_per_node": 16,
+ "jax": {
+  "tag": "jaxcpu_cprefix",
+  "env": {
+   "XLA_FLAGS": "--xla_force_host_platform_device_count=128"
+  },
+  "extra": "--set collide_mode=prefix",
+  "cpu_layout": [
+   1,
+   128
+  ],
+  "decks": {
+   "collide": {
+    "tag": "jaxcpu_cprefix",
+    "env": {
+     "XLA_FLAGS": "--xla_force_host_platform_device_count=128"
+    },
+    "extra": "--set collide_mode=prefix",
+    "cpu_layout": [
+     1,
+     128
+    ]
+   },
+   "sphere": {
+    "tag": "jaxcpu_cprefix",
+    "env": {
+     "XLA_FLAGS": "--xla_force_host_platform_device_count=128"
+    },
+    "extra": "--set collide_mode=prefix",
+    "cpu_layout": [
+     1,
+     128
+    ]
+   }
+  }
+ }
 }

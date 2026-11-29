@@ -63,6 +63,8 @@ def main():
             if r["code"] != code or v not in variants:
                 continue
             want = 1 if matrix.single_gpu_only(a.platform) else tune[v].nodes * tune[v].ranks_per_node
+            if code == "jax" and not gpu:  # JAX CPU rows count host devices: processes x devices each
+                want *= max(1, tune[v].threads or 1)  # (layout 1x128 -> procs 128, 2026-11-28)
             # only the tuning size: once a sweep has run, the winning variant also has rows at
             # every size (32K..), whose median is not comparable (2026-11-28)
             if r["procs"] == want and r["particles"] == tune[v].particles:
