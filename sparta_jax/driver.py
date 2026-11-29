@@ -197,6 +197,23 @@ def _to_host(tree):
     return jax.device_get(tree)
 
 
+_BARRIERS = [0]
+
+
+def _sync(tag, timeout_s=3600):
+    """Coordination-service barrier across processes (no-op in one process).  Every process
+    must reach a collective together: XLA:CPU's gloo context setup waits a fixed time for all
+    ranks, so a process still compiling (the other loaded the executable from the cache) or
+    building geometry timed the others out ("Gloo context initialization failed:
+    GetKeyValue() timed out", 2-node CPU job 62191950, 2026-11-28).  Barrier ids are single use."""
+    if jax.process_count() == 1:
+        return
+    from jax._src import distributed
+
+    _BARRIERS[0] += 1
+    distributed.global_state.client.wait_at_barrier(f"sparta_jax_{tag}_{_BARRIERS[0]}", int(timeout_s * 1000))
+
+
 def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom=None, **cfg_overrides):
     """All runs of the deck over ``nrank`` devices (``decomp3d``).  Same outputs as
     ``run_deck``, plus the layout and the per-rank particle-count imbalance."""
@@ -207,6 +224,7 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
     t_geo = time.perf_counter() - t0
     t0 = time.perf_counter()
     dec = DD.build(deck, nrank, geo=geo, layout=layout, headroom=headroom, **cfg_overrides)
+    _sync("create")  # geometry may be built here and loaded from the cache there
     state = DD.create_particles(dec, seed)
     seeds = DD.rank_seeds(dec, seed)
     jax.block_until_ready(state)
@@ -259,6 +277,7 @@ def run_deck_decomposed(deck, nrank, seed=12345, log=None, layout=None, headroom
         LM = dec.buffers(r.dt)  # migration buffers for this run's dt
         exes = {n: exe_for(n, LM) for n in set(plan)}  # compiled before the timer starts
         out["compile_s"] = t_compile
+        _sync("run")  # compile times differ per process; also lines up the timer starts
         diag0 = jax.device_get(DD.diagnostics(dec, state))
         jax.block_until_ready(state)
         chunks, diags = [], []
