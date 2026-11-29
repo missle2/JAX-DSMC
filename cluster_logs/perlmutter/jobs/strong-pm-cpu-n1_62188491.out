@@ -1,0 +1,252 @@
+[runtime] pm-cpu on nid005763: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-28T18:14:02-08:00] job 62188491 strong-pm-cpu-n1: 1 node(s) nid005763...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/strong-pm-cpu-n1.9294b5e9.plan: 6 runs
+[2026-11-28T18:14:03-08:00] run 1: OMP_NUM_THREADS=8 timeout 397  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck free --particles 8M --machine "${MACHINE}" --variant kkomp16x8 --nodes 1 --reps 3 --out "${RESULTS_DIR}" --procs 16 --launch "$(pf_launch 1 16 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 1 -n 16 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.free.pm-cpu_kkomp16x8.8M.16 -screen none -v x 80 -v y 100 -v z 100 -v seed 12345 -k on t 8 -sf kk
+{"deck": "free", "particles": 8000000, "procs": 16, "loop_time": 0.388129, "mpsps": 2061.170384073336}
++ srun --mem=0 -N 1 -n 16 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.free.pm-cpu_kkomp16x8.8M.16.r1 -screen none -v x 80 -v y 100 -v z 100 -v seed 12346 -k on t 8 -sf kk
+{"deck": "free", "particles": 8000000, "procs": 16, "loop_time": 0.396357, "mpsps": 2018.3824178707578}
++ srun --mem=0 -N 1 -n 16 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.free.pm-cpu_kkomp16x8.8M.16.r2 -screen none -v x 80 -v y 100 -v z 100 -v seed 12347 -k on t 8 -sf kk
+{"deck": "free", "particles": 8000000, "procs": 16, "loop_time": 0.425552, "mpsps": 1879.9112681881415}
+[2026-11-28T18:14:18-08:00] run 1 done in 15 s
+[2026-11-28T18:14:18-08:00] run 2: OMP_NUM_THREADS=1 timeout 404  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 8M --machine "${MACHINE}" --variant mpi256smt --nodes 1 --reps 3 --out "${RESULTS_DIR}" --procs 256 --launch "$(pf_launch 1 256 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 1 -n 256 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.8M.256 -screen none -v x 80 -v y 100 -v z 100 -v seed 12345 -k on t 8 -sf kk
+srun: error: nid005763: tasks 0-255: Exited with exit code 1
+srun: Terminating StepId=62188491.3
+SPARTA failed (exit 1); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.8M.256
++ srun --mem=0 -N 1 -n 256 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.8M.256.r1 -screen none -v x 80 -v y 100 -v z 100 -v seed 12346 -k on t 8 -sf kk
+srun: error: nid005763: tasks 0-255: Exited with exit code 1
+srun: Terminating StepId=62188491.4
+SPARTA failed (exit 1); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.8M.256.r1
++ srun --mem=0 -N 1 -n 256 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.8M.256.r2 -screen none -v x 80 -v y 100 -v z 100 -v seed 12347 -k on t 8 -sf kk
+srun: error: nid005763: tasks 0-255: Exited with exit code 1
+srun: Terminating StepId=62188491.5
+SPARTA failed (exit 1); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.8M.256.r2
+[2026-11-28T18:15:10-08:00] run 2 FAILED (sparta)
+[2026-11-28T18:15:10-08:00] run 2 done in 52 s
+[2026-11-28T18:15:10-08:00] run 3: OMP_NUM_THREADS=4 timeout 567  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck sphere --particles 8M --machine "${MACHINE}" --variant kkomp32x4 --nodes 1 --reps 3 --out "${RESULTS_DIR}" --procs 32 --launch "$(pf_launch 1 32 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 1 -n 32 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.sphere.pm-cpu_kkomp32x4.8M.32 -screen none -v x 80 -v y 100 -v z 100 -v seed 12345 -k on t 8 -sf kk
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+{"deck": "sphere", "particles": 8000000, "procs": 32, "loop_time": 6.3384, "mpsps": 1252.4376732298372}
++ srun --mem=0 -N 1 -n 32 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.sphere.pm-cpu_kkomp32x4.8M.32.r1 -screen none -v x 80 -v y 100 -v z 100 -v seed 12346 -k on t 8 -sf kk
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+{"deck": "sphere", "particles": 8000000, "procs": 32, "loop_time": 6.48062, "mpsps": 1224.8937112498495}
++ srun --mem=0 -N 1 -n 32 --ntasks-per-node=32 -c 8 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.sphere -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.sphere.pm-cpu_kkomp32x4.8M.32.r2 -screen none -v x 80 -v y 100 -v z 100 -v seed 12347 -k on t 8 -sf kk
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+Kokkos::OpenMP::initialize WARNING: You are likely oversubscribing your CPU cores.
+  process threads available :   4,  requested thread :   8
+{"deck": "sphere", "particles": 8000000, "procs": 32, "loop_time": 6.34956, "mpsps": 1250.17755403524}
+[2026-11-28T18:16:02-08:00] run 3 done in 52 s
+[2026-11-28T18:16:02-08:00] run 4: OMP_NUM_THREADS=8 timeout 452  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-kokkos_omp/spa" --deck free --particles 64M --machine "${MACHINE}" --variant kkomp16x8 --nodes 1 --reps 3 --out "${RESULTS_DIR}" --procs 16 --launch "$(pf_launch 1 16 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 1 -n 16 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.free.pm-cpu_kkomp16x8.64M.16 -screen none -v x 160 -v y 200 -v z 200 -v seed 12345 -k on t 8 -sf kk
+{"deck": "free", "particles": 64000000, "procs": 16, "loop_time": 6.34082, "mpsps": 1009.3331777278019}
++ srun --mem=0 -N 1 -n 16 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.free.pm-cpu_kkomp16x8.64M.16.r1 -screen none -v x 160 -v y 200 -v z 200 -v seed 12346 -k on t 8 -sf kk
+{"deck": "free", "particles": 64000000, "procs": 16, "loop_time": 6.32723, "mpsps": 1011.5010834124886}
++ srun --mem=0 -N 1 -n 16 --ntasks-per-node=16 -c 16 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-kokkos_omp/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.free -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.free.pm-cpu_kkomp16x8.64M.16.r2 -screen none -v x 160 -v y 200 -v z 200 -v seed 12347 -k on t 8 -sf kk
+{"deck": "free", "particles": 64000000, "procs": 16, "loop_time": 6.33284, "mpsps": 1010.6050366028511}
+[2026-11-28T18:16:53-08:00] run 4 done in 51 s
+[2026-11-28T18:16:53-08:00] run 5: OMP_NUM_THREADS=1 timeout 506  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 64M --machine "${MACHINE}" --variant mpi256smt --nodes 1 --reps 3 --out "${RESULTS_DIR}" --procs 256 --launch "$(pf_launch 1 256 bind)" --accel '-k on t 8 -sf kk'
++ srun --mem=0 -N 1 -n 256 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.64M.256 -screen none -v x 160 -v y 200 -v z 200 -v seed 12345 -k on t 8 -sf kk
+srun: error: nid005763: tasks 0-255: Exited with exit code 1
+srun: Terminating StepId=62188491.12
+SPARTA failed (exit 1); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.64M.256
++ srun --mem=0 -N 1 -n 256 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.64M.256.r1 -screen none -v x 160 -v y 200 -v z 200 -v seed 12346 -k on t 8 -sf kk
+srun: error: nid005763: tasks 0-255: Exited with exit code 1
+srun: Terminating StepId=62188491.13
+SPARTA failed (exit 1); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.64M.256.r1
++ srun --mem=0 -N 1 -n 256 --ntasks-per-node=256 -c 1 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.64M.256.r2 -screen none -v x 160 -v y 200 -v z 200 -v seed 12347 -k on t 8 -sf kk
+srun: error: nid005763: tasks 0-255: Exited with exit code 1
+srun: Terminating StepId=62188491.14
+SPARTA failed (exit 1); see /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.28Nov26.collide.pm-cpu_mpi256smt.64M.256.r2
+[2026-11-28T18:17:47-08:00] run 5 FAILED (sparta)
+[2026-11-28T18:17:47-08:00] run 5 done in 54 s
+[2026-11-28T18:17:47-08:00] run 6 SKIPPED (sparta failed 2x in this job)
+[2026-11-28T18:17:47-08:00] 6 runs, 2 failed, 1 skipped
+JOB FAILED: runs 2 5 failed; 1 skipped -- see the FAILED lines above
