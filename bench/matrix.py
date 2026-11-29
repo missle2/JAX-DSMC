@@ -340,21 +340,24 @@ def core_run(platform, code, deck, n, cfg):
     settings on one host device.  (Before 2026-11-28 a 1-rank run had the whole node: SPARTA ran
     its deck's OpenMP threads, JAX its 128-device layout and XLA's thread pool.)"""
     if code == "sparta":
-        return Run("sparta", deck, n, 1, 1, variant="mpi_core", sparta_build="mpi", env={"OMP_NUM_THREADS": 1},
-                   threads=1)
+        return cpu_protocol(Run("sparta", deck, n, 1, 1, variant="mpi_core", sparta_build="mpi",
+                                env={"OMP_NUM_THREADS": 1}, threads=1))
     jc = deck_cfg(cfg, "jax", deck)
     env = dict(jc.get("env", {}))
     xf = re.sub(r"--xla_force_host_platform_device_count=\d+", "", env.get("XLA_FLAGS", "")).strip()
     env["XLA_FLAGS"] = (xf + " --xla_force_host_platform_device_count=1").strip()
-    return Run("jax", deck, n, 1, 1, variant=jc.get("tag", "jaxcpu") + "_core", env=env, extra=jc.get("extra", ""),
-               threads=1)
+    return cpu_protocol(Run("jax", deck, n, 1, 1, variant=jc.get("tag", "jaxcpu") + "_core", env=env,
+                            extra=jc.get("extra", ""), threads=1))
 
 
 def is_core_run(run: Run):
     return run.variant.endswith("_core") and run.ranks_per_node == 1 and run.nodes == 1
 
 
-GPU_STEPS = {"free": 1000, "collide": 1000, "sphere": None}  # SPARTA's *.gpu.steps practice
+# Timed steps on GPUs.  (The site's GPU logs ran in.*.gpu.steps with -v t 100 for free / collide;
+# 1000 here only amortises the timed run's start over more steps -- the per-step rate after the
+# equilibration is unchanged, so it cannot make SPARTA look slower.)
+GPU_STEPS = {"free": 1000, "collide": 1000, "sphere": None}
 
 
 def mk_run(platform, code, deck, n, nodes, rpn, cfg):
@@ -362,6 +365,8 @@ def mk_run(platform, code, deck, n, nodes, rpn, cfg):
     if PLATFORMS[platform]["gpu"]:
         r.steps = GPU_STEPS[deck]
         gpu_protocol(r)
+    else:
+        cpu_protocol(r)
     return r
 
 
@@ -608,6 +613,21 @@ DECK_STATS = {"free": 10, "collide": 10, "sphere": 100}  # the decks' stats peri
 # +1 % sphere over no reorder; reorder 100 +10-16 %.  A memory-order setting, no physics: free
 # gets it too (SPARTA's in.free.steps does not set it), and tuning tries 5/20/100.
 GPU_PROTOCOL = {"stats": 100, "reorder": {"free": 10, "collide": 10, "sphere": 10}}
+
+# CPU runs follow the decks of SPARTA's published CPU results (bench/in.free, bench/in.collide of
+# sparta.github.io, 23Dec17 logs): stats every 100 steps.  The SPARTA repository's bench/ decks,
+# which the first CPU runs used, print stats every 10 steps since -- 0.4-1.4 % of a one-core run,
+# 1.5-5 % of a node or multi-node run (timer "Output" section, Perlmutter CPU, 2026-11-29), i.e.
+# those runs were slower than the published protocol.  Sphere's decks agree (stats 100).  Both
+# codes, so CPU comparisons stay matched.  Timed steps stay the decks' 100 (as the site's -v t 100).
+CPU_PROTOCOL = {"stats": {"free": 100, "collide": 100}}
+
+
+def cpu_protocol(run: "Run"):
+    st = CPU_PROTOCOL["stats"].get(run.deck)
+    if st:
+        run.stats = st
+    return run
 
 
 def gpu_protocol(run: "Run"):
