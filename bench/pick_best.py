@@ -49,16 +49,34 @@ def main():
     cfg = json.load(open(out)) if os.path.exists(out) else {}
     devices = matrix.PLATFORMS[a.platform]["devices"]
 
+    def stats_of(r):
+        return r.get("stats_every", matrix.DECK_STATS[r["deck"]])
+
     def medians(code, variants):
-        med = defaultdict(list)
+        """Median Mpsps per (variant, deck), comparing like with like: one stats protocol per deck --
+        the tuning runs' own (GPU: 100) when the baseline has rows there, else the baseline's.
+        (2026-11-28: stats-10 tuning rows mixed with stats-100 sweep rows of the winner moved
+        the pm-gpu collide pick.)"""
+        per = defaultdict(list)
         for r in rows:
             v = r["variant"]
             if r["code"] != code or v not in variants:
                 continue
             want = 1 if matrix.single_gpu_only(a.platform) else tune[v].nodes * tune[v].ranks_per_node
-            if r["procs"] == want:
-                med[(v, r["deck"])].append(r["mpsps"])
-        return {k: sorted(x)[len(x) // 2] for k, x in med.items()}
+            # only the tuning size: once a sweep has run, the winning variant also has rows at
+            # every size (32K..), whose median is not comparable (2026-11-28)
+            if r["procs"] == want and r["particles"] == tune[v].particles:
+                per[(v, r["deck"], stats_of(r))].append(r["mpsps"])
+        med = {}
+        for d in {k[1] for k in per}:
+            base = next((tv for tv in tune.values() if tv.code == code and tv.deck == d and tv.variant in variants), None)
+            target = (base.stats if base is not None and base.stats else matrix.DECK_STATS[d])
+            have = {k[2] for k in per if k[1] == d}
+            st = target if target in have else max(have, key=lambda x: sum(len(per[k]) for k in per if k[1] == d and k[2] == x))
+            for (v, dd, ss), x in per.items():
+                if dd == d and ss == st:
+                    med[(v, d)] = sorted(x)[len(x) // 2]
+        return med
 
     def choose(med, base, label):
         """Per deck: the fastest variant (> min-gain over the baseline, else the baseline);

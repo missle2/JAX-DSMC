@@ -138,11 +138,16 @@ def load_rows(results_dir):
         return [json.loads(ln) for ln in fh if ln.strip()]
 
 
-def throughput(platform, code, deck, particles_per_device, rows):
-    """Mpsps per device (per node on CPU platforms), measured if possible."""
+def throughput(platform, code, deck, particles_per_device, rows, width=None):
+    """Mpsps per device (per node on CPU platforms), measured if possible.  ``width``: parallel
+    width per node of the run (GPUs, or CPU ranks / JAX host devices); only rows of that width
+    count -- a 128-device JAX CPU run priced from the single-core rows was estimated 12x too
+    long (16.5 node-h for 1.4, 2026-11-28)."""
     pf = PLATFORMS[platform]
     kind = "gpu" if pf["gpu"] else "cpu"
     cand = [r for r in rows if r["code"] == code and r["deck"] == deck and r.get("machine", "").startswith(platform)]
+    if width is not None:
+        cand = [r for r in cand if r["procs"] // max(1, r.get("nodes", 1)) == width]
     if cand:
         def per_dev(r):
             ndev = max(1, r["procs"] if pf["gpu"] else r.get("nodes", 1))
@@ -157,7 +162,8 @@ def estimate(run: Run, platform, rows):
     pf = PLATFORMS[platform]
     ndev = run.nodes * run.ranks_per_node if pf["gpu"] else run.nodes
     per_dev = run.particles / max(1, ndev)
-    mpsps = throughput(platform, run.code, run.deck, per_dev, rows) * ndev
+    width = run.ranks_per_node * (run.threads if (run.code == "jax" and not pf["gpu"]) else 1)
+    mpsps = throughput(platform, run.code, run.deck, per_dev, rows, width) * ndev
     steps = STEPS_TOTAL[run.deck] if run.steps is None else STEPS_TOTAL[run.deck] - (100 if run.deck != "sphere" else 1000) + run.steps
     per_rep = steps * run.particles / (mpsps * 1e6)
     setup = SETUP_S[run.code] + (run.particles / 1e8) * (20.0 if run.code == "jax" else 5.0)
@@ -734,6 +740,8 @@ def main():
     p.add_argument("--redo", action="store_true", help="also run what the results already hold")
     p.add_argument("--after", default="", help="sbatch --dependency=afterok:<jobid>[:<jobid>...]")
     p.add_argument("--only", default="", help="regex: keep only the jobs whose name matches (e.g. '^tune-')")
+    p.add_argument("--exclude", nargs="*", default=[], metavar="CODE:DECK",
+                   help="leave these runs out, e.g. jax:sphere (code or deck may be *)")
     p.add_argument("--submit", action="store_true")
     p.add_argument("--list", action="store_true", help="print every run")
     a = p.parse_args()
@@ -750,6 +758,12 @@ def main():
         jobs = dedupe(jobs, a.platform, rows)
     if a.only:
         jobs = [j for j in jobs if re.search(a.only, j.name)]
+    if a.exclude:
+        def out(r):
+            return any(c in ("*", r.code) and d in ("*", r.deck) for c, d in (x.split(":") for x in a.exclude))
+        for j in jobs:
+            j.runs = [r for r in j.runs if not out(r)]
+        jobs = [j for j in jobs if j.runs or j.phase == "check"]
     total = 0.0
     print(f"{'job':34s} {'nodes':>5s} {'runs':>5s} {'est':>8s} {'limit':>8s} {'node-h':>8s}")
     for j in jobs:

@@ -71,6 +71,10 @@ case "${VARIANT}" in
   # Kokkos bounds checking: the first out-of-range View access aborts with its label and index
   # (an out-of-bounds write corrupting the surf-collide object is the remaining MI100 suspect)
   dbg) CXX_FLAGS="-O2 -g"; EXTRA+=(-D Kokkos_ENABLE_DEBUG=ON -D Kokkos_ENABLE_DEBUG_BOUNDS_CHECK=ON) ;;
+  # the release build plus AMD's per-kernel resource report (scratch bytes/thread, VGPRs,
+  # occupancy) in the build log: the dbg build showed UpdateKokkos::TagUpdateMove needing a
+  # 174 KB stack frame per thread on HIP (2026-11-28) -- how much survives -O3?
+  resusage) CXX_FLAGS="-O3 -Rpass-analysis=kernel-resource-usage" ;;
   # SPARTA has no size option: its mpi_big preset appends -DSPARTA_BIGBIG to
   # SPARTA_CXX_COMPILE_FLAGS (a -D SPARTA_SIZES was ignored: Perlmutter build 2026-11-27)
   bigbig) SPARTA_FLAGS_APPEND="-DSPARTA_BIGBIG" ;;

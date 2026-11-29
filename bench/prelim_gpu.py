@@ -29,9 +29,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-PLATFORMS = ["alp-h200", "alp-rtx6000", "alp-a100", "alp-l40", "alp-mi100"]  # pm-gpu: tuning rows only so far
+PLATFORMS = ["alp-h200", "alp-rtx6000", "pm-gpu", "alp-l40", "alp-mi100"]  # A100: Perlmutter's (Alpine's queue)
 NAME = {"alp-h200": "H200", "alp-rtx6000": "RTX PRO 6000", "alp-a100": "A100 40GB", "alp-l40": "L40",
-        "alp-mi100": "MI100", "pm-gpu": "A100 (Perlmutter)"}
+        "alp-mi100": "MI100", "pm-gpu": "A100 80GB (Perlmutter)"}
 DECKS = ["free", "collide", "sphere"]
 # dataviz reference palette (light), validated: slot 1 blue = SPARTA, slot 2 orange = sparta_jax
 BLUE, ORANGE = "#257de0", "#f47230"
@@ -189,11 +189,18 @@ def fig_sections(secs, out):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--results", default="cluster_logs/alpine/results")
+    p.add_argument("--results", nargs="+", default=["cluster_logs/alpine/results", "cluster_logs/perlmutter/results"])
     p.add_argument("--out", default="bench/figures/prelim")
     a = p.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    data, secs = load(a.results)
+    data, secs = defaultdict(lambda: defaultdict(list)), defaultdict(list)
+    for res in a.results:  # each platform lives under one of the roots
+        d1, s1 = load(res)
+        for k, v in d1.items():
+            for n, xs in v.items():
+                data[k][n] += xs
+        for k, v in s1.items():
+            secs[k] += v
     fig_single(data, a.out)
     fig_sections(secs, a.out)
     print(f"-> {a.out}")
