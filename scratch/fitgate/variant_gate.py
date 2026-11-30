@@ -192,6 +192,10 @@ NEW_GATES = {
     "c10_spec_two": ({**CIRCLE_M10, **COMMON, "backward_normals": False}, "radius",
                      [0.1, 0.05]),
     "c10_spec_v816": ({**CIRCLE_M10, **COMMON, "virtual": [8, 16]}, "radius", [0.1, 0.05]),
+    # 2026-11-30: the silhouette band term on the specular wall (off in c10_spec: it vanishes at
+    # grazing incidence in theory, never measured), the diffuse walls' band and twice it
+    "c10_spec_sil": ({**CIRCLE_M10, **COMMON, "silhouette_band": 0.03}, "radius", [0.1, 0.05]),
+    "c10_spec_sil6": ({**CIRCLE_M10, **COMMON, "silhouette_band": 0.06}, "radius", [0.1, 0.05]),
     # 2026-11-01: the cell-membership term (shape.membership_cotangent, a band of 0.1 cell
     # about each face), paired with c10_spec / c10_diff (their forwards and FD), and a second
     # dt point for the specular circle (2 dt, the same physical warm-up; the term on too)
@@ -317,6 +321,8 @@ FD_FROM = {
     "c10_spec_gz001": "c10_spec",
     "c10_spec_two": "c10_spec",
     "c10_spec_v816": "c10_spec",
+    "c10_spec_sil": "c10_spec",
+    "c10_spec_sil6": "c10_spec",
     "c10_spec_mem": "c10_spec",
     "c10_diff_mem": "c10_diff",
     "c10_diff_m2_gz001": "c10_diff_m2",

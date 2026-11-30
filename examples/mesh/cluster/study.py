@@ -1671,6 +1671,37 @@ def _swh_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _specsil_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``specsil`` (2026-11-30): the silhouette band term on c10_spec's specular wall (band 0.03
+    as the diffuse walls, and 0.06), off in production since theory puts it at O(delta^3/2)
+    (V_hit -> V_miss at grazing); paired with c10_spec seeds 0-7, its FD reused.
+    ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    few = " --variants " + " ".join(FITGATE_CANDIDATES)
+    jobs = _fitgate_blocks("c10_spec_sil", "c10sil", 8, ("base",), few)
+    jobs |= _fitgate_blocks("c10_spec_sil6", "c10sil6", 8, ("base",), few)
+    return jobs
+
+
+def _swkn_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``swkn`` (2026-11-30): the tuned kNN closes the shift route, volh2 the volume channel
+    (-0.072 +- 0.008 at h 0.025 vs -0.077), yet c10_spec's radius stays ~4.5 % high against its
+    switched FD at both horizons.  The held-out Kn 2 / 10 dumps close at ~1.01 against their
+    unswitched FDs, which carry an unknown capture-start truncation (Kn 0.5: 5 %).  The
+    switched FD there says whether the residual grows with the collision rate (a collisional
+    route) or is geometric (also at Kn 10): ``split_fd.py --switch``, radius, L300 + L1000,
+    Kn 2 seeds 0-63, Kn 10 seeds 0-31.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/split_fd.py --switch"
+    jobs = {
+        f"swkn2_s{a}": f"{run} --gate c10_spec_kn2 --seeds {a} {a + 8}" for a in range(0, 64, 8)
+    }
+    jobs |= {
+        f"swkn10_s{a}": f"{run} --gate c10_spec_kn10 --seeds {a} {a + 8}" for a in range(0, 32, 8)
+    }
+    return jobs
+
+
 def _shiftw_jobs(gpus_per_node: int) -> dict[str, str]:
     """``shiftw`` (2026-11-29): velfd closed the velocity route (its sqrt(eps) fall is the
     grazing hits' own geometry), so by elimination c10_spec's radius excess is pathwise_x's
@@ -2058,6 +2089,8 @@ NEW_GROUPS = {
     "velfd": _velfd_jobs,
     "shiftw": _shiftw_jobs,
     "swh": _swh_jobs,
+    "swkn": _swkn_jobs,
+    "specsil": _specsil_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
