@@ -81,6 +81,7 @@ import volume_gate as VG  # noqa: E402
 from examples import ensemble_mesh as EM  # noqa: E402
 from jax_dsmc import boundary, simulate  # noqa: E402
 from jax_dsmc.mesh import levelset as levelset_mod  # noqa: E402
+from jax_dsmc.surface import SurfaceTallies  # noqa: E402
 
 jax.config.update("jax_enable_x64", True)
 CENTRE = (5.0, 5.0)  # the circle's (fitlab lab.CENTRE)
@@ -98,11 +99,13 @@ WIDE = (("radius", 0.4), ("nose", 0.4))
 # left alone, no impulse onto the tally) and the hit-slip alone (slip: the hits within
 # eps / |v_n| of the step boundary collide on the other side of their reflection), central
 SLIP_EPS = (0.1, -0.1, 0.05, -0.05)
-VSLIP = (*(("vgas_radius", e) for e in SLIP_EPS), *(("slip_radius", e) for e in SLIP_EPS))
+# slip_ (the first vslip jobs, seeds 0-223) dropped the slipped colliders' wall impulse -- an
+# artefact (-0.20 / -0.30 at eps 0.1 / 0.05); slipt_ tallies it (``slipped_step``)
+VSLIP = (*(("vgas_radius", e) for e in SLIP_EPS), *(("slipt_radius", e) for e in SLIP_EPS))
 OMEGA = 5.0
 ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS, "shift4": WIDE,
           "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2)),
-          "vslip": VSLIP}  # fmt: skip
+          "vslip": VSLIP, "slipt": tuple(("slipt_radius", e) for e in SLIP_EPS)}  # fmt: skip
 RADIUS = 3.0  # the circle's (fitlab lab.RADIUS)
 NEWTON = 4
 _ORIGINAL = boundary.apply_faces
@@ -111,7 +114,7 @@ _PATCH = {"eps": 0.0, "kind": "radius"}
 
 def weight(kind, theta):
     kind = kind.removeprefix("pre_").removeprefix("vel_").removeprefix("vgas_")
-    kind = kind.removeprefix("slip_")
+    kind = kind.removeprefix("slip_").removeprefix("slipt_")
     if kind == "radius":
         return jnp.ones_like(theta)
     return jnp.maximum(0.0, jnp.cos(theta - EM.BUMP_CENTRES["bump_nose"][0])) ** 4
@@ -131,7 +134,7 @@ def shifted_apply_faces(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     """``boundary.apply_faces`` with the body's hits moved ``eps w`` out along the normal."""
     out = _ORIGINAL(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     eps, mesh = _PATCH["eps"], kw.get("mesh")
-    if eps == 0.0 or mesh is None or _PATCH["kind"].startswith("slip_"):
+    if eps == 0.0 or mesh is None or _PATCH["kind"].startswith("slip"):
         return out
     x, v_new, alive_new = out[0], out[1], out[2]
     phi, g = levelset_mod.value_and_grad(mesh.body, x)
@@ -304,7 +307,7 @@ def slipped_collide(
     not collide get their own velocity back (their flights are nominal: a slip moves the
     hit's collision order only, the shift and velocity routes are measured apart)."""
     eps = _PATCH["eps"]
-    if eps == 0.0 or not _PATCH["kind"].startswith("slip_"):
+    if eps == 0.0 or not _PATCH["kind"].startswith("slip"):
         return _COLLIDE(state, table, cstate, grid, sp, params, static, cell_temp, step,
                         base_key, **kw)  # fmt: skip
     sel, v_alt = slip_selection(state.x, state.v, state.alive, eps, params.dt)
@@ -314,12 +317,36 @@ def slipped_collide(
     v_post = out[0].v
     collided = jnp.any(v_post != v_in, axis=-1)
     v_fin = jnp.where((sel & ~collided)[:, None], state.v, v_post)
+    if _PATCH["kind"].startswith("slipt_"):
+        # a slipped collider's wall hit is on the other side of its collision: eps > 0 it met
+        # the wall before (incoming state.v, outgoing v_alt: its impulse joins this step's
+        # tally), eps < 0 after (incoming v_alt, already tallied: removed) -- both
+        # m (state.v - v_alt); the step's tallies take it (:func:`slipped_step`)
+        moved = sel & collided
+        imp = sp.mass[0] * jnp.sum(jnp.where(moved[:, None], state.v - v_alt, 0.0), axis=0)
+        _SIDE.append((state.x.shape[1], imp))
     return (dataclasses.replace(out[0], v=v_fin), *out[1:])
+
+
+def slipped_step(carry, k, *args, **kw):
+    """``simulate._step`` with the slip route's collider impulse (traced in the same step by
+    :func:`slipped_collide`) added to the step's body tally."""
+    _SIDE.clear()
+    new_carry, out = _STEP(carry, k, *args, **kw)
+    if _SIDE and isinstance(out[-1], SurfaceTallies):
+        dim, imp = _SIDE.pop()
+        t = out[-1]
+        out = (*out[:-1], t._replace(momentum=t.momentum.at[2 * dim].add(imp)))
+    _SIDE.clear()
+    return new_carry, out
 
 
 boundary.apply_faces = shifted_apply_faces
 _COLLIDE = simulate.collide
 simulate.collide = slipped_collide
+_STEP = simulate._step
+simulate._step = slipped_step
+_SIDE = []  # the slip impulse, from the collisions to the same step's tallies (one trace)
 
 
 def capture(state0, obj, key, cfg, scale):
@@ -418,6 +445,19 @@ def report_vel(gate):
                       f"{x.std(ddof=1) / len(x) ** 0.5:.4f}")  # fmt: skip
 
 
+def hit_points(hit_x, hit_v, centre, radius):
+    """The hit points relative to the centre: the dumps' hit_x is the END-of-step position, so
+    trace back along the outgoing flight to the circle (tally_geom.py: the forward's normals
+    there to 1e-13; the radial projection of hit_x is off by up to 0.03 rad)."""
+    p0 = np.asarray(hit_x, dtype=np.float64) - np.asarray(centre)
+    d = -np.asarray(hit_v, dtype=np.float64)[:, :2]
+    a = np.sum(d * d, axis=1)
+    b = 2.0 * np.sum(p0 * d, axis=1)
+    c = np.sum(p0 * p0, axis=1) - radius**2
+    t = (-b - np.sqrt(np.maximum(b * b - 4.0 * a * c, 0.0))) / (2.0 * a)
+    return p0 + np.maximum(t, 0.0)[:, None] * d
+
+
 def vgas_prediction():
     """The adjoint's pathwise_v on vgas's dv (the circle's linear rotation, ``|omega| <=
     OMEGA``) from the c10_spec dumps: production's hit_gv, mean over seeds."""
@@ -427,10 +467,9 @@ def vgas_prediction():
     out = []
     for _seed, path in lab.seed_files(lab.CASES["spec"]):
         meta = json.loads(path.with_suffix(".json").read_text())
-        z = lab.load(path, ("hit_x", "hit_v_pre", "hit_gv"))
+        z = lab.load(path, ("hit_x", "hit_v", "hit_v_pre", "hit_gv"))
         gv = z["hit_gv"][meta["variants"].index(lab.BASE_VARIANT)][:, :2]
-        p = z["hit_x"] - np.asarray(CENTRE)
-        p = p / np.linalg.norm(p, axis=1, keepdims=True) * RADIUS
+        p = hit_points(z["hit_x"], z["hit_v"], CENTRE, RADIUS)
         v = z["hit_v_pre"][:, :2].astype(float)
         n0 = p / RADIUS
         vn = np.sum(v * n0, axis=1)
@@ -443,8 +482,13 @@ def vgas_prediction():
 
 
 def report_vslip(gate):
-    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"vslip_{gate}_s*.jsonl"))
-            for line in p.read_text().splitlines()]  # fmt: skip
+    merged = {}
+    for route in ("vslip", "slipt"):
+        for p in sorted(VG.OUT_DIR.glob(f"{route}_{gate}_s*.jsonl")):
+            for line in p.read_text().splitlines():
+                r = json.loads(line)
+                merged.setdefault(r["seed"], {}).update(r)
+    rows = list(merged.values())
     print(f"{gate}: {len(rows)} seeds; central FDs (J(+eps) - J(-eps)) / 2 eps")
     pv, pv_se = vgas_prediction()
     order = {}
@@ -457,7 +501,7 @@ def report_vslip(gate):
                 if key in rs[0]:
                     order[form, eps] = np.mean([r[key] for r in rs])
             order[form, 0.0] = np.mean([r[f"radius_order_{form}"] for r in rs])
-    for kind in ("vgas_radius", "slip_radius"):
+    for kind in ("vgas_radius", "slip_radius", "slipt_radius"):
         for eps in (0.1, 0.05):
             a, b = f"j_{kind}_{eps}", f"j_{kind}_{-eps}"
             x = np.array([(r[a] - r[b]) / (2 * eps) for r in rows if a in r and b in r])

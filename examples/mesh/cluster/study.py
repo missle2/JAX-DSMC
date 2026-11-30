@@ -1685,6 +1685,16 @@ def _vslip_jobs(gpus_per_node: int) -> dict[str, str]:
     return {f"vslip_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 1024, 16)}
 
 
+def _slipt_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``slipt`` (2026-11-30): vslip's first 14 jobs (seeds 0-223) ran the hit-slip route
+    without the slipped colliders' wall impulse (an artefact, -0.20 / -0.30); the fixed route
+    (``slipt_``, the impulse tallied) on those seeds -- the later vslip jobs run it already.
+    ``shift_fd.py --route slipt``, 4 captures per seed.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/shift_fd.py --gate c10_spec --route slipt"
+    return {f"slipt_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 224, 16)}
+
+
 def _specsil_jobs(gpus_per_node: int) -> dict[str, str]:
     """``specsil`` (2026-11-30): the silhouette band term on c10_spec's specular wall (band 0.03
     as the diffuse walls, and 0.06), off in production since theory puts it at O(delta^3/2)
@@ -2086,6 +2096,7 @@ NEW_GROUPS = {
     "swh": _swh_jobs,
     "specsil": _specsil_jobs,
     "vslip": _vslip_jobs,
+    "slipt": _slipt_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,

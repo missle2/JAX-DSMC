@@ -7,6 +7,11 @@ dv.  Price it with the adjoint itself: sum over hits of (tally weight . -dv(eps)
 / eps, the tally weight calibrated so that hit_dv reproduces pathwise_tally.
 
     python3 scratch/fitgate/vel_pred.py
+
+2026-11-30: the hit points were hit_x's radial projection, but hit_x is the END-of-step
+position (tally_geom.py); traced back along the outgoing flight, the circle's linear dv IS
+hit_dv (tally 0.6293 vs 0.6289: the "8 % smaller" was the wrong point), and velfd against
+its own pricing reads FD - adjoint -0.006 / +0.008 / +0.022 at eps 0.2 / 0.1 / 0.05 (1-1.6 se).
 """
 
 import json
@@ -20,6 +25,19 @@ import lab  # noqa: E402
 import vel_nonlin as VN  # noqa: E402
 
 FD = {0.2: (0.5004, 0.0035), 0.1: (0.5429, 0.0080), 0.05: (0.5736, 0.0140)}  # velfd radius
+
+
+def hit_points(hit_x, hit_v, centre, radius):
+    """The hit points relative to the centre: the dumps' hit_x is the END-of-step position, so
+    trace back along the outgoing flight to the circle (tally_geom.py: the forward's normals
+    there to 1e-13; the radial projection of hit_x is off by up to 0.03 rad)."""
+    p0 = np.asarray(hit_x, dtype=np.float64) - np.asarray(centre)
+    d = -np.asarray(hit_v, dtype=np.float64)[:, :2]
+    a = np.sum(d * d, axis=1)
+    b = 2.0 * np.sum(p0 * d, axis=1)
+    c = np.sum(p0 * p0, axis=1) - radius**2
+    t = (-b - np.sqrt(np.maximum(b * b - 4.0 * a * c, 0.0))) / (2.0 * a)
+    return p0 + np.maximum(t, 0.0)[:, None] * d
 
 
 def dv_circle(p_h, v, eps):
@@ -50,8 +68,7 @@ def main():
         dv_adj = z["hit_dv"][i]
         gv = z["hit_gv"][prod][:, :2]
         ctl = terms["pathwise_tally"] / np.sum(-dv_adj[:, 0])
-        p_h = z["hit_x"] - VN.CENTRE
-        p_h = p_h / np.linalg.norm(p_h, axis=1, keepdims=True) * VN.RADIUS
+        p_h = hit_points(z["hit_x"], z["hit_v"], VN.CENTRE, VN.RADIUS)
         v = z["hit_v_pre"][:, :2].astype(float)
         keep = -np.sum(v * p_h, axis=1) > 0
         row = [terms["pathwise_tally"], np.sum(gv * dv_adj[:, :2])]
