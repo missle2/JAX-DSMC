@@ -1645,6 +1645,18 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _volh2_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``volh2`` (2026-11-29): swh put the switched FD flat in h (radius 0.534 / 0.536 / 0.529
+    at h 0.1 / 0.05 / 0.025), so c10_spec's last ~0.025 of radius excess is real; with the
+    shift route over-priced 0.022 and the velocity route closed, it is the volume channel
+    (true ~ -0.10 against the adjoint's -0.077) or the hit-slip term.  ``pulse_fd.py --volume
+    --fine``: the volume channel at h 0.05 / 0.025 (+ big cells at 0.05), seeds 32-543;
+    ~8 capture forwards (~110 s) per seed.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/pulse_fd.py --volume --fine --gate c10_spec"
+    return {f"volh2_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(32, 544, 16)}
+
+
 def _swh_jobs(gpus_per_node: int) -> dict[str, str]:
     """``swh`` (2026-11-29): shiftw put the shift route's over-price at 0.022 +- 0.003 of
     c10_spec's 0.047 radius excess (flat in eps), velfd closed the velocity route, and the
@@ -2046,6 +2058,7 @@ NEW_GROUPS = {
     "velfd": _velfd_jobs,
     "shiftw": _shiftw_jobs,
     "swh": _swh_jobs,
+    "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,

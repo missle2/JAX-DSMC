@@ -33,7 +33,12 @@ R +- h with the forward's volumes V(R +- h) against the frozen ones -- the same 
 paired difference d(+-h) perturbs only the cut cells' collision rates and stays low-noise --
 at h 0.1, 0.05, 0.025, and at 0.1 with only the big cells (V0 >= F / 2) real.  The volume
 channel (d+ - d-) / 2h against the adjoint's sum_c wv_c (V+ - V-) / (2 h V0) on the same
-cells.  Rows to ``volh_<gate>_s<a>-<b>.jsonl``.
+cells.  Rows to ``volh_<gate>_s<a>-<b>.jsonl``.  ``--fine`` (volh2, 2026-11-29): h 0.05 / 0.025
+(and the big cells at 0.05) only, on 512 more seeds -- with the shift route measured (over
+0.022), the velocity route closed and the switched FD flat in h (0.534 / 0.536 / 0.529 at h
+0.1 / 0.05 / 0.025), the radius's last ~0.025 is the volume channel (true ~ -0.10) or the
+hit-slip; volh's -0.081 +- 0.014 cannot tell.  Rows to ``volh2_<gate>_s<a>-<b>.jsonl``; the
+report pools both.
 
 volh result (32 / 16 seeds): the radius volume channel -0.110 +- 0.009 (h 0.1), -0.081 +- 0.014
 (0.05), -0.065 +- 0.034 (0.025) against -0.077 -- the h 0.1 excess is the small cells' curvature
@@ -150,6 +155,9 @@ def run_seed(cfg, parameter, p0, h, key, vols):
 
 # (h, cells with the forward's volumes; the rest frozen)
 VOL_RUNS = ((0.1, "all"), (0.05, "all"), (0.025, "all"), (0.1, "big"))
+# volh2 (--fine): the volume channel at h 0.05 / 0.025 on 512 more seeds, the big cells at 0.05
+FINE_RUNS = ((0.05, "all"), (0.025, "all"), (0.05, "big"))
+ALL_RUNS = (*VOL_RUNS, (0.05, "big"))
 
 
 def capture_objective(state0, obj, key, cfg, scale):
@@ -158,12 +166,12 @@ def capture_objective(state0, obj, key, cfg, scale):
     return float(t[cfg["steps"] - cfg["window"] :].sum() * scale)
 
 
-def volume_sets(cfg, parameter, p0):
+def volume_sets(cfg, parameter, p0, runs=VOL_RUNS):
     """``{(h, kind, s): volume}``: ``kind`` "frozen", "all" or "big"."""
     v0 = jnp.asarray(EM.build(cfg, parameter, p0, 1)[0].volume)
     big = v0 >= 0.5 * v0.max()
     out = {}
-    for h in sorted({h for h, _k in VOL_RUNS}):
+    for h in sorted({h for h, _k in runs}):
         for s in (1, -1):
             vs = jnp.asarray(EM.build(cfg, parameter, p0 + s * h, 1)[0].volume)
             frozen = jnp.where(v0 > 0.0, v0, vs)
@@ -173,19 +181,19 @@ def volume_sets(cfg, parameter, p0):
     return out
 
 
-def run_volume_seed(cfg, parameter, p0, key, vols):
+def run_volume_seed(cfg, parameter, p0, key, vols, runs=VOL_RUNS):
     nominal = objects(cfg, parameter, p0)
     scale = float(nominal[0][2].fnum[0]) / (cfg["window"] * float(nominal[0][2].dt))
     state0 = initial(cfg, parameter, p0, key, cfg["warmup"])
     row = {"objective": capture_objective(state0, nominal, key, cfg, scale)}
     js = {}
-    for h, kind in (*((h, "frozen") for h in sorted({h for h, _k in VOL_RUNS})), *VOL_RUNS):
+    for h, kind in (*((h, "frozen") for h in sorted({h for h, _k in runs})), *runs):
         for s in (1, -1):
             obj = objects(cfg, parameter, p0 + s * h, vols[h, kind, s])
             js[h, kind, s] = capture_objective(state0, obj, key, cfg, scale)
         row[f"j_{kind}_{h}"] = [js[h, kind, 1], js[h, kind, -1]]
         row[f"fd_{kind}_{h}"] = (js[h, kind, 1] - js[h, kind, -1]) / (2 * h)
-    for h, kind in VOL_RUNS:
+    for h, kind in runs:
         d = [js[h, kind, s] - js[h, "frozen", s] for s in (1, -1)]
         row[f"d_{kind}_{h}"] = d
         row[f"vch_{kind}_{h}"] = (d[0] - d[1]) / (2 * h)
@@ -193,28 +201,32 @@ def run_volume_seed(cfg, parameter, p0, key, vols):
 
 
 def report_volume(gate):
-    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"volh_{gate}_s*.jsonl"))
-            for line in p.read_text().splitlines()]  # fmt: skip
+    paths = sorted(VG.OUT_DIR.glob(f"volh_{gate}_s*.jsonl"))
+    paths += sorted(VG.OUT_DIR.glob(f"volh2_{gate}_s*.jsonl"))
+    rows = [json.loads(line) for p in paths for line in p.read_text().splitlines()]
     cfg, parameter, _f, _s, _r = V.gate_config(gate)
     p0 = float(EM.nominal(cfg, parameter))
-    vols = volume_sets(cfg, parameter, p0)
+    vols = volume_sets(cfg, parameter, p0, ALL_RUNS)
     v0 = np.asarray(EM.build(cfg, parameter, p0, 1)[0].volume)
     wv = np.mean([np.load(p)["wv"] for p in
                   VG.OUT_DIR.glob("ratemap_c10_spec_near1-near2_s*.npz")], axis=0)  # fmt: skip
     safe = np.where(v0 > 0.0, v0, 1.0)
     print(f"{gate} {parameter}: {len(rows)} seeds; volume channel (d+ - d-) / 2h vs adjoint")
-    for h, kind in VOL_RUNS:
+    for h, kind in ALL_RUNS:
+        sub = [r for r in rows if f"vch_{kind}_{h}" in r]
+        if len(sub) < 2:
+            continue
         dv = (np.asarray(vols[h, kind, 1]) - np.asarray(vols[h, kind, -1])) / (2 * h)
         ad = float(np.sum(np.where(v0 > 0.0, wv * dv / safe, 0.0)))
-        x = np.array([r[f"vch_{kind}_{h}"] for r in rows])
-        d = np.array([r[f"d_{kind}_{h}"] for r in rows])
+        x = np.array([r[f"vch_{kind}_{h}"] for r in sub])
+        d = np.array([r[f"d_{kind}_{h}"] for r in sub])
         se = x.std(ddof=1) / len(x) ** 0.5
-        print(f"  h {h:5.3f} {kind:4s}: FD {x.mean():+.4f} +- {se:.4f}  adjoint {ad:+.4f}  "
+        print(f"  h {h:5.3f} {kind:4s} ({len(x)} seeds): FD {x.mean():+.4f} +- {se:.4f}  adjoint {ad:+.4f}  "
               f"(d+ {d[:, 0].mean():+.5f}, d- {d[:, 1].mean():+.5f}; linear "
               f"{h * ad:+.5f} / {-h * ad:+.5f})")  # fmt: skip
-    for h in sorted({h for h, _k in VOL_RUNS}):
+    for h in sorted({h for h, _k in ALL_RUNS}):
         for kind in ("frozen", "all"):
-            x = np.array([r[f"fd_{kind}_{h}"] for r in rows])
+            x = np.array([r[f"fd_{kind}_{h}"] for r in rows if f"fd_{kind}_{h}" in r])
             print(f"  total FD h {h:5.3f} {kind:6s}: {x.mean():+.4f} +- "
                   f"{x.std(ddof=1) / len(x) ** 0.5:.4f}")  # fmt: skip
 
@@ -271,6 +283,7 @@ def main():
     ap.add_argument("--seeds", type=int, nargs=2, help="first, end (exclusive)")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--volume", action="store_true", help="the volh gate")
+    ap.add_argument("--fine", action="store_true", help="volh2: h 0.05 / 0.025 only")
     args = ap.parse_args()
     if args.report:
         return report_volume(args.gate) if args.volume else report(args.gate)
@@ -278,10 +291,11 @@ def main():
     h = fd_steps[0]
     p0 = float(EM.nominal(cfg, parameter))
     if args.volume:
-        vols = volume_sets(cfg, parameter, p0)
+        runs = FINE_RUNS if args.fine else VOL_RUNS
+        vols = volume_sets(cfg, parameter, p0, runs)
     else:
         vols = frozen_volumes(cfg, parameter, p0, h)
-    prefix = "volh" if args.volume else "pulse"
+    prefix = ("volh2" if args.fine else "volh") if args.volume else "pulse"
     out = VG.OUT_DIR / f"{prefix}_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
     done = set()
     if out.exists():
@@ -293,7 +307,7 @@ def main():
         row = {"gate": args.gate, "parameter": parameter, "seed": seed, "h": h}
         key = jax.random.key(seed_start + seed)
         if args.volume:
-            row |= run_volume_seed(cfg, parameter, p0, key, vols)
+            row |= run_volume_seed(cfg, parameter, p0, key, vols, runs)
         else:
             row |= run_seed(cfg, parameter, p0, h, key, vols)
         row["seconds"] = time.time() - t0
