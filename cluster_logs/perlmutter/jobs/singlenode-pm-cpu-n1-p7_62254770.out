@@ -1,0 +1,14 @@
+[runtime] pm-cpu on nid006663: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T15:46:48-08:00] job 62254770 singlenode-pm-cpu-n1-p7: 1 node(s) nid006663...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/singlenode-pm-cpu-n1-p7.f1f6bab1.plan: 2 runs
+[2026-11-29T15:46:48-08:00] run 1: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=1758 timeout 1818  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 4M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax sphere 4000000 start (process 0)
+{"deck": "sphere", "particles": 4000000, "procs": 128, "loop_time": 81.03810482495464, "mpsps": 48.99391146394843, "compile_s": 6.339576206053607}
+{"deck": "sphere", "particles": 4000000, "procs": 128, "loop_time": 80.56827520101797, "mpsps": 49.274653008208375, "compile_s": 0.0}
+[2026-11-29T15:52:24-08:00] run 1 done in 336 s
+[2026-11-29T15:52:24-08:00] run 2: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=2166 timeout 2226  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 8M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax sphere 8000000 start (process 0)
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 136.2854269449599, "mpsps": 58.25719030991098, "compile_s": 6.520827017026022}
+{"deck": "sphere", "particles": 8000000, "procs": 128, "loop_time": 133.98975543898996, "mpsps": 59.25760315022971, "compile_s": 0.0}
+[2026-11-29T16:01:40-08:00] run 2 done in 556 s
+[2026-11-29T16:01:40-08:00] 2 runs, 0 failed, 0 skipped

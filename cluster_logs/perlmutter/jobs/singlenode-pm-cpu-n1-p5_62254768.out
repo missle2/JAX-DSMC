@@ -1,0 +1,38 @@
+[runtime] pm-cpu on nid004174: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T15:16:35-08:00] job 62254768 singlenode-pm-cpu-n1-p5: 1 node(s) nid004174...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/singlenode-pm-cpu-n1-p5.2664c7a3.plan: 4 runs
+[2026-11-29T15:16:35-08:00] run 1: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=2606 timeout 2666  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 512M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 512000000 start (process 0)
+{"deck": "free", "particles": 512000000, "procs": 128, "loop_time": 190.77445950591937, "mpsps": 268.37974083428793, "compile_s": 1.1904666861519217}
+{"deck": "free", "particles": 512000000, "procs": 128, "loop_time": 190.9788599460153, "mpsps": 268.09249994723444, "compile_s": 0.0}
+[2026-11-29T15:27:25-08:00] run 1 done in 650 s
+[2026-11-29T15:27:25-08:00] run 2: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=550 timeout 610  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 1M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax collide 1000000 start (process 0)
+Traceback (most recent call last):
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 400, in <module>
+    main()
+    ~~~~^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 394, in main
+    run_jax(a)
+    ~~~~~~~^^^
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/bench/run_bench.py", line 282, in run_jax
+    res = driver.run_deck_decomposed(deck, nrank, seed=12345 + rep, log=buf, headroom=a.headroom, **overrides)
+  File "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/driver.py", line 321, in run_deck_decomposed
+    raise RuntimeError(f"capacity/buffer overflow: {int(stats['overflow'].sum())} particles lost")
+RuntimeError: capacity/buffer overflow: 300 particles lost
+srun: error: nid004174: task 0: Exited with exit code 1
+srun: Terminating StepId=62254768.1
+[2026-11-29T15:27:35-08:00] run 2 FAILED (jax, exit 1)
+[2026-11-29T15:27:35-08:00] run 2 done in 10 s
+[2026-11-29T15:27:35-08:00] run 3: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=561 timeout 621  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 2M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax collide 2000000 start (process 0)
+{"deck": "collide", "particles": 2000000, "procs": 128, "loop_time": 4.5818384839221835, "mpsps": 43.650600234339635, "compile_s": 2.8308748638955876}
+{"deck": "collide", "particles": 2000000, "procs": 128, "loop_time": 4.528800028027035, "mpsps": 44.16180859439044, "compile_s": 0.0}
+[2026-11-29T15:28:00-08:00] run 3 done in 25 s
+[2026-11-29T15:28:00-08:00] run 4: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=582 timeout 642  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 4M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax collide 4000000 start (process 0)
+{"deck": "collide", "particles": 4000000, "procs": 128, "loop_time": 6.499922247952782, "mpsps": 61.539197661323435, "compile_s": 2.6569912809645757}
+{"deck": "collide", "particles": 4000000, "procs": 128, "loop_time": 6.314622528967448, "mpsps": 63.34503735814072, "compile_s": 0.0}
+[2026-11-29T15:28:33-08:00] run 4 done in 34 s
+[2026-11-29T15:28:34-08:00] 4 runs, 1 failed, 0 skipped
+JOB FAILED: runs 2 failed; 0 skipped -- see the FAILED lines above

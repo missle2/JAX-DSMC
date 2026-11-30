@@ -1,0 +1,24 @@
+[runtime] pm-gpu on nid001897: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-11-29T14:15:50-08:00] job 62255270 single1-pm-gpu-n1-p2: 1 node(s) nid001897...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/single1-pm-gpu-n1-p2.c96359af.plan: 4 runs
+[2026-11-29T14:15:50-08:00] run 1: BENCH_DUMP_AFTER=735 timeout 795  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 32768K --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+[run_bench] jax collide 32768000 start (process 0)
+{"deck": "collide", "particles": 32768000, "procs": 1, "loop_time": 15.384860576945357, "mpsps": 2129.8860549379147, "compile_s": 0.9742078550625592}
+{"deck": "collide", "particles": 32768000, "procs": 1, "loop_time": 15.37307874695398, "mpsps": 2131.518386093784, "compile_s": 0.0}
+[2026-11-29T14:16:32-08:00] run 1 done in 42 s
+[2026-11-29T14:16:32-08:00] run 2: BENCH_DUMP_AFTER=930 timeout 990  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck collide --particles 65536K --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 2 --steps 1000 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+[run_bench] jax collide 65536000 start (process 0)
+{"deck": "collide", "particles": 65536000, "procs": 1, "loop_time": 30.169086206005886, "mpsps": 2172.28985831707, "compile_s": 1.1300811159890145}
+{"deck": "collide", "particles": 65536000, "procs": 1, "loop_time": 30.190920830937102, "mpsps": 2170.718818647103, "compile_s": 0.0}
+[2026-11-29T14:17:47-08:00] run 2 done in 75 s
+[2026-11-29T14:17:47-08:00] run 3: BENCH_DUMP_AFTER=911 timeout 971  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 32768K --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 32768000 start (process 0)
+{"deck": "sphere", "particles": 32768000, "procs": 1, "loop_time": 26.405955722904764, "mpsps": 1230.9822143950898, "compile_s": 5.376146050984971}
+{"deck": "sphere", "particles": 32768000, "procs": 1, "loop_time": 26.452242911909707, "mpsps": 1228.8066463492694, "compile_s": 0.0}
+[2026-11-29T14:19:44-08:00] run 3 done in 117 s
+[2026-11-29T14:19:44-08:00] run 4: BENCH_DUMP_AFTER=1283 timeout 1343  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck sphere --particles 65536K --machine "${MACHINE}" --variant jax_cprefix_sortpairs --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --set sort=full
+[run_bench] jax sphere 65536000 start (process 0)
+{"deck": "sphere", "particles": 65536000, "procs": 1, "loop_time": 47.66364301496651, "mpsps": 1363.7184095556836, "compile_s": 5.5308975130319595}
+{"deck": "sphere", "particles": 65536000, "procs": 1, "loop_time": 47.696255179937, "mpsps": 1362.7707487471946, "compile_s": 0.0}
+[2026-11-29T14:23:07-08:00] run 4 done in 203 s
+[2026-11-29T14:23:07-08:00] 4 runs, 0 failed, 0 skipped

@@ -1,0 +1,9 @@
+[runtime] pm-cpu on nid004142: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T15:16:33-08:00] job 62254767 singlenode-pm-cpu-n1-p4: 1 node(s) nid004142...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/singlenode-pm-cpu-n1-p4.7ba29251.plan: 1 runs
+[2026-11-29T15:16:33-08:00] run 1: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=1573 timeout 1633  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 256M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 256000000 start (process 0)
+{"deck": "free", "particles": 256000000, "procs": 128, "loop_time": 112.46145862306003, "mpsps": 227.63354053413252, "compile_s": 1.1971356499707326}
+{"deck": "free", "particles": 256000000, "procs": 128, "loop_time": 102.78361130005214, "mpsps": 249.0669443912311, "compile_s": 0.0}
+[2026-11-29T15:23:01-08:00] run 1 done in 388 s
+[2026-11-29T15:23:01-08:00] 1 runs, 0 failed, 0 skipped

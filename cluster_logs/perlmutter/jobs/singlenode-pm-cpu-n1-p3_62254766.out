@@ -1,0 +1,24 @@
+[runtime] pm-cpu on nid007123: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T14:47:56-08:00] job 62254766 singlenode-pm-cpu-n1-p3: 1 node(s) nid007123...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/singlenode-pm-cpu-n1-p3.15726811.plan: 4 runs
+[2026-11-29T14:47:56-08:00] run 1: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=678 timeout 738  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 16M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 16000000 start (process 0)
+{"deck": "free", "particles": 16000000, "procs": 128, "loop_time": 13.61635425593704, "mpsps": 117.50575594068167, "compile_s": 1.1625028779963031}
+{"deck": "free", "particles": 16000000, "procs": 128, "loop_time": 13.366502757067792, "mpsps": 119.70221598570124, "compile_s": 0.0}
+[2026-11-29T14:48:57-08:00] run 1 done in 61 s
+[2026-11-29T14:48:57-08:00] run 2: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=828 timeout 888  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 32M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 32000000 start (process 0)
+{"deck": "free", "particles": 32000000, "procs": 128, "loop_time": 22.414079100009985, "mpsps": 142.76740907899153, "compile_s": 1.1869964599609375}
+{"deck": "free", "particles": 32000000, "procs": 128, "loop_time": 22.190273635904305, "mpsps": 144.20732490753682, "compile_s": 0.0}
+[2026-11-29T14:50:31-08:00] run 2 done in 94 s
+[2026-11-29T14:50:31-08:00] run 3: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=924 timeout 984  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 64M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 64000000 start (process 0)
+{"deck": "free", "particles": 64000000, "procs": 128, "loop_time": 36.63880239496939, "mpsps": 174.67819856684883, "compile_s": 1.202640529954806}
+{"deck": "free", "particles": 64000000, "procs": 128, "loop_time": 36.395810746005736, "mpsps": 175.84441365143567, "compile_s": 0.0}
+[2026-11-29T14:52:55-08:00] run 3 done in 144 s
+[2026-11-29T14:52:55-08:00] run 4: XLA_FLAGS=--xla_force_host_platform_device_count=128 BENCH_DUMP_AFTER=1113 timeout 1173  $(pf_launch 1 1 bind) python3 bench/run_bench.py jax --deck free --particles 128M --machine "${MACHINE}" --variant jaxcpu_cprefix --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 128000000 start (process 0)
+{"deck": "free", "particles": 128000000, "procs": 128, "loop_time": 61.462950013927184, "mpsps": 208.25554251951112, "compile_s": 1.2251693239668384}
+{"deck": "free", "particles": 128000000, "procs": 128, "loop_time": 59.348662542994134, "mpsps": 215.67461593135744, "compile_s": 0.0}
+[2026-11-29T14:56:42-08:00] run 4 done in 228 s
+[2026-11-29T14:56:43-08:00] 4 runs, 0 failed, 0 skipped

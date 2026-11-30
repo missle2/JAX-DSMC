@@ -1,0 +1,29 @@
+[runtime] pm-cpu on nid006889: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T14:25:31-08:00] job 62254762 single1-pm-cpu-n1-p4: 1 node(s) nid006889...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/single1-pm-cpu-n1-p4.fde5528e.plan: 5 runs
+[2026-11-29T14:25:31-08:00] run 1: XLA_FLAGS=--xla_force_host_platform_device_count=1 BENCH_DUMP_AFTER=568 timeout 628  $(pf_launch 1 1 core) python3 bench/run_bench.py jax --deck collide --particles 512K --machine "${MACHINE}" --variant jaxcpu_cprefix_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax collide 512000 start (process 0)
+{"deck": "collide", "particles": 512000, "procs": 1, "loop_time": 3.536050033988431, "mpsps": 14.479433126756348, "compile_s": 6.988252418930642}
+{"deck": "collide", "particles": 512000, "procs": 1, "loop_time": 3.5304463519714773, "mpsps": 14.502415529245704, "compile_s": 0.0}
+[2026-11-29T14:25:57-08:00] run 1 done in 26 s
+[2026-11-29T14:25:57-08:00] run 2: XLA_FLAGS=--xla_force_host_platform_device_count=1 BENCH_DUMP_AFTER=602 timeout 662  $(pf_launch 1 1 core) python3 bench/run_bench.py jax --deck collide --particles 1024K --machine "${MACHINE}" --variant jaxcpu_cprefix_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax collide 1024000 start (process 0)
+{"deck": "collide", "particles": 1024000, "procs": 1, "loop_time": 7.885935508063994, "mpsps": 12.985142966904546, "compile_s": 8.223433531005867}
+{"deck": "collide", "particles": 1024000, "procs": 1, "loop_time": 7.879451201995835, "mpsps": 12.995828944795353, "compile_s": 0.0}
+[2026-11-29T14:26:45-08:00] run 2 done in 48 s
+[2026-11-29T14:26:45-08:00] run 3: XLA_FLAGS=--xla_force_host_platform_device_count=1 BENCH_DUMP_AFTER=670 timeout 730  $(pf_launch 1 1 core) python3 bench/run_bench.py jax --deck collide --particles 2048K --machine "${MACHINE}" --variant jaxcpu_cprefix_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax collide 2048000 start (process 0)
+{"deck": "collide", "particles": 2048000, "procs": 1, "loop_time": 16.426200376008637, "mpsps": 12.467886383458563, "compile_s": 8.428258516010828}
+{"deck": "collide", "particles": 2048000, "procs": 1, "loop_time": 16.457407818059437, "mpsps": 12.44424409142149, "compile_s": 0.0}
+[2026-11-29T14:28:15-08:00] run 3 done in 90 s
+[2026-11-29T14:28:15-08:00] run 4: XLA_FLAGS=--xla_force_host_platform_device_count=1 BENCH_DUMP_AFTER=801 timeout 861  $(pf_launch 1 1 core) python3 bench/run_bench.py jax --deck collide --particles 4096K --machine "${MACHINE}" --variant jaxcpu_cprefix_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax collide 4096000 start (process 0)
+{"deck": "collide", "particles": 4096000, "procs": 1, "loop_time": 33.42188008793164, "mpsps": 12.255444604623039, "compile_s": 9.648107680026442}
+{"deck": "collide", "particles": 4096000, "procs": 1, "loop_time": 33.27528690698091, "mpsps": 12.309435562344287, "compile_s": 0.0}
+[2026-11-29T14:30:55-08:00] run 4 done in 160 s
+[2026-11-29T14:30:55-08:00] run 5: XLA_FLAGS=--xla_force_host_platform_device_count=1 BENCH_DUMP_AFTER=1072 timeout 1132  $(pf_launch 1 1 core) python3 bench/run_bench.py jax --deck collide --particles 8192K --machine "${MACHINE}" --variant jaxcpu_cprefix_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax collide 8192000 start (process 0)
+{"deck": "collide", "particles": 8192000, "procs": 1, "loop_time": 68.77862867794465, "mpsps": 11.910676553844903, "compile_s": 9.468398589990102}
+{"deck": "collide", "particles": 8192000, "procs": 1, "loop_time": 68.83190722006839, "mpsps": 11.901457232339435, "compile_s": 0.0}
+[2026-11-29T14:36:09-08:00] run 5 done in 314 s
+[2026-11-29T14:36:09-08:00] 5 runs, 0 failed, 0 skipped

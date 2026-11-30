@@ -1,0 +1,36 @@
+[runtime] pm-cpu on nid006876: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-cpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-default/spa
+[2026-11-29T14:08:53-08:00] job 62254760 single1-pm-cpu-n1-p2: 1 node(s) nid006876...
+plan /global/u1/a/aajain/JAX-DSMC-sparta/bench/plans/pm-cpu/single1-pm-cpu-n1-p2.e08c213e.plan: 6 runs
+[2026-11-29T14:08:53-08:00] run 1: OMP_NUM_THREADS=1 timeout 990  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 8192K --machine "${MACHINE}" --variant mpi_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 core)" --accel ''
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 2 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi_core.8192K.1 -screen none -v x 80 -v y 80 -v z 128 -v statsevery 100 -v seed 12345
+{"deck": "collide", "particles": 8192000, "procs": 1, "loop_time": 81.9885, "mpsps": 9.991645169749416}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 2 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi_core.8192K.1.r1 -screen none -v x 80 -v y 80 -v z 128 -v statsevery 100 -v seed 12346
+{"deck": "collide", "particles": 8192000, "procs": 1, "loop_time": 81.728, "mpsps": 10.023492560689116}
+[2026-11-29T14:14:54-08:00] run 1 done in 361 s
+[2026-11-29T14:14:54-08:00] run 2: OMP_NUM_THREADS=1 timeout 1900  python3 bench/run_bench.py sparta --exe "${SPARTA_BUILD_DIR}/sparta-${PLATFORM}-mpi/spa" --deck collide --particles 16384K --machine "${MACHINE}" --variant mpi_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --procs 1 --launch "$(pf_launch 1 1 core)" --accel ''
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 2 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi_core.16384K.1 -screen none -v x 100 -v y 128 -v z 128 -v statsevery 100 -v seed 12345
+{"deck": "collide", "particles": 16384000, "procs": 1, "loop_time": 194.396, "mpsps": 8.4281569579621}
++ srun --mem=0 -N 1 -n 1 --ntasks-per-node=1 -c 2 --cpu-bind=cores /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-cpu-mpi/spa -in /global/u1/a/aajain/JAX-DSMC-sparta/bench/decks/in.collide -log /pscratch/sd/a/aajain/sparta-scaling/results/pm-cpu/logs/log.29Nov26.collide.pm-cpu_mpi_core.16384K.1.r1 -screen none -v x 100 -v y 128 -v z 128 -v statsevery 100 -v seed 12346
+{"deck": "collide", "particles": 16384000, "procs": 1, "loop_time": 193.39, "mpsps": 8.471999586328145}
+[2026-11-29T14:28:52-08:00] run 2 done in 838 s
+[2026-11-29T14:28:52-08:00] run 3: XLA_FLAGS=--xla_force_host_platform_device_count=1 BENCH_DUMP_AFTER=540 timeout 600  $(pf_launch 1 1 core) python3 bench/run_bench.py jax --deck free --particles 32K --machine "${MACHINE}" --variant jaxcpu_cprefix_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 32000 start (process 0)
+{"deck": "free", "particles": 32000, "procs": 1, "loop_time": 0.04295164707582444, "mpsps": 74.50238158157006, "compile_s": 0.7444274550070986}
+{"deck": "free", "particles": 32000, "procs": 1, "loop_time": 0.044264508062042296, "mpsps": 72.29268188217061, "compile_s": 0.0}
+[2026-11-29T14:28:55-08:00] run 3 done in 3 s
+[2026-11-29T14:28:55-08:00] run 4: XLA_FLAGS=--xla_force_host_platform_device_count=1 BENCH_DUMP_AFTER=540 timeout 600  $(pf_launch 1 1 core) python3 bench/run_bench.py jax --deck free --particles 64K --machine "${MACHINE}" --variant jaxcpu_cprefix_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 64000 start (process 0)
+{"deck": "free", "particles": 64000, "procs": 1, "loop_time": 0.08919932798016816, "mpsps": 71.74941947346198, "compile_s": 0.6498707279097289}
+{"deck": "free", "particles": 64000, "procs": 1, "loop_time": 0.0886260240804404, "mpsps": 72.2135520170815, "compile_s": 0.0}
+[2026-11-29T14:28:57-08:00] run 4 done in 2 s
+[2026-11-29T14:28:57-08:00] run 5: XLA_FLAGS=--xla_force_host_platform_device_count=1 BENCH_DUMP_AFTER=541 timeout 601  $(pf_launch 1 1 core) python3 bench/run_bench.py jax --deck free --particles 128K --machine "${MACHINE}" --variant jaxcpu_cprefix_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 128000 start (process 0)
+{"deck": "free", "particles": 128000, "procs": 1, "loop_time": 0.15875622094608843, "mpsps": 80.62676173393366, "compile_s": 0.6487333769910038}
+{"deck": "free", "particles": 128000, "procs": 1, "loop_time": 0.1626853949856013, "mpsps": 78.67946597869391, "compile_s": 0.0}
+[2026-11-29T14:29:01-08:00] run 5 done in 4 s
+[2026-11-29T14:29:01-08:00] run 6: XLA_FLAGS=--xla_force_host_platform_device_count=1 BENCH_DUMP_AFTER=542 timeout 602  $(pf_launch 1 1 core) python3 bench/run_bench.py jax --deck free --particles 256K --machine "${MACHINE}" --variant jaxcpu_cprefix_core --nodes 1 --reps 2 --stats 100 --out "${RESULTS_DIR}" --set collide_mode=prefix --platform cpu
+[run_bench] jax free 256000 start (process 0)
+{"deck": "free", "particles": 256000, "procs": 1, "loop_time": 0.31617671495769173, "mpsps": 80.96737928163239, "compile_s": 0.6388172100996599}
+{"deck": "free", "particles": 256000, "procs": 1, "loop_time": 0.31022277707234025, "mpsps": 82.52134237722457, "compile_s": 0.0}
+[2026-11-29T14:29:04-08:00] run 6 done in 3 s
+[2026-11-29T14:29:04-08:00] 6 runs, 0 failed, 0 skipped
