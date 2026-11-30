@@ -53,6 +53,7 @@ PREFIX_FIX = "Collide prefix mode"  # sparta_jax collide/sphere rows before this
 SECTIONS = ["Move", "Coll", "Sort", "Comm", "Modify", "Output"]
 SEC_RE = re.compile(r"^(Move|Coll|Sort|Comm|Modify|Output)\s*\|\s*([\d.eE+-]+)\s*\|\s*([\d.eE+-]+)")
 SECTION_SIZE = 16_384_000
+UNSUPPORTED = {("alp-mi100", "sphere", "sparta")}  # SPARTA's HIP build aborts (docs/sparta_devs/mi100_bug_report.md)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -198,6 +199,140 @@ def series_file(out, name, pts):
     write(os.path.join(d, f"{name}.csv"), ["x", "y"], sorted(pts))
 
 
+def write_paper_tables(out, peak):
+    """peak_<deck>.csv: one row per GPU (bar charts): idx, gpu, sparta, jax, ratio, prefix flag."""
+    for deck in DECKS:
+        rows = []
+        for i, plat in enumerate(GPUS):
+            s = next((r for r in peak if r[0] == plat and r[2] == deck and r[3] == "sparta"), None)
+            j = next((r for r in peak if r[0] == plat and r[2] == deck and r[3] == "jax"), None)
+            rows.append([i, LABEL[plat], s[4] if s else "nan", j[4] if j else "nan", j[6] if j and j[6] != "" else "nan",
+                         int(bool(j and j[7] == "pre-fix"))])
+        write(os.path.join(out, f"peak_{deck}.csv"), ["idx", "gpu", "sparta", "jax", "ratio", "prefix"], rows)
+
+
+def _num(v, digits=0):
+    if isinstance(v, str):
+        return v
+    if digits == 0:
+        return f"{v:,.0f}".replace(",", "{,}")
+    return f"{v:.{digits}f}"
+
+
+FREE_BYTES = 80  # 6 doubles read + 3 written, the cell read and written (int32)
+BW_MIN_N = 32_768_000
+PEAK_GBS = {"alp-h200": 4800, "alp-rtx6000": 1792, "pm-gpu": 1555, "alp-l40": 864, "alp-mi100": 1229}  # vendor peaks
+PROFILE_DIR = "cluster_logs/perlmutter/results/pm-gpu/profile"  # bench/profile_plan.py, one A100, 4M
+PROFILE_STEPS = {"free": 230, "collide": 230, "sphere": 1200}  # equilibration/first run + 200 timed
+
+
+def profile_numbers():
+    """Kernel launches and GPU kernel time per step (whole profiled run / its steps), one A100, 4M
+    particles, both codes (Nsight Systems; sparta_jax with XLA command buffers off)."""
+    vals = {}
+    for code in CODES:
+        for deck in DECKS:
+            f = os.path.join(matrix.ROOT, PROFILE_DIR, f"{code}_{deck}_4M_cuda_gpu_kern_sum.csv")
+            if not os.path.exists(f):
+                continue
+            with open(f) as fh:
+                k = list(csv.DictReader(fh))
+            n = PROFILE_STEPS[deck]
+            vals[f"prof-{code}-{deck}-launch"] = _num(sum(int(r["Instances"]) for r in k) / n)
+            vals[f"prof-{code}-{deck}-ms"] = _num(sum(float(r["Total Time (ns)"]) for r in k) / n / 1e6, 2)
+    return vals
+
+
+def validation_numbers(out):
+    """bench/validate.py compare on the committed 10K validation rows (8 seeds sparta_jax, 32 seeds
+    serial SPARTA): per-move event rates and z per (deck, quantity) -> validation.csv + macros."""
+    vdir = os.path.join(matrix.ROOT, "bench", "validation")
+    rows_files = [os.path.join(vdir, "sparta_serial_rows.jsonl"), os.path.join(vdir, "jax_laptop_rows.jsonl")]
+    res = subprocess.run([sys.executable, os.path.join(HERE, "validate.py"), "compare", "--rows", *rows_files,
+                          "--out", os.path.join(out, "_validate")], capture_output=True, text=True)
+    vals, table, zmax = {}, [], 0.0
+    for ln in res.stdout.splitlines():
+        m = re.match(r"(\w+)\s+(\d+K)\s+(\w+)\s+([\d.eE+-]+)\s+([\d.eE+-]+)\s+(-?[\d.]+)$", ln.strip())
+        if m:
+            deck, size, q, j, sp, z = m.groups()
+            table.append([deck, size, q, j, sp, z])
+            zmax = max(zmax, abs(float(z)))
+    shutil.rmtree(os.path.join(out, "_validate"), ignore_errors=True)
+    if table:
+        write(os.path.join(out, "validation.csv"), ["deck", "size", "quantity", "jax", "sparta", "z"], table)
+        vals["val-zmax"] = f"{zmax:.2f}"
+        vals["val-n"] = str(len(table))
+    return vals
+
+
+def write_numbers(out, peak, single):
+    """numbers.tex: every number the paper's text quotes, as \\val{key} (key: peak-<platform>-<deck>-<code>,
+    ratio-<platform>-<deck>, eff-<kind>-<platform>-<deck>-<code>-<size>-<nodes>, core-/node-<deck>-<code>)."""
+    vals = {}
+    for r in peak:
+        vals[f"peak-{r[0]}-{r[2]}-{r[3]}"] = _num(r[4])
+        vals[f"peaksize-{r[0]}-{r[2]}-{r[3]}"] = matrix.label(int(r[5]))
+        if r[3] == "jax" and r[6] != "":
+            vals[f"ratio-{r[0]}-{r[2]}"] = _num(r[6], 1)
+    # performance portability (Pennycook, Sewall & Lee 2019): harmonic mean over platforms of the
+    # application efficiency, here each code's best Mpsps / the better of the two codes' best on that
+    # platform; 0 if the code does not run on one of them.  NVIDIA GPUs, and all five GPUs.
+    best = {(r[0], r[2], r[3]): r[4] for r in peak}
+    for deck in DECKS:
+        for tag, plats in (("nvidia", [p for p in GPUS if p != "alp-mi100"]), ("all", GPUS)):
+            for code in CODES:
+                # a missing point is "not yet measured" (no value: the text shows ??), except a
+                # combination known not to run (UNSUPPORTED), whose efficiency is 0
+                if any((pl, deck, c) not in best and (pl, deck, c) not in UNSUPPORTED for pl in plats for c in CODES):
+                    continue
+                effs = []
+                for plat in plats:
+                    top = max([best[k] for k in ((plat, deck, "sparta"), (plat, deck, "jax")) if k in best], default=0)
+                    effs.append(best.get((plat, deck, code), 0.0) / top if top else 0.0)
+                pp = 0.0 if min(effs) == 0 else len(effs) / sum(1 / e for e in effs)
+                vals[f"pp-{tag}-{deck}-{code}"] = _num(pp, 2)
+    # free flight against the memory bound: a free step reads position + velocity + cell and writes
+    # position + cell, at least FREE_BYTES per particle-step; fraction of the GPU's peak bandwidth at
+    # >= BW_MIN_N particles (2.6 GB of state: no cache holds it -- the A100's free peak at 256K
+    # particles is 20 MB, inside its 40 MB L2)
+    for plat in PEAK_GBS:
+        for code in CODES:
+            xs = [r[6] for r in single if r[0] == plat and r[2] == "free" and r[3] == code and r[5] >= BW_MIN_N]
+            if xs:
+                vals[f"bw-{plat}-{code}"] = _num(100 * max(xs) * 1e6 * FREE_BYTES / (PEAK_GBS[plat] * 1e9))
+                vals[f"bwmps-{plat}-{code}"] = _num(max(xs))
+    for k, v in PEAK_GBS.items():
+        vals[f"gbs-{k}"] = _num(v)
+    vals.update(profile_numbers())
+    vals.update(validation_numbers(out))
+    for plat in ("pm-gpu", "pm-cpu"):
+        f = os.path.join(out, f"scaling_{plat}.csv")
+        if os.path.exists(f):
+            with open(f) as fh:
+                for r in csv.DictReader(fh):
+                    size = matrix.label(int(r["size"]))
+                    base = f"{r['kind']}-{plat}-{r['deck']}-{r['code']}-{size}-{r['nodes']}"
+                    vals[f"eff-{base}"] = _num(100 * float(r["efficiency"]))
+                    vals[f"per-{base}"] = _num(float(r["mpsps_per_device"] if plat == "pm-gpu" else r["mpsps_per_node"]))
+    for name in ("cpu_node", "cpu_core"):
+        f = os.path.join(out, f"{name}.csv")
+        if os.path.exists(f):
+            best = {}
+            with open(f) as fh:
+                for r in csv.DictReader(fh):
+                    k = (r["deck"], r["code"])
+                    if k not in best or float(r["mpsps"]) > best[k]:
+                        best[k] = float(r["mpsps"])
+            for (deck, code), v in best.items():
+                vals[f"{name.split('_')[1]}-{deck}-{code}"] = _num(v, 1 if v < 100 else 0)
+    with open(os.path.join(out, "numbers.tex"), "w") as fh:
+        fh.write("% generated by bench/figdata.py -- do not edit\n")
+        fh.write("\\makeatletter\n\\providecommand{\\val}[1]{\\@ifundefined{v@#1}{\\textbf{??}}{\\csname v@#1\\endcsname}}\n")
+        for k in sorted(vals):
+            fh.write(f"\\expandafter\\def\\csname v@{k}\\endcsname{{{vals[k]}}}\n")
+        fh.write("\\makeatother\n")
+
+
 def collect(roots):
     rows = {}
     for plat in list(LABEL):
@@ -284,6 +419,8 @@ def main():
         write(os.path.join(a.out, f"scaling_{plat}.csv"),
               ["platform", "kind", "deck", "code", "variant", "size", "nodes", "reps", "mpsps", "mpsps_per_node",
                "mpsps_per_device", "efficiency", "jax_rev"], out)
+    write_paper_tables(a.out, peak)
+    write_numbers(a.out, peak, single)
     print(f"{len(single)} single-GPU points, {len(peak)} peaks, {len(secs)} section rows -> {a.out}")
     if a.paper:
         os.makedirs(a.paper, exist_ok=True)

@@ -20,8 +20,11 @@ What it does (idempotent: it starts from the clone's git HEAD versions of the fi
   * bench/log.sparta.date=24Sep25.model=...: our logs under the site's naming scheme (paths
     sanitised), linked from the tables;
   * src/bench.rst: our rows in each "performance details" table, the new hardware in "Machines
-    and node hardware", how we built and ran SPARTA in "How to build ...";
-  * bench/repro_2026/: build recipes, the decks we ran and every run command.
+    and node hardware", the build environments in "How to build ...";
+  * bench/in.{free,collide,sphere}.2026 (the decks the commands run) and bench/build_sparta.2026.sh
+    (the build recipe, in place of the site's Makefile.<machine> files).
+  The reproducibility material that does not belong on the site (bench/sparta_site/runs/run_<column>.sh,
+  every run command with its log and value; README_repro.md) is written into this repository.
 
 The values are each point's median over reps of the tuned configuration (bench/figdata.py: the
 same selection as every other figure of the study).  --check verifies a few published values
@@ -237,9 +240,12 @@ def our_points(roots):
 
 
 def xlabel(n):
-    """The site's particle-count labels: K = 1000, M = 1024K (1024000 -> 1M)."""
-    if n >= 1_024_000:
-        return f"{n / 1_024_000:g}M"
+    """Particle-count labels: the site's sizes use K = 1000 and M = 1024K (1024000 -> 1M); our
+    node sweeps double from exactly 10^6, which read as decimal millions (64000000 -> 64M)."""
+    if n >= 1_000_000 and n % 1_000_000 == 0:
+        return f"{n // 1_000_000}M"
+    if n >= 1_024_000 and n % 1_024_000 == 0:
+        return f"{n // 1_024_000}M"
     if n >= 1000:
         return f"{n / 1000:g}K"
     return str(n)
@@ -380,43 +386,40 @@ def insert_details_rows(text, deck, rows):
 
 
 MACHINES_RST = """
-**perlmutter** (NERSC; AMD EPYC CPUs, or AMD EPYC CPUs with NVIDIA A100 GPUs):
+**perlmutter** = AMD EPYC CPUs, or AMD EPYC CPUs with NVIDIA A100 GPUs (NERSC)
 
-* CPU nodes: dual-socket AMD EPYC 7763 (Milan) 2.45 GHz, 128 cores + 2x hyperthreading, 512 GB DDR4
-* GPU nodes: one AMD EPYC 7763, 64 cores, and 4 NVIDIA A100 SXM4 40 GB GPUs (NVLink); the 40 GB nodes only
-* interconnect = HPE Slingshot 11 (Dragonfly)
+* CPU nodes: ~3000 nodes, one node = dual-socket AMD EPYC 7763 (Milan) 2.45 GHz, 128 cores + 2x hyperthreading, 512 GB DDR4
+* GPU nodes: one node = one AMD EPYC 7763 (64 cores) + 4 NVIDIA A100 SXM4 GPUs (40 GB) connected by NVLink; only the 40 GB nodes were used
+* interconnect = HPE Slingshot 11, Dragonfly
 
-**alpine** (CU Boulder Research Computing; single GPUs of shared GPU nodes):
+**alpine** = single NVIDIA GPUs of shared GPU nodes (CU Boulder Research Computing)
 
 * alpine-h200: NVIDIA H200 (141 GB HBM3e)
 * alpine-rtx6000: NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB GDDR7)
 * alpine-l40: NVIDIA L40 (48 GB GDDR6)
-* one GPU per run (Alpine's role in these results is the single-GPU comparison)
+* runs use one GPU (single-GPU results only)
+
 """
 
-HOWTO_RST = f"""
-**Results added in 2026 (perlmutter, alpine):**
+BUILD_MACHINES_RST = f"""**perlmutter**
 
-* SPARTA git {COMMIT[:8]} (version 24 Sep 2025), CMake presets from ``cmake/presets``
-  with the bundled Kokkos 5.0.2: ``kokkos_cuda`` (``Kokkos_ARCH_AMPERE80``, ``HOPPER90``,
-  ``BLACKWELL120``, ``ADA89``), ``kokkos_omp`` and ``mpi`` (``Kokkos_ARCH_ZEN3`` on the CPU nodes), ``-O3``
-* perlmutter: ``PrgEnv-gnu/8.7.0`` (GCC 14), ``cray-mpich/9.1.0``, ``cudatoolkit/13.2``;
-  alpine: ``gcc/14.2.0``, ``openmpi/5.0.6``, CUDA 12.8
-* the build recipes, the input scripts and every run command are in
-  `bench/repro_2026 <bench/repro_2026/README.md>`_; each table links the log file of every point
-* input scripts: ``in.free.2026``, ``in.collide.2026``, ``in.sphere.2026`` are ``bench/in.free``,
-  ``in.collide``, ``in.sphere`` of the SPARTA repository with ``-v seed``, ``-v steps`` (the timed run's
-  length), ``-v statsevery`` and ``-v reorder`` (``global particle/reorder``) added, defaults unchanged
-* GPU runs follow the ``*.gpu.steps`` decks: stats every 100 steps and ``global particle/reorder 10``
-  (for Free too, which made it faster); 1000 timed steps for Free and Collide (the per-step rate after
-  the equilibration does not depend on the run length), the deck's 1000 for Sphere.  CPU runs follow
-  ``in.free`` / ``in.collide`` / ``in.sphere`` above: stats every 100 steps, 100 / 1000 timed steps
-* each value is the median over 2-5 repetitions of the configuration tuned per machine and benchmark
-  (ranks x threads, build, reorder period); the configuration is given with each value
-* sizes: "8M" here is 8.0M particles (an 80x100x100 grid), "1M/node" 1.0M per node, and the node
-  sweeps double from 32K (one GPU) or 1M (a node); the 2017 results used 8.192M (128x80x80) etc.
-* in the plots, the 2026 additions are the square markers
+* GNU 14 compilers (PrgEnv-gnu/8.7.0), Cray MPICH 9.1.0, CUDA 13.2
+* module load PrgEnv-gnu cray-mpich cmake; plus module load cudatoolkit craype-accel-nvidia80 on the GPU nodes
+* build script (CMake presets): `build_sparta.2026.sh <bench/build_sparta.2026.sh>`_
+
+**alpine**
+
+* GNU 14.2.0 compilers, OpenMPI 5.0.6, CUDA 12.8
+* module load gcc/14.2.0 openmpi/5.0.6 cmake
+* build script (CMake presets): `build_sparta.2026.sh <bench/build_sparta.2026.sh>`_
+
 """
+
+
+def section_end(text, next_span):
+    """Index of the "----------" separator that closes the section before <span id="next_span">."""
+    span = text.index(f'<span id="{next_span}"></span>')
+    return text.rfind("\n----------\n", 0, span)
 
 
 def update_bench_rst(site, details):
@@ -424,15 +427,13 @@ def update_bench_rst(site, details):
     text = open(p).read()
     for deck in DECKS:
         text = insert_details_rows(text, deck, details[deck])
-    m = text.index("Machines and node hardware")
-    nxt = text.index("How to build SPARTA and run the benchmarks", m + 30)
-    # insert before the next section's title block (keep the underline intact)
-    cut = text.rfind("\n\n", m, nxt - 2)
-    text = text[:cut] + "\n" + MACHINES_RST + text[cut:]
-    h = text.index("How to build SPARTA and run the benchmarks", nxt)
-    nxt2 = text.index("How to interpret the plots", h + 30)
-    cut = text.rfind("\n\n", h, nxt2 - 2)
-    text = text[:cut] + "\n" + HOWTO_RST + text[cut:]
+    # machines: at the end of "Machines and node hardware" (the section before #howto)
+    cut = section_end(text, "howto")
+    text = text[:cut].rstrip("\n") + "\n\n" + MACHINES_RST + text[cut:]
+    # how to build: per-machine entries after the last existing one, before "If a specific benchmark"
+    key = "If a specific benchmark requires a build"
+    i = text.index(key, text.index('<span id="howto"></span>'))
+    text = text[:i] + BUILD_MACHINES_RST + text[i:]
     # accelerator-package table: one row per new machine
     acc = re.search(r"^\| Machine +\| Hardware", text, re.M).start()  # the accelerator table's header row
     lines = text[acc:].split("\n")
@@ -440,8 +441,7 @@ def update_bench_rst(site, details):
     while e < len(lines) and (lines[e].startswith("+") or lines[e].startswith("|")):
         e += 1
     start = text.rfind("\n", 0, text.rfind("\n", 0, acc)) + 1  # the table's top border, above the header
-    tbl = text[start:acc] + "\n".join(lines[:e])
-    tlines = tbl.split("\n")
+    tlines = (text[start:acc] + "\n".join(lines[:e])).split("\n")
     t = parse_grid(tlines)
     t += [["perlmutter", "EPYC 7763", "yes", "yes", "no", "no"], ["perlmutter", "A100", "no", "no", "no", "yes"],
           ["alpine", "H200, RTX PRO 6000, L40", "no", "no", "no", "yes"]]
@@ -456,8 +456,9 @@ def update_bench_rst(site, details):
 
 
 def repro(site, all_points, roots):
-    d = os.path.join(site, "bench", "repro_2026")
-    os.makedirs(d, exist_ok=True)
+    d = os.path.join(HERE, "runs")  # in this repository, linked from the PR; not on the site
+    shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(d)
     for deck in DECKS:  # the decks we ran, our header comment replaced by a neutral one
         src = open(os.path.join(BENCH, "decks", f"in.{deck}")).read().split("\n")
         first = next(i for i, ln in enumerate(src) if not ln.startswith("#"))
@@ -476,10 +477,9 @@ def repro(site, all_points, roots):
         fn = "run_" + re.sub(r"[^a-z0-9]+", "_", c.lower()).strip("_") + ".sh"
         with open(os.path.join(d, fn), "w") as fh:
             fh.write("#!/bin/bash\n# Every run behind the column '" + c + "' (one rep each; we ran 2-5 with -v seed 12345, "
-                     "12346, ...).\n# spa = the build of build_sparta.sh for this machine; in.*.2026 from bench/.\n\n"
+                     "12346, ...).\n# spa = the build of ../build_sparta.sh for this machine; in.*.2026 from the site's bench/.\n\n"
                      + "\n\n".join(lines) + "\n")
-    shutil.copy(os.path.join(HERE, "build_sparta.sh"), d)
-    shutil.copy(os.path.join(HERE, "README_repro.md"), os.path.join(d, "README.md"))
+    shutil.copy(os.path.join(HERE, "build_sparta.sh"), os.path.join(site, "bench", "build_sparta.2026.sh"))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -492,7 +492,7 @@ def restore(site):
     have = subprocess.run(["git", "-C", site, "ls-files", *files], capture_output=True, text=True).stdout.split()
     subprocess.run(["git", "-C", site, "checkout", "HEAD", "--", *have], check=True)
     machines = {m for _c, _p, _d, m, _h, _t in COLUMNS}
-    pats = ["bench/repro_2026", f"bench/log.sparta.date={DATE}.*", "bench/in.*.2026"]
+    pats = ["bench/repro_2026", f"bench/log.sparta.date={DATE}.*", "bench/in.*.2026", "bench/build_sparta.2026.sh"]
     pats += [f"{d}/plot_*_{m}_*" for d in ("src/bench", "bench") for m in machines]
     subprocess.run(["git", "-C", site, "clean", "-fdq", "--", *pats], check=True)
 

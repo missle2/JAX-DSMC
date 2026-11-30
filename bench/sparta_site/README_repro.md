@@ -1,6 +1,6 @@
 # Reproducing the 2026 SPARTA benchmark results (perlmutter, alpine)
 
-These are the SPARTA/Kokkos results added to `bench.html` for:
+These are the SPARTA/Kokkos results added to the SPARTA benchmark page (`bench.html`, sparta.github.io) for:
 - NERSC Perlmutter CPU nodes (2x AMD EPYC 7763) and GPU nodes (4x NVIDIA A100 40 GB);
 - single H200, RTX PRO 6000 Blackwell and L40 GPUs on CU Boulder Alpine.
 
@@ -8,11 +8,13 @@ These are the SPARTA/Kokkos results added to `bench.html` for:
 
 | file | what |
 |---|---|
-| `build_sparta.sh` | the build of each machine: modules, CMake preset, Kokkos architecture, flags |
-| `../in.free.2026`, `../in.collide.2026`, `../in.sphere.2026` | the input scripts we ran |
-| `run_<column>.sh` | every run behind a column of the tables: the `srun` line and the log file it produced |
+| `build_sparta.sh` | the build of each machine: modules, CMake preset, Kokkos architecture, flags (on the site as `bench/build_sparta.2026.sh`) |
+| `runs/run_<column>.sh` | every run behind a column of the tables: the `srun` line, the value and the log file it produced |
+| `build_site.py` | the script that added the results to the site's pages and plots |
 
-Every table entry on the site links its log file (`log.sparta.date=24Sep25.model=…`).
+The input scripts are on the site: `bench/in.free.2026`, `bench/in.collide.2026`, `bench/in.sphere.2026`. Every table entry on the site lists its run command and links its log file (`log.sparta.date=24Sep25.model=…`).
+
+The rest of this repository is unrelated to the SPARTA results; only this directory is needed.
 
 ## Input scripts
 
