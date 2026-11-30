@@ -103,9 +103,13 @@ SLIP_EPS = (0.1, -0.1, 0.05, -0.05)
 # artefact (-0.20 / -0.30 at eps 0.1 / 0.05); slipt_ tallies it (``slipped_step``)
 VSLIP = (*(("vgas_radius", e) for e in SLIP_EPS), *(("slipt_radius", e) for e in SLIP_EPS))
 OMEGA = 5.0
+# shiftf (2026-11-30): volh2's frozen wall-only FD falls 0.631 -> 0.605 (paired -0.026 +- 0.006)
+# from h 0.05 to 0.025 while the total stays flat; the shift route at eps 0.05 (2 h of h 0.025),
+# never measured, with 0.1 on the same seeds
+FINE = (("radius", 0.1), ("radius", 0.05))
 ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS, "shift4": WIDE,
           "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2)),
-          "vslip": VSLIP, "slipt": tuple(("slipt_radius", e) for e in SLIP_EPS)}  # fmt: skip
+          "vslip": VSLIP, "slipt": tuple(("slipt_radius", e) for e in SLIP_EPS), "shiftf": FINE}  # fmt: skip
 RADIUS = 3.0  # the circle's (fitlab lab.RADIUS)
 NEWTON = 4
 _ORIGINAL = boundary.apply_faces
@@ -526,9 +530,9 @@ def report_vslip(gate):
 
 
 def shift_rows(gate):
-    """The shift-route rows of every run (routes shift / shift4 / shiftx), merged by seed."""
+    """The shift-route rows of every run (shift / shift4 / shiftx / shiftf), merged by seed."""
     rows = {}
-    for route in ("shift", "shift4", "shiftx"):
+    for route in ("shift", "shift4", "shiftx", "shiftf"):
         for p in sorted(VG.OUT_DIR.glob(f"{route}_{gate}_s*.jsonl")):
             for line in p.read_text().splitlines():
                 r = json.loads(line)
@@ -568,7 +572,7 @@ def report(gate):
                     fd.setdefault(float(k.rsplit("_", 1)[1]), {})[r["seed"]] = v
         for eps in sorted(fd, reverse=True):
             print(f"    eps {eps:4.2f}: FD {_mean_se(list(fd[eps].values()))}")
-        for e1, e2 in ((0.1, 0.2), (0.2, 0.4)):
+        for e1, e2 in ((0.05, 0.1), (0.1, 0.2), (0.2, 0.4)):
             both = sorted(set(fd.get(e1, {})) & set(fd.get(e2, {})))
             if len(both) > 1:
                 x = [(e2 * fd[e1][s] - e1 * fd[e2][s]) / (e2 - e1) for s in both]

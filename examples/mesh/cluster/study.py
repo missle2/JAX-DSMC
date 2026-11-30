@@ -1707,6 +1707,17 @@ def _specsil_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _shiftf_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``shiftf`` (2026-11-30): every wall route closes against its own FD at eps >= 0.1 (sum
+    0.637), but volh2's frozen wall-only FD falls 0.631 -> 0.605 from h 0.05 to 0.025 (the total
+    flat), so a wall route steepens below eps 0.1.  The shift route (the kNN was tuned to its
+    eps >= 0.1 value) at eps 0.1 / 0.05 on 1024 new seeds (192-1215), 3 captures per seed;
+    per-seed sd 0.12 at 0.05 -> +- 0.004.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/shift_fd.py --gate c10_spec --route shiftf"
+    return {f"shiftf_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(192, 1216, 16)}
+
+
 def _shiftw_jobs(gpus_per_node: int) -> dict[str, str]:
     """``shiftw`` (2026-11-29): velfd closed the velocity route (its sqrt(eps) fall is the
     grazing hits' own geometry), so by elimination c10_spec's radius excess is pathwise_x's
@@ -2097,6 +2108,7 @@ NEW_GROUPS = {
     "specsil": _specsil_jobs,
     "vslip": _vslip_jobs,
     "slipt": _slipt_jobs,
+    "shiftf": _shiftf_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
