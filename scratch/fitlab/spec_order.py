@@ -34,6 +34,7 @@ import spec_gv  # noqa: E402
 import virtual_emit as VE  # noqa: E402
 
 D_MAX = 0.3  # the incoming slims' band
+SLIP_EPS = (0.1, 0.05)  # shift_fd.py --route vslip
 CONTROLS = (("radius", "radius"), ("nose", "bump_nose"), ("side", "bump_side"), ("mode2", "mode2"))
 # switched FDs (splitsw / bumpsw: the state at the capture's start held fixed), by case
 FD = {
@@ -104,6 +105,11 @@ def run_seed(case, seed, path, metric):
         for j, form in enumerate(("lin", "mean")):
             jump = c["in"][j] - c["out"][j]
             row[f"{k}_order_{form}"] = float(-np.sum(jump * w[k] / (vn_in * dt)))
+            # shift_fd's slip route at finite eps (radius): the hits within eps / |v_n| of the
+            # step boundary, a share min(1, eps / (|v_n| dt)) of each hit
+            for eps in SLIP_EPS:
+                rate = np.minimum(1.0 / (vn_in * dt), 1.0 / eps)
+                row[f"{k}_order_{form}_e{eps}"] = float(-np.sum(jump * w[k] * rate))
     row["c_in_mean"] = float(np.mean(c["in"][0]))
     row["c_out_mean"] = float(np.mean(c["out"][0]))
     print(f"  {case} seed {seed}: {len(hth)} hits, v_n dt {row['vn_dt_median'] * 1e3:.1f} mm; "

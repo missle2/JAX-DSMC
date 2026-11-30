@@ -63,9 +63,11 @@ radius's 0.047 excess.  eps 0.4 on seeds 0-63, 0.4 / 0.2 / 0.1 on 64-191; ``--re
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 import time
+from pathlib import Path
 
 import jax
 import jax.numpy as jnp
@@ -77,7 +79,7 @@ import variant_gate as V  # noqa: E402
 import volume_gate as VG  # noqa: E402
 
 from examples import ensemble_mesh as EM  # noqa: E402
-from jax_dsmc import boundary  # noqa: E402
+from jax_dsmc import boundary, simulate  # noqa: E402
 from jax_dsmc.mesh import levelset as levelset_mod  # noqa: E402
 
 jax.config.update("jax_enable_x64", True)
@@ -91,8 +93,16 @@ VEL_VARIANTS = tuple((f"vel_{k}", e) for k in ("radius", "nose") for e in (0.2, 
 # shiftw (2026-11-29): the shift route's curvature -- eps 0.4 on routefd's seeds 0-63 (route
 # shift4), all of 0.4 / 0.2 / 0.1 on 128 more (shiftx); the report pools them by seed
 WIDE = (("radius", 0.4), ("nose", 0.4))
+# vslip (2026-11-30): the velocity route's gas response alone (vgas: each hit's v_out turned by
+# eps x the circle's linear rotation rate, hits turning faster than OMEGA per unit wall move
+# left alone, no impulse onto the tally) and the hit-slip alone (slip: the hits within
+# eps / |v_n| of the step boundary collide on the other side of their reflection), central
+SLIP_EPS = (0.1, -0.1, 0.05, -0.05)
+VSLIP = (*(("vgas_radius", e) for e in SLIP_EPS), *(("slip_radius", e) for e in SLIP_EPS))
+OMEGA = 5.0
 ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS, "shift4": WIDE,
-          "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2))}  # fmt: skip
+          "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2)),
+          "vslip": VSLIP}  # fmt: skip
 RADIUS = 3.0  # the circle's (fitlab lab.RADIUS)
 NEWTON = 4
 _ORIGINAL = boundary.apply_faces
@@ -100,7 +110,8 @@ _PATCH = {"eps": 0.0, "kind": "radius"}
 
 
 def weight(kind, theta):
-    kind = kind.removeprefix("pre_").removeprefix("vel_")
+    kind = kind.removeprefix("pre_").removeprefix("vel_").removeprefix("vgas_")
+    kind = kind.removeprefix("slip_")
     if kind == "radius":
         return jnp.ones_like(theta)
     return jnp.maximum(0.0, jnp.cos(theta - EM.BUMP_CENTRES["bump_nose"][0])) ** 4
@@ -120,7 +131,7 @@ def shifted_apply_faces(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     """``boundary.apply_faces`` with the body's hits moved ``eps w`` out along the normal."""
     out = _ORIGINAL(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     eps, mesh = _PATCH["eps"], kw.get("mesh")
-    if eps == 0.0 or mesh is None:
+    if eps == 0.0 or mesh is None or _PATCH["kind"].startswith("slip_"):
         return out
     x, v_new, alive_new = out[0], out[1], out[2]
     phi, g = levelset_mod.value_and_grad(mesh.body, x)
@@ -133,6 +144,8 @@ def shifted_apply_faces(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     hit = alive_new & changed & (phi <= 1.05 * reach + 1e-9)
     if _PATCH["kind"].startswith("vel_"):
         return vel_rotated(out, x_old, v, hit, dt, mass, mesh, kw)
+    if _PATCH["kind"].startswith("vgas_"):
+        return vgas_rotated(out, x_old, v, hit, dt, mesh)
     step = jnp.where(hit, eps * weight(_PATCH["kind"], theta), 0.0)
     return (x + step[:, None] * n, *out[1:])
 
@@ -215,7 +228,98 @@ def vel_rotated(out, x_old, v_in, hit, dt, mass, mesh, kw):
     return (x_new, v_new, *out[2:-1], tallies)
 
 
+def _circle_hit(p0, d):
+    """``(t, ok)``: the first crossing of the circle along ``p0 + t d`` (``p0`` relative to the
+    centre), ``ok`` where the line meets it from outside."""
+    a = jnp.sum(d * d, axis=-1)
+    b = 2.0 * jnp.sum(p0 * d, axis=-1)
+    c = jnp.sum(p0 * p0, axis=-1) - RADIUS**2
+    disc = b * b - 4.0 * a * c
+    ok = (disc > 0.0) & (a > 0.0) & (c > 0.0)
+    t = (-b - jnp.sqrt(jnp.where(ok, disc, 0.0))) / (2.0 * jnp.where(ok, a, 1.0))
+    return t, ok
+
+
+def rotation_rate(p_h, v_in, v_out):
+    """The circle's linear reflection change per unit radius at hit point ``p_h`` (relative to
+    the centre) as a rotation rate of ``v_out`` (in-plane, rad per unit wall move): ``dv =
+    omega z x v_out`` (vel_pred.dv_circle at eps 0; specular dv is normal to v_out)."""
+    n0 = p_h / jnp.linalg.norm(p_h, axis=-1, keepdims=True)
+    vn = jnp.sum(v_in * n0, axis=-1)
+    dp = v_in / jnp.where(vn == 0.0, -1e-300, vn)[:, None]
+    dn = (dp - jnp.sum(dp * n0, axis=-1, keepdims=True) * n0) / RADIUS
+    dv = -2.0 * (jnp.sum(v_in * dn, axis=-1)[:, None] * n0 + vn[:, None] * dn)
+    vo2 = jnp.maximum(jnp.sum(v_out * v_out, axis=-1), 1e-300)
+    return (v_out[:, 0] * dv[:, 1] - v_out[:, 1] * dv[:, 0]) / vo2
+
+
+def vgas_rotated(out, x_old, v_in, hit, dt, mesh):
+    """The hits' ``v_out`` turned in-plane by ``eps omega`` (:func:`rotation_rate`, hits with
+    ``|omega| > OMEGA`` unchanged) -- speed kept, the post-hit flight with the turned velocity,
+    NO impulse onto the tally: the FD is the gas's response to the reflection change alone,
+    the adjoint's pathwise_v on the same dv."""
+    x, v_out = out[0], out[1]
+    dim = x.shape[1]
+    p0 = x_old - jnp.asarray(CENTRE)
+    d = v_in[:, :dim]
+    t_h, ok = _circle_hit(p0, d)
+    ok = hit & ok
+    t_h = jnp.clip(jnp.where(ok, t_h, 0.0), 0.0, dt)
+    p_h = p0 + t_h[:, None] * d
+    om = rotation_rate(p_h, d, v_out[:, :dim])
+    good = ok & jnp.isfinite(om) & (jnp.abs(om) <= OMEGA)
+    ang = jnp.where(good, _PATCH["eps"] * om, 0.0)
+    cs, sn = jnp.cos(ang), jnp.sin(ang)
+    vx = cs * v_out[:, 0] - sn * v_out[:, 1]
+    vy = sn * v_out[:, 0] + cs * v_out[:, 1]
+    v_new = v_out.at[:, 0].set(vx).at[:, 1].set(vy)
+    x_new = x + jnp.clip(dt - t_h, 0.0, dt)[:, None] * (v_new - v_out)[:, :dim]
+    inside = levelset_mod.inside(mesh.body, x_new)
+    x_new = jnp.where(inside[:, None], x, x_new)
+    return (x_new, v_new, *out[2:])
+
+
+def slip_selection(x, v, alive, eps, dt):
+    """``(selected, v_alt)`` of the hit-slip route at a step's collisions.  ``eps > 0``: the
+    particles whose next move meets the wall within ``tau = eps / |v_n|`` of its start (a wall
+    out by eps reflects them before these collisions) -- ``v_alt`` their reflection;
+    ``eps < 0``: the ones whose last move met it within ``tau`` of its end (a wall in by eps
+    reflects them after) -- ``v_alt`` their incoming velocity.  Circle geometry."""
+    dim = x.shape[1]
+    p0 = x - jnp.asarray(CENTRE)
+    d = v[:, :dim]
+    sign = 1.0 if eps > 0 else -1.0
+    t, ok = _circle_hit(p0, sign * d)
+    ok = alive & ok & (t >= 0.0) & (t < dt)
+    p_h = p0 + (sign * t)[:, None] * d
+    n0 = p_h / jnp.linalg.norm(p_h, axis=-1, keepdims=True)
+    vn = jnp.abs(jnp.sum(d * n0, axis=-1))
+    return ok & (t * vn < abs(eps)), _reflect(v, n0)
+
+
+def slipped_collide(
+    state, table, cstate, grid, sp, params, static, cell_temp, step, base_key, **kw
+):
+    """``ntc.collide`` with the slip route's particles colliding as ``v_alt``; those that do
+    not collide get their own velocity back (their flights are nominal: a slip moves the
+    hit's collision order only, the shift and velocity routes are measured apart)."""
+    eps = _PATCH["eps"]
+    if eps == 0.0 or not _PATCH["kind"].startswith("slip_"):
+        return _COLLIDE(state, table, cstate, grid, sp, params, static, cell_temp, step,
+                        base_key, **kw)  # fmt: skip
+    sel, v_alt = slip_selection(state.x, state.v, state.alive, eps, params.dt)
+    v_in = jnp.where(sel[:, None], v_alt, state.v)
+    out = _COLLIDE(dataclasses.replace(state, v=v_in), table, cstate, grid, sp, params, static,
+                   cell_temp, step, base_key, **kw)  # fmt: skip
+    v_post = out[0].v
+    collided = jnp.any(v_post != v_in, axis=-1)
+    v_fin = jnp.where((sel & ~collided)[:, None], state.v, v_post)
+    return (dataclasses.replace(out[0], v=v_fin), *out[1:])
+
+
 boundary.apply_faces = shifted_apply_faces
+_COLLIDE = simulate.collide
+simulate.collide = slipped_collide
 
 
 def capture(state0, obj, key, cfg, scale):
@@ -314,6 +418,69 @@ def report_vel(gate):
                       f"{x.std(ddof=1) / len(x) ** 0.5:.4f}")  # fmt: skip
 
 
+def vgas_prediction():
+    """The adjoint's pathwise_v on vgas's dv (the circle's linear rotation, ``|omega| <=
+    OMEGA``) from the c10_spec dumps: production's hit_gv, mean over seeds."""
+    sys.path.insert(0, "scratch/fitlab")
+    import lab  # noqa: PLC0415
+
+    out = []
+    for _seed, path in lab.seed_files(lab.CASES["spec"]):
+        meta = json.loads(path.with_suffix(".json").read_text())
+        z = lab.load(path, ("hit_x", "hit_v_pre", "hit_gv"))
+        gv = z["hit_gv"][meta["variants"].index(lab.BASE_VARIANT)][:, :2]
+        p = z["hit_x"] - np.asarray(CENTRE)
+        p = p / np.linalg.norm(p, axis=1, keepdims=True) * RADIUS
+        v = z["hit_v_pre"][:, :2].astype(float)
+        n0 = p / RADIUS
+        vn = np.sum(v * n0, axis=1)
+        v_out = v - 2.0 * vn[:, None] * n0
+        om = np.asarray(rotation_rate(jnp.asarray(p), jnp.asarray(v), jnp.asarray(v_out)))
+        keep = (vn < 0.0) & np.isfinite(om) & (np.abs(om) <= OMEGA)
+        perp = np.stack((-v_out[:, 1], v_out[:, 0]), axis=1)
+        out.append(float(np.sum(gv[keep] * om[keep, None] * perp[keep])))
+    return np.mean(out), np.std(out, ddof=1) / len(out) ** 0.5
+
+
+def report_vslip(gate):
+    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"vslip_{gate}_s*.jsonl"))
+            for line in p.read_text().splitlines()]  # fmt: skip
+    print(f"{gate}: {len(rows)} seeds; central FDs (J(+eps) - J(-eps)) / 2 eps")
+    pv, pv_se = vgas_prediction()
+    order = {}
+    path = Path("scratch/fitlab/out/spec_order_spec.json")
+    if path.exists():
+        rs = json.loads(path.read_text())["rows"]
+        for form in ("lin", "mean"):
+            for eps in (0.1, 0.05):
+                key = f"radius_order_{form}_e{eps}"
+                if key in rs[0]:
+                    order[form, eps] = np.mean([r[key] for r in rs])
+            order[form, 0.0] = np.mean([r[f"radius_order_{form}"] for r in rs])
+    for kind in ("vgas_radius", "slip_radius"):
+        for eps in (0.1, 0.05):
+            a, b = f"j_{kind}_{eps}", f"j_{kind}_{-eps}"
+            x = np.array([(r[a] - r[b]) / (2 * eps) for r in rows if a in r and b in r])
+            one = np.array([r[f"fd_{kind}_{eps}"] for r in rows if a in r])
+            if not len(x):
+                continue
+            if kind == "vgas_radius":
+                pred = f"adjoint pathwise_v (production) {pv:+.4f} +- {pv_se:.4f}"
+            else:
+                pred = "order (kNN lin / mean) " + " / ".join(
+                    f"{order.get((f, eps), np.nan):+.4f}" for f in ("lin", "mean")
+                )
+            print(
+                f"  {kind} eps {eps:4.2f}: FD {_mean_se(x)}; one-sided +eps {np.mean(one):+.4f}"
+                f"; {pred}"
+            )
+    if order:
+        print(
+            "  order at eps -> 0 (kNN lin / mean): "
+            f"{order['lin', 0.0]:+.4f} / {order['mean', 0.0]:+.4f}"
+        )
+
+
 def shift_rows(gate):
     """The shift-route rows of every run (routes shift / shift4 / shiftx), merged by seed."""
     rows = {}
@@ -376,7 +543,7 @@ def main():
     ap.add_argument("--report", action="store_true")
     args = ap.parse_args()
     if args.report:
-        reports = {"pre": report_pre, "vel": report_vel}
+        reports = {"pre": report_pre, "vel": report_vel, "vslip": report_vslip}
         return reports.get(args.route, report)(args.gate)
     cfg, parameter, _fd, seed_start, _rows = V.gate_config(args.gate)
     out = VG.OUT_DIR / f"{args.route}_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"

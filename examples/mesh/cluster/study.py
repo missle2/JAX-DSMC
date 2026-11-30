@@ -1671,6 +1671,20 @@ def _swh_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _vslip_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``vslip`` (2026-11-30): with the shift route and the volume channel closed, c10_spec's
+    radius stays ~4.5 % high, growing with the collision rate (Kn 10 +0.5 %, Kn 2 ~2 %); the
+    collisional wall routes left are the velocity route's gas response (pathwise_v, -0.051 on
+    this perturbation) and the hit-slip (order, -0.002 at these eps).  ``shift_fd.py --route
+    vslip``: each one alone, central at eps 0.1 / 0.05 -- vgas: the hits' v_out turned by eps x
+    the circle's linear rate, no tally impulse; slip: the hits within eps / |v_n| of the step
+    boundary collide on the other side of their reflection.  1024 seeds, 16 per job, ~9
+    captures per seed.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/shift_fd.py --gate c10_spec --route vslip"
+    return {f"vslip_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 1024, 16)}
+
+
 def _specsil_jobs(gpus_per_node: int) -> dict[str, str]:
     """``specsil`` (2026-11-30): the silhouette band term on c10_spec's specular wall (band 0.03
     as the diffuse walls, and 0.06), off in production since theory puts it at O(delta^3/2)
@@ -1680,25 +1694,6 @@ def _specsil_jobs(gpus_per_node: int) -> dict[str, str]:
     few = " --variants " + " ".join(FITGATE_CANDIDATES)
     jobs = _fitgate_blocks("c10_spec_sil", "c10sil", 8, ("base",), few)
     jobs |= _fitgate_blocks("c10_spec_sil6", "c10sil6", 8, ("base",), few)
-    return jobs
-
-
-def _swkn_jobs(gpus_per_node: int) -> dict[str, str]:
-    """``swkn`` (2026-11-30): the tuned kNN closes the shift route, volh2 the volume channel
-    (-0.072 +- 0.008 at h 0.025 vs -0.077), yet c10_spec's radius stays ~4.5 % high against its
-    switched FD at both horizons.  The held-out Kn 2 / 10 dumps close at ~1.01 against their
-    unswitched FDs, which carry an unknown capture-start truncation (Kn 0.5: 5 %).  The
-    switched FD there says whether the residual grows with the collision rate (a collisional
-    route) or is geometric (also at Kn 10): ``split_fd.py --switch``, radius, L300 + L1000,
-    Kn 2 seeds 0-63, Kn 10 seeds 0-31.  ``GPU_KIND=rtx``."""
-    del gpus_per_node
-    run = "python3 scratch/fitgate/split_fd.py --switch"
-    jobs = {
-        f"swkn2_s{a}": f"{run} --gate c10_spec_kn2 --seeds {a} {a + 8}" for a in range(0, 64, 8)
-    }
-    jobs |= {
-        f"swkn10_s{a}": f"{run} --gate c10_spec_kn10 --seeds {a} {a + 8}" for a in range(0, 32, 8)
-    }
     return jobs
 
 
@@ -2089,8 +2084,8 @@ NEW_GROUPS = {
     "velfd": _velfd_jobs,
     "shiftw": _shiftw_jobs,
     "swh": _swh_jobs,
-    "swkn": _swkn_jobs,
     "specsil": _specsil_jobs,
+    "vslip": _vslip_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
