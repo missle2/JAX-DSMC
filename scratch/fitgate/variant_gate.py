@@ -196,6 +196,13 @@ NEW_GATES = {
     # grazing incidence in theory, never measured), the diffuse walls' band and twice it
     "c10_spec_sil": ({**CIRCLE_M10, **COMMON, "silhouette_band": 0.03}, "radius", [0.1, 0.05]),
     "c10_spec_sil6": ({**CIRCLE_M10, **COMMON, "silhouette_band": 0.06}, "radius", [0.1, 0.05]),
+    # 2026-11-30 (roff): the adjoint at nominal radii R0 + offset -- does the point derivative
+    # wiggle with the sliver cells' configuration (cells 0.5, so +-0.01 moves a cut cell's
+    # fraction by ~0.02) while the FD (h >= 0.025, flat) sees the smoothed slope?  Same seeds
+    # and keys as c10_spec, its FD reused
+    **{f"c10_spec_r{tag}": ({**CIRCLE_M10, **COMMON, "radius_offset": off}, "radius", [0.1, 0.05])
+       for tag, off in (("m05", -0.05), ("m025", -0.025), ("m01", -0.01), ("p01", 0.01),
+                        ("p025", 0.025), ("p05", 0.05))},
     # 2026-11-01: the cell-membership term (shape.membership_cotangent, a band of 0.1 cell
     # about each face), paired with c10_spec / c10_diff (their forwards and FD), and a second
     # dt point for the specular circle (2 dt, the same physical warm-up; the term on too)
@@ -310,6 +317,7 @@ NEW_GATES = {
 # gates whose forward is another gate's (the same objective, seeds and run): FD reused from
 # that gate's rows in OUT_DIR when it has the seed, else computed
 FD_FROM = {
+    **{f"c10_spec_r{t}": "c10_spec" for t in ("m05", "m025", "m01", "p01", "p025", "p05")},
     "c10_spec_h1000": "c10_spec",
     "c10_diff_h1000": "c10_diff",
     "c10_diff_h600": "c10_diff",
@@ -344,6 +352,18 @@ FD_FROM = {
     "c10_diff_heat_m2_xsplit": "c10_diff_heat_m2",
 }
 _CACHE = {}
+
+
+_NOMINAL = EM.nominal
+
+
+def offset_nominal(cfg, parameter):
+    """``EM.nominal`` moved by the gate's ``radius_offset`` (roff; the radius control only)."""
+    off = cfg.get("radius_offset", 0.0) if parameter == "radius" else 0.0
+    return _NOMINAL(cfg, parameter) + off
+
+
+EM.nominal = offset_nominal
 
 
 def cached_forward(original, cfg, parameter, value, key, capture, *args, **kwargs):

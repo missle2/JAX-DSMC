@@ -1707,15 +1707,29 @@ def _specsil_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _roff_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``roff`` (2026-11-30): every route FD agrees with its adjoint term yet the adjoint sits
+    0.024 above the (flat in h) total FD.  Is the adjoint's point derivative at R0 carrying the
+    sliver cells' local configuration (8 cells < 0.1 full, r up to 185) that the FD's h >= 0.025
+    averages away?  The adjoint (base fit only, FD reused from c10_spec) at R0 + {-0.05, -0.025,
+    -0.01, 0.01, 0.025, 0.05}, seeds 0-15 (c10_spec's keys: paired).  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    jobs = {}
+    for t in ("m05", "m025", "m01", "p01", "p025", "p05"):
+        jobs |= _fitgate_blocks(f"c10_spec_r{t}", f"roff{t}", 16, ("base",),
+                                " --variants cell_along_pool_plane")  # fmt: skip
+    return jobs
+
+
 def _shiftf_jobs(gpus_per_node: int) -> dict[str, str]:
     """``shiftf`` (2026-11-30): every wall route closes against its own FD at eps >= 0.1 (sum
     0.637), but volh2's frozen wall-only FD falls 0.631 -> 0.605 from h 0.05 to 0.025 (the total
     flat), so a wall route steepens below eps 0.1.  The shift route (the kNN was tuned to its
-    eps >= 0.1 value) at eps 0.1 / 0.05 on 1024 new seeds (192-1215), 3 captures per seed;
-    per-seed sd 0.12 at 0.05 -> +- 0.004.  ``GPU_KIND=rtx``."""
+    eps >= 0.1 value, 0.028 per delta) at eps 0.05 on 512 new seeds (192-703), 2 captures per
+    seed; per-seed sd ~0.12 -> +- 0.005 against the predicted drop to ~0.015.  ``GPU_KIND=rtx``."""
     del gpus_per_node
     run = "python3 scratch/fitgate/shift_fd.py --gate c10_spec --route shiftf"
-    return {f"shiftf_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(192, 1216, 16)}
+    return {f"shiftf_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(192, 704, 16)}
 
 
 def _shiftw_jobs(gpus_per_node: int) -> dict[str, str]:
@@ -2109,6 +2123,7 @@ NEW_GROUPS = {
     "vslip": _vslip_jobs,
     "slipt": _slipt_jobs,
     "shiftf": _shiftf_jobs,
+    "roff": _roff_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,

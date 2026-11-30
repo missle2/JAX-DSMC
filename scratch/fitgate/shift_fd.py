@@ -105,8 +105,8 @@ VSLIP = (*(("vgas_radius", e) for e in SLIP_EPS), *(("slipt_radius", e) for e in
 OMEGA = 5.0
 # shiftf (2026-11-30): volh2's frozen wall-only FD falls 0.631 -> 0.605 (paired -0.026 +- 0.006)
 # from h 0.05 to 0.025 while the total stays flat; the shift route at eps 0.05 (2 h of h 0.025),
-# never measured, with 0.1 on the same seeds
-FINE = (("radius", 0.1), ("radius", 0.05))
+# never measured (0.1 is known to +- 0.004 from shiftw)
+FINE = (("radius", 0.05),)
 ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS, "shift4": WIDE,
           "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2)),
           "vslip": VSLIP, "slipt": tuple(("slipt_radius", e) for e in SLIP_EPS), "shiftf": FINE}  # fmt: skip
