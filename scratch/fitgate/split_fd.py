@@ -44,6 +44,13 @@ moved O(h), an O(h^2) change; removing them, ``_carried``'s rule, would be O(h))
 L = 1000 reads the h1000 adjoint (0.553-0.565) the adjoint is right for its horizon and the
 excess is in the pre-capture state; if it reads the full FD (0.507) the bug is in the
 captured dynamics.  Rows to ``splitsw_<gate>_s<a>-<b>.jsonl``.
+
+swh (2026-11-29): the switched FD's own step.  shiftw put the shift route's over-price at
+0.022 +- 0.003 of the radius's 0.047 excess (flat in eps), velfd closed the velocity route, and
+volh put the volume channel's FD at -0.110 at h 0.1 against -0.077 as h -> 0 (the adjoint's);
+the switched FD ran at h 0.1 only, with O(h) particles pushed O(h) at +h alone (an O(h) bias,
+not cancelled by the central difference).  ``--h 0.05`` / ``0.025``, radius: rows to
+``splitsw_<gate>_h<h>_s<a>-<b>.jsonl``; ``--report`` pools by h.
 """
 
 from __future__ import annotations
@@ -145,7 +152,8 @@ def objective_switched(cfg, parameter, value, key, lag, restart):
 
 def main_switch(args, cfg, parameter, seed_start, p0, h):
     EM._carried = _pushed
-    out = VG.OUT_DIR / f"splitsw_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
+    tag = f"_h{h:g}" if args.h else ""
+    out = VG.OUT_DIR / f"splitsw_{args.gate}{tag}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
     done = set()
     if out.exists():
         done = {json.loads(line)["seed"] for line in out.read_text().splitlines()}
@@ -172,6 +180,24 @@ def main_switch(args, cfg, parameter, seed_start, p0, h):
             fh.write(json.dumps(row) + "\n")
 
 
+def report_switch(gate):
+    """The switched FD by step h (every run of the gate), per lag."""
+    rows = {}
+    for p in sorted(VG.OUT_DIR.glob(f"splitsw_{gate}_s*.jsonl")) + sorted(
+        VG.OUT_DIR.glob(f"splitsw_{gate}_h*_s*.jsonl")
+    ):
+        for line in p.read_text().splitlines():
+            r = json.loads(line)
+            rows.setdefault(r["h"], {})[r["seed"]] = r
+    print(f"{gate}: switched FD (state at the capture's start fixed) by step h")
+    for h in sorted(rows, reverse=True):
+        for lag in SWITCH_LAGS:
+            x = np.array([r[f"fd_L{lag}"] for r in rows[h].values()])
+            cov = np.mean([r[f"covered_L{lag}"] for r in rows[h].values()])
+            print(f"  h {h:5.3f} L{lag}: {x.mean():+.4f} +- {x.std(ddof=1) / len(x) ** 0.5:.4f} "
+                  f"({len(x)} seeds, {cov:.0f} covered at +h)")  # fmt: skip
+
+
 def objective_with(cfg, parameter, value, key, volume):
     SWAP["volume"] = volume
     try:
@@ -183,11 +209,14 @@ def objective_with(cfg, parameter, value, key, volume):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--gate", required=True)
-    ap.add_argument("--seeds", type=int, nargs=2, required=True, help="first, end (exclusive)")
+    ap.add_argument("--seeds", type=int, nargs=2, help="first, end (exclusive)")
+    ap.add_argument("--report", action="store_true", help="the switched FD by h")
     ap.add_argument("--h", type=float, default=None, help="FD step (default: the gate's first)")
     ap.add_argument("--linear", action="store_true", help="the linearised volume channel")
     ap.add_argument("--switch", action="store_true", help="the FD from the captured start")
     args = ap.parse_args(argv)
+    if args.report:
+        return report_switch(args.gate)
     cfg, parameter, fd_steps, seed_start, _rows = V.gate_config(args.gate)
     h = args.h or fd_steps[0]
     p0 = float(EM.nominal(cfg, parameter))

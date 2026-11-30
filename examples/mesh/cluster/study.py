@@ -1645,6 +1645,20 @@ def _splitfd_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _swh_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``swh`` (2026-11-29): shiftw put the shift route's over-price at 0.022 +- 0.003 of
+    c10_spec's 0.047 radius excess (flat in eps), velfd closed the velocity route, and the
+    volume channel's FD at h 0.1 reads -0.110 against -0.077 as h -> 0.  The switched FD ran at
+    h 0.1 only (its +h push of covered particles is O(h) one-sided): ``split_fd.py --switch``
+    at h 0.05 (seeds 0-127) and 0.025 (0-255), radius, L300 + L1000; ~2.4 forwards per seed.
+    ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/split_fd.py --switch --gate c10_spec"
+    jobs = {f"swh05_s{a}": f"{run} --h 0.05 --seeds {a} {a + 16}" for a in range(0, 128, 16)}
+    jobs |= {f"swh025_s{a}": f"{run} --h 0.025 --seeds {a} {a + 16}" for a in range(0, 256, 16)}
+    return jobs
+
+
 def _shiftw_jobs(gpus_per_node: int) -> dict[str, str]:
     """``shiftw`` (2026-11-29): velfd closed the velocity route (its sqrt(eps) fall is the
     grazing hits' own geometry), so by elimination c10_spec's radius excess is pathwise_x's
@@ -2031,6 +2045,7 @@ NEW_GROUPS = {
     "routefd": _routefd_jobs,
     "velfd": _velfd_jobs,
     "shiftw": _shiftw_jobs,
+    "swh": _swh_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
     "optrules2": _optrules2_jobs,
