@@ -1721,6 +1721,22 @@ def _roff_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _machsw2_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``machsw2`` (2026-11-30): machsw put the radius error falling with Mach (ratio 1.15 /
+    1.14 / 1.08 / 1.05 at M 3 / 5 / 10 / 20), tracking the gas-response terms' share.  M 1 (the
+    trend's low end), M 0.32 (subsonic, dt as M 1's) and M 3 at Kn 0.2 (the gas response emphasised: more collisional), each the
+    adjoint (16 seeds, production fit) and the switched FD (h 0.05, 128 seeds).  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    jobs = {}
+    for gate, short in (("c10_spec_M032", "M032"), ("c10_spec_M1", "M1"),
+                        ("c10_spec_M3_kn02", "M3kn02")):  # fmt: skip
+        jobs |= _fitgate_blocks(gate, f"mach{short}", 16, ("base",),
+                                " --variants cell_along_pool_plane")  # fmt: skip
+        run = f"python3 scratch/fitgate/split_fd.py --switch --gate {gate} --h 0.05"
+        jobs |= {f"machsw{short}_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 128, 16)}
+    return jobs
+
+
 def _volo_jobs(gpus_per_node: int) -> dict[str, str]:
     """``volo`` (2026-11-30): tangent_audit put a wall move's per-step tangent exactly at the
     routes' (shift, rotation, slips; nothing else changes), so the total FD is the sum of the
@@ -2170,6 +2186,7 @@ NEW_GROUPS = {
     "roffsw": _roffsw_jobs,
     "machsw": _machsw_jobs,
     "volo": _volo_jobs,
+    "machsw2": _machsw2_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,

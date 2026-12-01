@@ -206,7 +206,14 @@ NEW_GATES = {
     # switched FD, split_fd --switch, is the reference)
     **{f"c10_spec_M{m}": ({**CIRCLE_M10, **COMMON, "mach": float(m), "dt": 2.5e-4 / m,
                            "no_fd": True}, "radius", [0.1, 0.05])
-       for m in (3, 5, 20)},
+       for m in (1, 3, 5, 20)},
+    # machsw2: subsonic, the squash gate's M 0.32 -- dt as at M 1 (2.5e-4: thermal flight
+    # ~0.1 m per step; dt ~ 1 / M would put 0.35 m)
+    "c10_spec_M032": ({**CIRCLE_M10, **COMMON, "mach": 0.32, "dt": 2.5e-4, "no_fd": True},
+                      "radius", [0.1, 0.05]),
+    # machsw2: the most collisional emphasis of the gas-response share -- M 3 at Kn 0.2
+    "c10_spec_M3_kn02": ({**CIRCLE_M10, **COMMON, "mach": 3.0, "dt": 2.5e-4 / 3, "knudsen": 0.2,
+                          "no_fd": True}, "radius", [0.1, 0.05]),
     **{f"c10_spec_r{tag}": ({**CIRCLE_M10, **COMMON, "radius_offset": off}, "radius", [0.1, 0.05])
        for tag, off in (("m05", -0.05), ("m025", -0.025), ("m01", -0.01), ("p01", 0.01),
                         ("p025", 0.025), ("p05", 0.05))},
