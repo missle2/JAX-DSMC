@@ -231,6 +231,64 @@ def report_volume(gate):
                   f"{x.std(ddof=1) / len(x) ** 0.5:.4f}")  # fmt: skip
 
 
+# volo (2026-11-30): the volume route alone, cleanly -- the body nominal, the collision volumes
+# the forward's own V(R +- h) (cells empty at R stay empty; cells a larger body empties, the
+# tangent slivers with no collisions, keep V(R): no particles in a zero volume), from the
+# capture's start (the adjoint's horizon).  tangent_audit put the per-step tangent of a wall move
+# exactly at the routes', so T = sum of the route derivatives and one measured route is off by
+# ~0.03 with the adjoint; splitlin's volume (-0.070 +- 0.010, 32 seeds) was the unswitched forward
+# and the linearised 1 / V on the adjoint's own pattern, volh's the frozen-wall hybrid.
+VOLO_H = (0.05, 0.025)
+
+
+def volonly_sets(cfg, parameter, p0):
+    """``{(h, s): volume}``: V(R + s h) on the cells open at R (a zero kept at V(R))."""
+    v0 = jnp.asarray(EM.build(cfg, parameter, p0, 1)[0].volume)
+    out = {}
+    for h in VOLO_H:
+        for s in (1, -1):
+            vs = jnp.asarray(EM.build(cfg, parameter, p0 + s * h, 1)[0].volume)
+            out[h, s] = jnp.where(v0 > 0.0, jnp.where(vs > 0.0, vs, v0), 0.0)
+    return out
+
+
+def run_volonly_seed(cfg, parameter, p0, key, vols):
+    nominal = objects(cfg, parameter, p0)
+    scale = float(nominal[0][2].fnum[0]) / (cfg["window"] * float(nominal[0][2].dt))
+    state0 = initial(cfg, parameter, p0, key, cfg["warmup"])
+    row = {}
+    for h in VOLO_H:
+        js = [capture_objective(state0, objects(cfg, parameter, p0, vols[h, s]), key, cfg, scale)
+              for s in (1, -1)]  # fmt: skip
+        row[f"j_volo_{h}"] = js
+        row[f"fd_volo_{h}"] = (js[0] - js[1]) / (2 * h)
+    return row
+
+
+def report_volonly(gate):
+    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"volo_{gate}_s*.jsonl"))
+            for line in p.read_text().splitlines()]  # fmt: skip
+    cfg, parameter, _f, _s, _r = V.gate_config(gate)
+    p0 = float(EM.nominal(cfg, parameter))
+    vols = volonly_sets(cfg, parameter, p0)
+    v0 = np.asarray(EM.build(cfg, parameter, p0, 1)[0].volume)
+    wv = np.mean([np.load(p)["wv"] for p in
+                  VG.OUT_DIR.glob("ratemap_c10_spec_near1-near2_s*.npz")], axis=0)  # fmt: skip
+    safe = np.where(v0 > 0.0, v0, 1.0)
+    print(f"{gate} {parameter}: {len(rows)} seeds; the volume route alone (body nominal) vs the "
+          f"adjoint's sum wv dV / V0 on the same pattern (production's smoothed: -0.0755)")  # fmt: skip
+    for h in VOLO_H:
+        x = np.array([r[f"fd_volo_{h}"] for r in rows if f"fd_volo_{h}" in r])
+        if len(x) < 2:
+            continue
+        dv = (np.asarray(vols[h, 1]) - np.asarray(vols[h, -1])) / (2 * h)
+        ad = float(np.sum(np.where(v0 > 0.0, wv * dv / safe, 0.0)))
+        print(
+            f"  h {h:5.3f} ({len(x)} seeds): FD {x.mean():+.4f} +- "
+            f"{x.std(ddof=1) / len(x) ** 0.5:.4f} (sd {x.std(ddof=1):.3f})  adjoint {ad:+.4f}"
+        )
+
+
 def frozen_volumes(cfg, parameter, p0, h):
     v0 = jnp.asarray(EM.build(cfg, parameter, p0, 1)[0].volume)
     out = {}
@@ -284,18 +342,24 @@ def main():
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--volume", action="store_true", help="the volh gate")
     ap.add_argument("--fine", action="store_true", help="volh2: h 0.05 / 0.025 only")
+    ap.add_argument("--volonly", action="store_true", help="volo: the volume route alone")
     args = ap.parse_args()
+    if args.report and args.volonly:
+        return report_volonly(args.gate)
     if args.report:
         return report_volume(args.gate) if args.volume else report(args.gate)
     cfg, parameter, fd_steps, seed_start, _rows = V.gate_config(args.gate)
     h = fd_steps[0]
     p0 = float(EM.nominal(cfg, parameter))
-    if args.volume:
+    if args.volonly:
+        vols = volonly_sets(cfg, parameter, p0)
+    elif args.volume:
         runs = FINE_RUNS if args.fine else VOL_RUNS
         vols = volume_sets(cfg, parameter, p0, runs)
     else:
         vols = frozen_volumes(cfg, parameter, p0, h)
     prefix = ("volh2" if args.fine else "volh") if args.volume else "pulse"
+    prefix = "volo" if args.volonly else prefix
     out = VG.OUT_DIR / f"{prefix}_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
     done = set()
     if out.exists():
@@ -306,7 +370,9 @@ def main():
         t0 = time.time()
         row = {"gate": args.gate, "parameter": parameter, "seed": seed, "h": h}
         key = jax.random.key(seed_start + seed)
-        if args.volume:
+        if args.volonly:
+            row |= run_volonly_seed(cfg, parameter, p0, key, vols)
+        elif args.volume:
             row |= run_volume_seed(cfg, parameter, p0, key, vols, runs)
         else:
             row |= run_seed(cfg, parameter, p0, h, key, vols)

@@ -1721,6 +1721,18 @@ def _roff_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _volo_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``volo`` (2026-11-30): tangent_audit put a wall move's per-step tangent exactly at the
+    routes' (shift, rotation, slips; nothing else changes), so the total FD is the sum of the
+    route derivatives and one measured route carries the adjoint's 0.024 with it.  The volume
+    route is the least pinned (splitlin -0.070 +- 0.010 on 32 unswitched seeds; volh's hybrid
+    -0.100 / -0.072 at h 0.05 / 0.025): the body nominal, the forward's V(R +- h), from the
+    capture's start, h 0.05 and 0.025, seeds 0-511 (4 captures per seed).  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/pulse_fd.py --gate c10_spec --volonly"
+    return {f"volo_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 512, 16)}
+
+
 def _machsw_jobs(gpus_per_node: int) -> dict[str, str]:
     """``machsw`` (2026-11-30): how c10_spec's radius error scales with Mach (Kn: grows as Kn
     falls -- collisional; a high-Mach-only error would point at the fast particles).  M 3, 5,
@@ -2157,6 +2169,7 @@ NEW_GROUPS = {
     "roff": _roff_jobs,
     "roffsw": _roffsw_jobs,
     "machsw": _machsw_jobs,
+    "volo": _volo_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,

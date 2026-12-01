@@ -26,6 +26,7 @@ channel; the collisions see it through the positions and volumes), slot by slot:
 
 import argparse
 import dataclasses
+import pickle
 import sys
 import time
 
@@ -38,6 +39,9 @@ import pulse_fd as P  # noqa: E402
 import variant_gate as V  # noqa: E402
 
 from examples import ensemble_mesh as EM  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from jax_dsmc import grid as grid_mod  # noqa: E402
 from jax_dsmc import simulate  # noqa: E402
 from jax_dsmc.mesh import levelset as levelset_mod  # noqa: E402
 
@@ -60,6 +64,14 @@ def one_step(carry, obj, key, step0):
     (state, cstate), tally = P.segment(carry, obj, key, step0, 1)
     return ((state, cstate), np.asarray(state.x), np.asarray(state.v), np.asarray(state.alive),
             float(tally[0]))  # fmt: skip
+
+
+def near_body(x0, v0, dt, margin):
+    """The particles whose straight flight this step passes within ``margin`` of the circle."""
+    p0 = x0 - CENTRE
+    d = v0[:, :2]
+    t = np.clip(-np.sum(p0 * d, axis=1) / np.maximum(np.sum(d * d, axis=1), 1e-300), 0.0, dt)
+    return np.linalg.norm(p0 + t[:, None] * d, axis=1) <= RADIUS + margin
 
 
 def circle_reflection(x0, v0, radius, dt):
@@ -104,7 +116,10 @@ def audit_step(k, carry, objs, key, start, deltas, dt, mass, scale):
     step0 = start + k
     x0, v0, a0 = (np.asarray(carry[0].x), np.asarray(carry[0].v), np.asarray(carry[0].alive))
     nxt, xn, vn, an, tn = one_step(carry, objs[0.0], key, step0)
-    hit_n = a0 & an & np.any(vn != v0, axis=1)
+    # the body's hits: a changed velocity on a flight passing within reach of the circle (the
+    # rest are the domain walls' reflections, geometry-independent)
+    near = near_body(x0, v0, dt, 0.01)
+    hit_n = a0 & an & np.any(vn != v0, axis=1) & near
     rows = []
     for delta in deltas:
         res = {}
@@ -112,7 +127,7 @@ def audit_step(k, carry, objs, key, start, deltas, dt, mass, scale):
             body = objs[s * delta][0][7].body
             covered = a0 & np.asarray(levelset_mod.inside(body, jnp.asarray(x0)))
             _c, x, v, a, t = one_step(carry, objs[s * delta], key, step0)
-            res[s] = (x, v, a, t, covered, a0 & a & np.any(v != v0, axis=1))
+            res[s] = (x, v, a, t, covered, a0 & a & np.any(v != v0, axis=1) & near)
         (xp, vp, ap, tp, cov_p, hit_p), (xm, vm, am, tm, cov_m, hit_m) = res[1], res[-1]
         live = a0 & an & ap & am
         regular = live & hit_n & hit_p & hit_m & ~cov_p & ~cov_m
@@ -120,7 +135,18 @@ def audit_step(k, carry, objs, key, start, deltas, dt, mass, scale):
         slip &= ~cov_p & ~cov_m
         changed = np.any(xp != xn, axis=1) | np.any(vp != vn, axis=1)
         changed |= np.any(xm != xn, axis=1) | np.any(vm != vn, axis=1)
-        other = live & ~hit_n & ~hit_p & ~hit_m & ~cov_p & ~cov_m & changed
+        other = live & ~hit_n & ~hit_p & ~hit_m & ~cov_p & ~cov_m & changed & near
+        # collisions on: a changed particle that is no hitter / slip / covered one, by whether
+        # its cell holds one (the gas response to a hit) or not (a geometry channel of its own:
+        # the cut volumes, or something no route has)
+        grid0 = objs[0.0][0][0]
+        cell = np.asarray(grid_mod.cell_of(jnp.asarray(xn), grid0))
+        src = hit_n | hit_p | hit_m | cov_p | cov_m
+        src_cells = np.zeros(int(cell.max()) + 2, bool)
+        src_cells[cell[src & an]] = True
+        quiet = live & ~src & changed
+        cut = np.asarray(objs[0.0][0][0].volume)
+        cutc = (cut > 0) & (cut < 0.999 * cut.max())
         dx = (xp - xm) / (2.0 * delta)
         dv = (vp - vm) / (2.0 * delta)
         r = regular
@@ -138,6 +164,10 @@ def audit_step(k, carry, objs, key, start, deltas, dt, mass, scale):
             "step": step0, "delta": delta, "hits": int(hit_n.sum()), "regular": int(r.sum()),
             "slips": int(slip.sum()), "covered+": int(cov_p.sum()), "covered-": int(cov_m.sum()),
             "other_changed": int(other.sum()),
+            "far_changed": int(np.sum(live & ~near & changed)),
+            "gas_in_hit_cells": int(np.sum(quiet & src_cells[cell])),
+            "gas_other_cut": int(np.sum(quiet & ~src_cells[cell] & cutc[cell])),
+            "gas_other_full": int(np.sum(quiet & ~src_cells[cell] & ~cutc[cell])),
             "other_max_dx": float(np.max(np.abs(xp - xn)[other], initial=0.0)),
             "tally_fd": (tp - tm) / (2.0 * delta) * scale,
             "tally_regular": float(-mass * np.sum(dv[r, 0])) * scale,
@@ -163,15 +193,42 @@ def audit_step(k, carry, objs, key, start, deltas, dt, mass, scale):
     return nxt, rows
 
 
+def debug(carry, objs, key, start, delta, cfg):
+    """The first step's regular hitters one by one."""
+    dt = float(objs[0.0][0][2].dt)
+    x0, v0, a0 = (np.asarray(carry[0].x), np.asarray(carry[0].v), np.asarray(carry[0].alive))
+    _c, xn, vn, an, _t = one_step(carry, objs[0.0], key, start)
+    _c, xp, vp, ap, _t = one_step(carry, objs[delta], key, start)
+    hit = a0 & an & ap & np.any(vn != v0, axis=1)
+    idx = np.flatnonzero(hit)
+    xe, ve, ch, th, n0 = circle_reflection(x0[idx], v0[idx], RADIUS, dt)
+    r0 = np.linalg.norm(x0[idx] - CENTRE, axis=1)
+    rn = np.linalg.norm(xn[idx] - CENTRE, axis=1)
+    print(f"{len(idx)} hitters; circle sees a hit in {ch.mean():.3f}; |x_end - circle| max "
+          f"{np.max(np.abs(xe - xn[idx])):.2e}; |v_end - circle| max "
+          f"{np.max(np.abs(ve - vn[idx])):.2e}")  # fmt: skip
+    print(f"r(x0) - R: min {np.min(r0 - RADIUS):+.4f} median {np.median(r0 - RADIUS):+.4f}; "
+          f"r(x_end) - R: min {np.min(rn - RADIUS):+.4f} median {np.median(rn - RADIUS):+.4f}")
+    dxp = (xp[idx] - xn[idx]) / delta
+    dvp = (vp[idx] - vn[idx]) / delta
+    nrm = (xn[idx] - CENTRE) / rn[:, None]
+    print("first 12: |v0|, t_hit/dt, r0-R, rend-R, (dx/d).n, |dv/d|, circle hit")
+    for j in range(12):
+        print(f"  {np.linalg.norm(v0[idx[j]]):8.1f} {th[j] / dt:6.3f} {r0[j] - RADIUS:+.4f} "
+              f"{rn[j] - RADIUS:+.4f} {np.sum(dxp[j] * nrm[j]):+.4f} "
+              f"{np.linalg.norm(dvp[j]):10.3f} {ch[j]}")  # fmt: skip
+    dn = np.sum(dxp * nrm, axis=1)
+    print("(dx/delta).n histogram:", np.histogram(dn, bins=[-10, -0.5, 0.5, 1.5, 1.9, 2.1, 10])[0])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--steps", type=int, default=8)
     ap.add_argument("--delta", type=float, nargs="+", default=[1e-3, 1e-4])
     ap.add_argument("--collide", action="store_true", help="keep the collisions on")
+    ap.add_argument("--debug", action="store_true", help="per-hitter dump of the first step")
     args = ap.parse_args()
-    if not args.collide:
-        simulate.collide = frozen_collide
     cfg, parameter, _fd, seed_start, _rows = V.gate_config("c10_spec")
     p0 = float(EM.nominal(cfg, parameter))
     key = jax.random.key(seed_start + args.seed)
@@ -181,8 +238,18 @@ def main():
         for s in (1, -1):
             objs[s * d] = P.objects(cfg, parameter, p0 + s * d)
     start = cfg["warmup"]
-    carry = P.initial(cfg, parameter, p0, key, start)
+    cache = Path(f"/tmp/tangent_audit_start_s{args.seed}.pkl")
+    if cache.exists():
+        carry = jax.tree_util.tree_map(jnp.asarray, pickle.loads(cache.read_bytes()))
+    else:  # the real (collisional) state at the capture's start
+        carry = P.initial(cfg, parameter, p0, key, start)
+        cache.write_bytes(pickle.dumps(jax.device_get(carry)))
     print(f"start state at step {start} ({time.time() - t0:.0f}s)", flush=True)
+    if not args.collide:
+        simulate.collide = frozen_collide
+        jax.clear_caches()
+    if args.debug:
+        return debug(carry, objs, key, start, args.delta[0], cfg)
     params = objs[0.0][0][2]
     dt, mass = float(params.dt), float(objs[0.0][0][1].mass[0])
     scale = float(params.fnum[0]) / (cfg["window"] * dt)  # the window's tally per step
@@ -198,7 +265,9 @@ def main():
         sub = [r for r in allrows if r["delta"] == d]
         tot = {k: sum(r[k] for r in sub) for k in sub[0] if k.startswith(("tally", "dxn"))}
         cnt = {k: sum(r[k] for r in sub) for k in ("hits", "regular", "slips", "covered+",
-                                                   "covered-", "other_changed")}  # fmt: skip
+                                                   "covered-", "other_changed", "far_changed",
+                                                   "gas_in_hit_cells", "gas_other_cut",
+                                                   "gas_other_full")}  # fmt: skip
         print(f"delta {d:g}: {cnt}")
         print("   " + "  ".join(f"{k} {v:+.5f}" for k, v in tot.items()))
         print("   median per-hit |dx - composite| "
