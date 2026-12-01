@@ -1727,10 +1727,10 @@ def _volo_jobs(gpus_per_node: int) -> dict[str, str]:
     route derivatives and one measured route carries the adjoint's 0.024 with it.  The volume
     route is the least pinned (splitlin -0.070 +- 0.010 on 32 unswitched seeds; volh's hybrid
     -0.100 / -0.072 at h 0.05 / 0.025): the body nominal, the forward's V(R +- h), from the
-    capture's start, h 0.05 and 0.025, seeds 0-511 (4 captures per seed).  ``GPU_KIND=rtx``."""
+    capture's start, h 0.05 and 0.025, seeds 0-255 (4 captures per seed).  ``GPU_KIND=rtx``."""
     del gpus_per_node
     run = "python3 scratch/fitgate/pulse_fd.py --gate c10_spec --volonly"
-    return {f"volo_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 512, 16)}
+    return {f"volo_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 256, 16)}
 
 
 def _machsw_jobs(gpus_per_node: int) -> dict[str, str]:
