@@ -116,7 +116,9 @@ def run(n_per, basis, sp, form, noise, thermal, n_cells=1024, partners=8, seed=0
     kx, kv, kn, kp = jax.random.split(key, 4)
     n = n_cells * n_per
     x = jax.random.uniform(kx, (n, dim)) * DX
-    v = jax.random.normal(kv, (n, 3)) * thermal * V_REF
+    # non-equilibrium (anisotropic, drifting): an isotropic Maxwellian has zero expected increment
+    v = (jax.random.normal(kv, (n, 3)) * jnp.asarray([1.0, 0.45, 0.65]) * thermal
+         + jnp.asarray([-4.0, 1.0, 0.0])) * V_REF  # fmt: skip
     cells = jnp.arange(n) // n_per
     val = lam_true(x, v, form) + noise * jax.random.normal(kn, (n,))
     tab = lambda a: a.reshape(n_cells, n_per, *a.shape[1:])  # noqa: E731
@@ -132,7 +134,7 @@ def main():
     if "--3d" in sys.argv:
         print("--- 3-D positions, Lambda cubic, noise 0.0 (4096 cells): fitted / exact")
         print("   N  " + "  ".join(f"{b:>13s}" for b in BASES))
-        for n_per in (8, 12, 16, 24, 32, 48, 64, 96):
+        for n_per in (8, 16, 24, 32, 48, 64, 96, 160):
             cols = [run(n_per, b, sp, "cubic", 0.0, 3.0, n_cells=4096, dim=3) for b in BASES.values()]
             print(f"  {n_per:3d} " + "  ".join(f"{f / e:13.3f}" for f, e in cols), flush=True)
         return
