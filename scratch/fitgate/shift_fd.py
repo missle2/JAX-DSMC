@@ -109,14 +109,17 @@ OMEGA = 5.0
 FINE = (("radius", 0.05),)
 ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS, "shift4": WIDE,
           "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2)),
-          "vslip": VSLIP, "slipt": tuple(("slipt_radius", e) for e in SLIP_EPS), "shiftf": FINE}  # fmt: skip
+          "vslip": VSLIP, "slipt": tuple(("slipt_radius", e) for e in SLIP_EPS), "shiftf": FINE,
+          "loo": ()}  # fmt: skip
 RADIUS = 3.0  # the circle's (fitlab lab.RADIUS)
 NEWTON = 4
 _ORIGINAL = boundary.apply_faces
-_PATCH = {"eps": 0.0, "kind": "radius"}
+_PATCH = {"eps": 0.0, "kind": "radius", "routes": ()}
 
 
 def weight(kind, theta):
+    if kind.startswith("comp"):
+        return jnp.ones_like(theta)
     kind = kind.removeprefix("pre_").removeprefix("vel_").removeprefix("vgas_")
     kind = kind.removeprefix("slip_").removeprefix("slipt_")
     if kind == "radius":
@@ -126,6 +129,8 @@ def weight(kind, theta):
 
 def weight_slope(kind, theta):
     """``d w / d theta``."""
+    if kind.startswith("comp"):
+        return jnp.zeros_like(theta)
     kind = kind.removeprefix("pre_").removeprefix("vel_")
     if kind == "radius":
         return jnp.zeros_like(theta)
@@ -149,12 +154,31 @@ def shifted_apply_faces(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     reach = jnp.linalg.norm(v_new[:, : x.shape[1]], axis=-1) * dt
     changed = jnp.any(v_new != v, axis=-1)
     hit = alive_new & changed & (phi <= 1.05 * reach + 1e-9)
+    if _PATCH["kind"].startswith("comp"):
+        return composite_move(out, x_old, v, hit, dt, mass, mesh, kw)
     if _PATCH["kind"].startswith("vel_"):
         return vel_rotated(out, x_old, v, hit, dt, mass, mesh, kw)
     if _PATCH["kind"].startswith("vgas_"):
         return vgas_rotated(out, x_old, v, hit, dt, mesh)
     step = jnp.where(hit, eps * weight(_PATCH["kind"], theta), 0.0)
     return (x + step[:, None] * n, *out[1:])
+
+
+def composite_move(out, x_old, v, hit, dt, mass, mesh, kw):
+    """The leave-one-out composite's move (route ``loo``): a wall move ``eps`` as its routes, the
+    body nominal -- ``vel`` (each hit's reflection about the moved wall, its impulse difference
+    and the flight after it: :func:`vel_rotated`) then ``shift`` (the reflected particle ``2 eps``
+    further out along the normal at its end point); ``slip`` acts in the collisions
+    (:func:`slipped_collide`), ``vol`` through the run's volumes.  ``_PATCH["routes"]``."""
+    routes, eps = _PATCH["routes"], _PATCH["eps"]
+    if "vel" in routes:
+        out = vel_rotated(out, x_old, v, hit, dt, mass, mesh, kw)
+    if "shift" in routes:
+        x = out[0]
+        _phi, g = levelset_mod.value_and_grad(mesh.body, x)
+        n = g / jnp.linalg.norm(g, axis=-1, keepdims=True)
+        out = (x + jnp.where(hit, 2.0 * eps, 0.0)[:, None] * n, *out[1:])
+    return out
 
 
 def pre_reflected(out, x, v, alive, phi, g, n, theta, mass, kw):
@@ -311,7 +335,8 @@ def slipped_collide(
     not collide get their own velocity back (their flights are nominal: a slip moves the
     hit's collision order only, the shift and velocity routes are measured apart)."""
     eps = _PATCH["eps"]
-    if eps == 0.0 or not _PATCH["kind"].startswith("slip"):
+    comp_slip = _PATCH["kind"].startswith("comp") and "slip" in _PATCH["routes"]
+    if eps == 0.0 or not (_PATCH["kind"].startswith("slip") or comp_slip):
         return _COLLIDE(state, table, cstate, grid, sp, params, static, cell_temp, step,
                         base_key, **kw)  # fmt: skip
     sel, v_alt = slip_selection(state.x, state.v, state.alive, eps, params.dt)
@@ -321,7 +346,7 @@ def slipped_collide(
     v_post = out[0].v
     collided = jnp.any(v_post != v_in, axis=-1)
     v_fin = jnp.where((sel & ~collided)[:, None], state.v, v_post)
-    if _PATCH["kind"].startswith("slipt_"):
+    if _PATCH["kind"].startswith("slipt_") or comp_slip:
         # a slipped collider's wall hit is on the other side of its collision: eps > 0 it met
         # the wall before (incoming state.v, outgoing v_alt: its impulse joins this step's
         # tally), eps < 0 after (incoming v_alt, already tallied: removed) -- both
@@ -583,6 +608,71 @@ def report(gate):
             print(f"    eps -> 0, quadratic through 0.1 / 0.2 / 0.4: {_mean_se(x)}")
 
 
+# loo (2026-12-01): every route at once and each left out, one-sided at +h with the true move
+LOO_ROUTES = ("vel", "shift", "slip", "vol")
+LOO_H = 0.05
+LOO_VARIANTS = (("comp", LOO_ROUTES), *((f"comp_no{r}", tuple(q for q in LOO_ROUTES if q != r))
+                                        for r in LOO_ROUTES))  # fmt: skip
+
+
+def run_loo_job(gate, cfg, parameter, seed_start, seeds, out, h=LOO_H):
+    """Per seed, from the capture's start state: the nominal capture, the true move to
+    ``R + h`` and the route composites at ``h`` (:data:`LOO_VARIANTS`, the body nominal),
+    one-sided: ``fd_<name> = (J - J0) / h``."""
+    p0 = float(EM.nominal(cfg, parameter))
+    nominal = P.objects(cfg, parameter, p0)
+    true = P.objects(cfg, parameter, p0 + h)
+    vol = P.objects(cfg, parameter, p0, P.volonly_sets(cfg, parameter, p0)[h, 1])
+    scale = float(nominal[0][2].fnum[0]) / (cfg["window"] * float(nominal[0][2].dt))
+    done = set()
+    if out.exists():
+        done = {json.loads(line)["seed"] for line in out.read_text().splitlines()}
+    todo = [s for s in seeds if s not in done]
+    rows, states = {}, {}
+    t0 = time.time()
+    _PATCH.update(eps=0.0, kind="radius", routes=())
+    jax.clear_caches()
+    for seed in todo:
+        key = jax.random.key(seed_start + seed)
+        states[seed] = P.initial(cfg, parameter, p0, key, cfg["warmup"])
+        j0 = capture(states[seed], nominal, key, cfg, scale)
+        jt = capture(states[seed], true, key, cfg, scale)
+        rows[seed] = {"gate": gate, "seed": seed, "h": h, "objective": j0, "j_true": jt,
+                      "fd_true": (jt - j0) / h}  # fmt: skip
+        print(f"  seed {seed}: start, nominal, true ({time.time() - t0:.0f}s)", flush=True)
+    for name, routes in LOO_VARIANTS:
+        _PATCH.update(eps=h, kind=name, routes=routes)
+        jax.clear_caches()
+        for seed in todo:
+            key = jax.random.key(seed_start + seed)
+            j = capture(states[seed], vol if "vol" in routes else nominal, key, cfg, scale)
+            rows[seed][f"j_{name}"] = j
+            rows[seed][f"fd_{name}"] = (j - rows[seed]["objective"]) / h
+        print(f"  {name} ({time.time() - t0:.0f}s)", flush=True)
+    _PATCH.update(eps=0.0, kind="radius", routes=())
+    for seed in todo:
+        rows[seed]["seconds_total"] = time.time() - t0
+        with out.open("a") as fh:
+            fh.write(json.dumps(rows[seed]) + "\n")
+
+
+def report_loo(gate):
+    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"loo_{gate}_s*.jsonl"))
+            for line in p.read_text().splitlines()]  # fmt: skip
+    print(f"{gate}: {len(rows)} seeds, one-sided at +h {rows[0]['h']}: (J - J0) / h")
+    def ms(x):  # noqa: E306
+        x = np.asarray(x)
+        return f"{x.mean():+.4f} +- {x.std(ddof=1) / len(x) ** 0.5:.4f}"
+    print(f"  true move         {ms([r['fd_true'] for r in rows])}")
+    print(f"  composite (all)   {ms([r['fd_comp'] for r in rows])}")
+    print(f"  true - composite  {ms([r['fd_true'] - r['fd_comp'] for r in rows])}  (missing: the "
+          f"routes' incompleteness)")  # fmt: skip
+    for r_ in LOO_ROUTES:
+        k = f"fd_comp_no{r_}"
+        print(f"  route {r_:5s} in place (composite - without it) "
+              f"{ms([r['fd_comp'] - r[k] for r in rows])}")  # fmt: skip
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--gate", required=True)
@@ -591,10 +681,12 @@ def main():
     ap.add_argument("--report", action="store_true")
     args = ap.parse_args()
     if args.report:
-        reports = {"pre": report_pre, "vel": report_vel, "vslip": report_vslip}
+        reports = {"pre": report_pre, "vel": report_vel, "vslip": report_vslip, "loo": report_loo}
         return reports.get(args.route, report)(args.gate)
     cfg, parameter, _fd, seed_start, _rows = V.gate_config(args.gate)
     out = VG.OUT_DIR / f"{args.route}_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
+    if args.route == "loo":
+        return run_loo_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out)
     run_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out, ROUTES[args.route])
 
 

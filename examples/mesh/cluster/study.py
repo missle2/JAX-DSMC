@@ -1737,6 +1737,20 @@ def _machsw2_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _loo_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``loo`` (2026-12-01): every route FD agrees with its adjoint term and the per-step tangent
+    audit found the routes complete, yet the tuned adjoint sits 0.024 above the total on c10_spec
+    radius -- but each route was measured alone, at its own eps and form.  Here all of them in
+    one forward and each left out (shift_fd.py --route loo): from the capture's start, one-sided
+    at +h 0.05, the true move to R + h, the composite (vel: reflection about the moved wall +
+    impulse + flight; shift: 2h n; slip: hit-slip collisions + impulse; vol: V(R + h), the body
+    nominal) and the four composites without one route -- each route in place, paired, at the
+    total's own step.  Seeds 0-399, 8 per job (~30 min, 7 captures per seed)."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/shift_fd.py --gate c10_spec --route loo"
+    return {f"loo_s{a}": f"{run} --seeds {a} {a + 8}" for a in range(0, 400, 8)}
+
+
 def _orderdump_jobs(gpus_per_node: int) -> dict[str, str]:
     """``orderdump`` (2026-12-01): orderkn put the order-route derivative on M 3 Kn 0.2 at
     ~0.010-0.011 (one-sided +eps flat) against the adjoint's order 0.0198: ~1.9x over-priced, a
@@ -2268,6 +2282,7 @@ NEW_GROUPS = {
     "orderkn": _orderkn_jobs,
     "pmsmoke": _pmsmoke_jobs,
     "orderdump": _orderdump_jobs,
+    "loo": _loo_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
