@@ -200,6 +200,13 @@ NEW_GATES = {
     # wiggle with the sliver cells' configuration (cells 0.5, so +-0.01 moves a cut cell's
     # fraction by ~0.02) while the FD (h >= 0.025, flat) sees the smoothed slope?  Same seeds
     # and keys as c10_spec, its FD reused
+    # 2026-11-30 (machsw): the radius error's Mach scaling (the Kn trend pointed at collisions;
+    # a high-Mach-only error would point at the fast particles).  dt ~ 1 / M keeps the stream's
+    # step (U dt, 0.15 cell) and the captured horizon in flow lengths; no unswitched FD (the
+    # switched FD, split_fd --switch, is the reference)
+    **{f"c10_spec_M{m}": ({**CIRCLE_M10, **COMMON, "mach": float(m), "dt": 2.5e-4 / m,
+                           "no_fd": True}, "radius", [0.1, 0.05])
+       for m in (3, 5, 20)},
     **{f"c10_spec_r{tag}": ({**CIRCLE_M10, **COMMON, "radius_offset": off}, "radius", [0.1, 0.05])
        for tag, off in (("m05", -0.05), ("m025", -0.025), ("m01", -0.01), ("p01", 0.01),
                         ("p025", 0.025), ("p05", 0.05))},
@@ -483,7 +490,7 @@ def main(argv=None):
                 tuple(args.variants),
             )  # fmt: skip
             terms, volume = terms_row(cfg, parameter, all_terms, s)
-            if fd is None:
+            if fd is None and not cfg.get("no_fd", False):
                 fd = EM.finite_differences(cfg, parameter, key, fd_steps)
             ref = art_rows.get(seed, {})
             row = {

@@ -1721,6 +1721,37 @@ def _roff_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _machsw_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``machsw`` (2026-11-30): how c10_spec's radius error scales with Mach (Kn: grows as Kn
+    falls -- collisional; a high-Mach-only error would point at the fast particles).  M 3, 5,
+    20 (M 10 is c10_spec), dt ~ 1 / M: per Mach the adjoint (variant_gate, production fit only,
+    16 seeds, no unswitched FD) and the switched FD (split_fd --switch, h 0.05, L300 + L1000,
+    128 seeds).  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    jobs = {}
+    for m in (3, 5, 20):
+        gate = f"c10_spec_M{m}"
+        jobs |= _fitgate_blocks(gate, f"machM{m}", 16, ("base",),
+                                " --variants cell_along_pool_plane")  # fmt: skip
+        run = f"python3 scratch/fitgate/split_fd.py --switch --gate {gate} --h 0.05"
+        jobs |= {f"machswM{m}_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 128, 16)}
+    return jobs
+
+
+def _roffsw_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``roffsw`` (2026-11-30): roff put the adjoint flat across R0 +- 0.05 (0.585 / 0.578 /
+    0.572 production, no sliver-scale wiggle), so R0 is not special.  The switched FD at R0 -
+    0.05 (no tangent slivers) and R0 + 0.05 (no 0.1-0.3 corner cells, which carry half of the
+    volume term at R0): does the 0.044 (production) gap persist?  ``split_fd.py --switch``,
+    h 0.05, seeds 0-127 per offset, L300 + L1000.  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    jobs = {}
+    for t in ("m05", "p05"):
+        run = f"python3 scratch/fitgate/split_fd.py --switch --gate c10_spec_r{t} --h 0.05"
+        jobs |= {f"roffsw{t}_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 128, 16)}
+    return jobs
+
+
 def _shiftf_jobs(gpus_per_node: int) -> dict[str, str]:
     """``shiftf`` (2026-11-30): every wall route closes against its own FD at eps >= 0.1 (sum
     0.637), but volh2's frozen wall-only FD falls 0.631 -> 0.605 from h 0.05 to 0.025 (the total
@@ -2124,6 +2155,8 @@ NEW_GROUPS = {
     "slipt": _slipt_jobs,
     "shiftf": _shiftf_jobs,
     "roff": _roff_jobs,
+    "roffsw": _roffsw_jobs,
+    "machsw": _machsw_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,
