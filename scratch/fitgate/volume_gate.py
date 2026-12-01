@@ -74,6 +74,9 @@ FIELDS = {
     "pool1": ensemble_backward.CELL_BASIS + ":pool1",
     # the per-query k-nearest quadratic (local in velocity: a bimodal cell is two clouds)
     "knn": "quadratic_full",
+    # volfit (2026-11-30): the order cap off (adapt), the guard kept / off too
+    "noadapt": "cell:cubicv:guard32:align0.9:both",
+    "nocap": "cell:cubicv:align0.9:both",
 }
 RATE_EDGES = (0.0, 0.025, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, float("inf"))
 """Bins of collisions per particle per step (the virtual default was validated to 0.16)."""

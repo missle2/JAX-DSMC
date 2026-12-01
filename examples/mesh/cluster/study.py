@@ -1737,6 +1737,48 @@ def _machsw2_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _sparse_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``sparse`` (2026-12-01): the per-cell collision-field fit in sparse cells.  Locally
+    (scratch/volfit): the production basis caps a cell side below ~21 nodes (2-D; ~24 in 3-D)
+    at a plane, whose virtual collision increment is exactly zero, and its leverage guard
+    lowers the order at post-collision queries; c10_spec at fnum x 8 (~13 per cell) reads the
+    uniform volume gate at pred / FD 0.55-0.62 (production) and 0.86-0.89 (pool1); sph3d runs
+    at ~16 per cell.  Here, end to end:
+
+    * ``volume_gate`` (collision weights): c10_spec_f16 seeds 3-10 and c10_diff_h600_f16 (the
+      diffuse gate needs h600: its h300 FD carries pre-capture collisions) seeds 0-7, the
+      production field then pool1 and noadapt on the same forwards (FD reused);
+    * the SHAPE gradient at sparse occupancy: variant_gate (production cell_along_pool_plane
+      wall fit, collision field base and pool1 in one job) on c10_spec_f16 / c10_diff_f16,
+      seeds 0-15, against the switched FD (split_fd --switch, h 0.05, seeds 0-255);
+    * production occupancy: c10_spec with the pool1 collision field (FD reused), seeds 0-15 --
+      does pooling move the specular gap?  ``GPU_KIND=rtx``."""
+    del gpus_per_node
+    jobs = {}
+    vg = "python3 scratch/fitgate/volume_gate.py"
+    for gate, short, first, last in (
+        ("c10_spec_f16", "vgs", 3, 11),
+        ("c10_diff_h600_f16", "vgd", 0, 8),
+    ):
+        for a in range(first, last, 2):
+            seeds = f"--seeds {a} {a + 2}"
+            jobs[f"sparse_{short}_s{a}"] = " && ".join(
+                [f"{vg} --gate {gate} {seeds}"]
+                + [
+                    f"{vg} --gate {gate} {seeds} --field {f} --reuse-fd"
+                    for f in ("pool1", "noadapt")
+                ]
+            )
+    for gate, short in (("c10_spec_f16", "spec"), ("c10_diff_f16", "diff")):
+        jobs |= _fitgate_blocks(gate, f"sparse_{short}", 16, (("base", "pool1"),),
+                                " --variants cell_along_pool_plane")  # fmt: skip
+        run = f"python3 scratch/fitgate/split_fd.py --switch --gate {gate} --h 0.05"
+        jobs |= {f"sparse_sw{short}_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 256, 16)}
+    jobs |= _fitgate_blocks("c10_spec", "sparse_prod", 16, ("pool1",),
+                            " --variants cell_along_pool_plane")  # fmt: skip
+    return jobs
+
+
 def _volo_jobs(gpus_per_node: int) -> dict[str, str]:
     """``volo`` (2026-11-30): tangent_audit put a wall move's per-step tangent exactly at the
     routes' (shift, rotation, slips; nothing else changes), so the total FD is the sum of the
@@ -2187,6 +2229,7 @@ NEW_GROUPS = {
     "machsw": _machsw_jobs,
     "volo": _volo_jobs,
     "machsw2": _machsw2_jobs,
+    "sparse": _sparse_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,

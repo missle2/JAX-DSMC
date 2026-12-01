@@ -207,6 +207,16 @@ NEW_GATES = {
     **{f"c10_spec_M{m}": ({**CIRCLE_M10, **COMMON, "mach": float(m), "dt": 2.5e-4 / m,
                            "no_fd": True}, "radius", [0.1, 0.05])
        for m in (1, 3, 5, 20)},
+    # 2026-11-30 (volfit): c10_spec with 4x / 8x fewer particles per cell (fnum x 4 / x 8): the
+    # per-cell fit's order cap (adapt1.5: < 21 nodes -> a plane, whose collision increment is
+    # zero) reaches every cell -- the uniform volume gate's pred / FD end to end
+    "c10_spec_f8": ({**CIRCLE_M10, **COMMON, "fnum_scale": 8.0}, "radius", [0.1, 0.05]),
+    "c10_spec_f16": ({**CIRCLE_M10, **COMMON, "fnum_scale": 16.0, "no_fd": True}, "radius",
+                     [0.1, 0.05]),
+    "c10_diff_f16": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "fnum_scale": 16.0, "no_fd": True},
+                     "radius", [0.1, 0.05]),
+    "c10_diff_h600_f16": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "warmup": 2500, "steps": 600,
+                           "fnum_scale": 16.0, "no_fd": True}, "radius", [0.1, 0.05]),
     # machsw2: subsonic, the squash gate's M 0.32 -- dt as at M 1 (2.5e-4: thermal flight
     # ~0.1 m per step; dt ~ 1 / M would put 0.35 m)
     "c10_spec_M032": ({**CIRCLE_M10, **COMMON, "mach": 0.32, "dt": 2.5e-4, "no_fd": True},
