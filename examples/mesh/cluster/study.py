@@ -1737,15 +1737,48 @@ def _machsw2_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _orderdump_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``orderdump`` (2026-12-01): orderkn put the order-route derivative on M 3 Kn 0.2 at
+    ~0.010-0.011 (one-sided +eps flat) against the adjoint's order 0.0198: ~1.9x over-priced, a
+    third of that case's excess.  No bookkeeping factor in order_jump; the suspect is its k 32
+    one-sided fit of the per-slot collision increments at the wall point.  The fit lab's dumps
+    of that case (one seed per job, no FDs) -- each hit's own realised increment (hit_coll) is
+    an unbiased sample of c(v_out), against the fitted value -- and ``slim`` (numpy, a CPU node,
+    after the dumps: ``AFTER=slim``): incoming nodes and node_coll within 0.3 m of the wall,
+    ~70-150 MB per seed for the pull.  ``GPU_KIND=rtx_48``."""
+    del gpus_per_node
+    gate = "c10_spec_M3_kn02"
+    jobs = {f"lab_{gate}_s{s}": f"python3 scratch/fitlab/dump.py --gate {gate} --seeds {s} {s + 1}"
+            for s in range(8)}  # fmt: skip
+    jobs["slim"] = f"python3 scratch/fitlab/slim.py --gates {gate} --incoming --d-max 0.3"
+    return jobs
+
+
+def _pmsmoke_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``pmsmoke`` (2026-12-01): main on Perlmutter (jax 0.6.2, as on Alpine) -- the core tests
+    and the plumbing of the scripts the pending groups run, minutes each."""
+    del gpus_per_node
+    return {
+        "pmsmoke_tests": "python3 -m pytest -x -q tests/test_ntc.py tests/test_cell_fit.py "
+        "tests/test_mesh_adjoint.py",
+        "pmsmoke_gate": "python3 scratch/fitgate/variant_gate.py --gate c10_spec --seeds 0 1 "
+        "--smoke --variants cell_along_pool_plane",
+        "pmsmoke_switch": "python3 scratch/fitgate/split_fd.py --switch --gate c10_spec_M3 "
+        "--h 0.05 --seeds 900 901",
+        "pmsmoke_slipt": "python3 scratch/fitgate/shift_fd.py --gate c10_spec_M3_kn02 "
+        "--route slipt --seeds 900 901",
+    }
+
+
 def _orderkn_jobs(gpus_per_node: int) -> dict[str, str]:
     """``orderkn`` (2026-12-01): across machsw / machsw2 (7 cases, M 0.32-20, Kn 0.5 / 0.2) the
     radius excess fits 0.57 pathwise_x + 0.97 order (chi2 3.6 / 5): the order (hit-slip) term
     looks spurious in full -- invisible at M 10 (0.5 % of the FD, slipt +0.004 vs +0.003) but
     23 % of it at M 3 Kn 0.2.  The order route's own FD there (shift_fd --route slipt, central
-    eps 0.1 / 0.05) against the adjoint's order 0.0198; seeds 0-127, 16 per job (< 3 h)."""
+    eps 0.1 / 0.05) against the adjoint's order 0.0198; seeds 0-127, 8 per job (~30 min)."""
     del gpus_per_node
     run = "python3 scratch/fitgate/shift_fd.py --gate c10_spec_M3_kn02 --route slipt"
-    return {f"orderkn_s{a}": f"{run} --seeds {a} {a + 16}" for a in range(0, 128, 16)}
+    return {f"orderkn_s{a}": f"{run} --seeds {a} {a + 8}" for a in range(0, 128, 8)}
 
 
 def _sparse_jobs(gpus_per_node: int) -> dict[str, str]:
@@ -2233,6 +2266,8 @@ NEW_GROUPS = {
     "machsw2": _machsw2_jobs,
     "sparse": _sparse_jobs,
     "orderkn": _orderkn_jobs,
+    "pmsmoke": _pmsmoke_jobs,
+    "orderdump": _orderdump_jobs,
     "volh2": _volh2_jobs,
     "shiftfd": _shiftfd_jobs,
     "optrules": _optrules_jobs,

@@ -50,7 +50,8 @@ fi
 # Preflight (seconds): a node whose driver refuses cuInit would otherwise run the whole
 # job on the CPU.  A failure records the node in bad_nodes.txt, which submit_curc.sh
 # passes to sbatch as --exclude, so the queue stops feeding the same broken node.
-if ! python3 -m examples.mesh.cluster.check_env --quick; then
+# CPU_JOB=1 (submit_curc.sh's AFTER jobs: numpy post-processing on a CPU node) has no GPU
+if [ -z "${CPU_JOB:-}" ] && ! python3 -m examples.mesh.cluster.check_env --quick; then
   echo "$(hostname)" >> examples/mesh/cluster/bad_nodes.txt
   echo "[$(date)] no usable GPU on $(hostname): recorded in bad_nodes.txt, resubmit"
   exit 1

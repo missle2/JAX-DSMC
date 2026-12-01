@@ -145,13 +145,15 @@ EXCLUDE="$(cat "${BAD_FILE}" 2>/dev/null | sort -u | paste -sd, -)"
 if [ -n "${EXCLUDE_NODES:-}" ]; then EXCLUDE="${EXCLUDE:+${EXCLUDE},}${EXCLUDE_NODES}"; fi
 EXCLUDE_ARG=()
 if [ -n "${EXCLUDE}" ]; then EXCLUDE_ARG=(--exclude="${EXCLUDE}"); echo "excluding ${EXCLUDE}"; fi
+SUBMITTED=()
+DEFERRED=()
 for group in "${GROUPS_TO_RUN[@]}"; do
   case "${group}" in
     sphere) HOURS=8 ;;
     mode2) HOURS=4 ;;
     opt|optc) HOURS=24 ;;
     squash|squashkn|squashkn2|optckn|optc2|optab|optm|optrules|optrules2|optrules1seed|optax1seed|optcm|optct|optrules3|adjfix|optrc|ldopt|sph3d|lsfilter|lsfilter3d|ld3dwide|dlh3d|fitgate|diffchk|m2chk|m2split|silfix|termchk|termvol|bumpchk|dlhe|dlhp|fitlab|fitlab2|fitlab3|fitlab4|shiftfd|knntune|speclab|speclab2|knnlong|splitfd|splitlin|splitsw|pulse|volh|bumpsw|routefd|velfd|shiftw|swh|volh2|specsil|vslip|slipt|roff|roffsw|machsw|volo|machsw2) HOURS=24 ;;
-    bitchk|ellchk|multichk|ellprobe|sparse|orderkn|shiftf) HOURS=3 ;;
+    bitchk|ellchk|multichk|ellprobe|sparse|orderkn|shiftf|orderdump) HOURS=3 ;;
     biasgate|cellgate|gapgate|thingate|guardgate|shapeprof|speedprof|boxcheck|opt3dcheck|adjbias|adjm10|stepfd) HOURS=12 ;;
     # the paper's groups (2026-10-28): STUDY_MODULE=examples.paper.cluster.study
     paper_fd) HOURS=12 ;;
@@ -186,7 +188,7 @@ for group in "${GROUPS_TO_RUN[@]}"; do
       && [ "${group}" != "bumpchk" ] && [ "${group}" != "fitlab" ] \
       && [ "${group}" != "shiftfd" ] && [ "${group}" != "fitlab2" ] \
       && [ "${group}" != "knntune" ] && [ "${group}" != "speclab" ] \
-      && [ "${group}" != "speclab2" ] && [ "${group}" != "splitfd" ] && [ "${group}" != "splitlin" ] && [ "${group}" != "splitsw" ] && [ "${group}" != "pulse" ] && [ "${group}" != "volh" ] && [ "${group}" != "bumpsw" ] && [ "${group}" != "routefd" ] && [ "${group}" != "velfd" ] && [ "${group}" != "shiftw" ] && [ "${group}" != "swh" ] && [ "${group}" != "volh2" ] && [ "${group}" != "specsil" ] && [ "${group}" != "vslip" ] && [ "${group}" != "slipt" ] && [ "${group}" != "shiftf" ] && [ "${group}" != "roff" ] && [ "${group}" != "roffsw" ] && [ "${group}" != "machsw" ] && [ "${group}" != "volo" ] && [ "${group}" != "machsw2" ] && [ "${group}" != "sparse" ] && [ "${group}" != "orderkn" ] \
+      && [ "${group}" != "speclab2" ] && [ "${group}" != "splitfd" ] && [ "${group}" != "splitlin" ] && [ "${group}" != "splitsw" ] && [ "${group}" != "pulse" ] && [ "${group}" != "volh" ] && [ "${group}" != "bumpsw" ] && [ "${group}" != "routefd" ] && [ "${group}" != "velfd" ] && [ "${group}" != "shiftw" ] && [ "${group}" != "swh" ] && [ "${group}" != "volh2" ] && [ "${group}" != "specsil" ] && [ "${group}" != "vslip" ] && [ "${group}" != "slipt" ] && [ "${group}" != "shiftf" ] && [ "${group}" != "roff" ] && [ "${group}" != "roffsw" ] && [ "${group}" != "machsw" ] && [ "${group}" != "volo" ] && [ "${group}" != "machsw2" ] && [ "${group}" != "sparse" ] && [ "${group}" != "orderkn" ] && [ "${group}" != "orderdump" ] \
       && [[ "${group}" != paper_* ]]; then
     echo "skip ${group}: the finer circle needs > 24 GB, more than an rtx MIG slice (use optc or a100/h200)"
     continue
@@ -206,13 +208,31 @@ for group in "${GROUPS_TO_RUN[@]}"; do
     if grep -qx "${group}_${NAMES[$i]}" <<< "${QUEUED}"; then
       echo "skip ${group}_${NAMES[$i]}: already queued"; continue
     fi
+    # AFTER=<regex>: post-processing (numpy) that waits for the rest of this submission
+    if [ -n "${AFTER:-}" ] && grep -Eq "${AFTER}" <<< "${NAMES[$i]}"; then
+      DEFERRED+=("${group}_${NAMES[$i]}"$'\t'"${CMDS[$i]}"); continue
+    fi
     n="${GPUS[$i]}"
     hours="${HOURS}"
     if [ "${group}" = "opt" ] && [ "${n}" -le 2 ]; then hours=12; fi
-    sbatch --job-name="${group}_${NAMES[$i]}" "${EXCLUDE_ARG[@]}" "${QOS_ARG[@]}" \
+    id=$(sbatch --parsable --job-name="${group}_${NAMES[$i]}" "${EXCLUDE_ARG[@]}" "${QOS_ARG[@]}" \
       --partition="${PART}" --gres="gpu:${GRES}:${n}" \
       --cpus-per-task=$((CORES * n)) --mem="$((MEM * n))G" --time="${hours}:00:00" \
       --export=ALL,CMD="${CMDS[$i]}",GPU_KIND="${GPU_KIND}" \
-      examples/mesh/cluster/job.sbatch
+      examples/mesh/cluster/job.sbatch)
+    echo "Submitted batch job ${id} (${group}_${NAMES[$i]})"
+    SUBMITTED+=("${id%%;*}")
   done
+done
+# the AFTER jobs: one CPU node each (amilan), once every job above has ended (afterany: a
+# failed dump still leaves the others to slim)
+for entry in "${DEFERRED[@]}"; do
+  name=${entry%%$'\t'*}; cmd=${entry#*$'\t'}
+  dep=()
+  if [ ${#SUBMITTED[@]} -gt 0 ]; then dep=(--dependency="afterany:$(IFS=:; echo "${SUBMITTED[*]}")"); fi
+  sbatch --job-name="${name}" "${dep[@]}" --partition="${CPU_PART:-amilan}" --qos="${CPU_QOS:-normal}" \
+    --cpus-per-task=4 --mem=32G --time="${AFTER_HOURS:-4}:00:00" \
+    --export=ALL,CMD="${cmd}",GPU_KIND="${GPU_KIND}",CPU_JOB=1 \
+    examples/mesh/cluster/job.sbatch
+  echo "  ^ ${name} after ${#SUBMITTED[@]} job(s)"
 done

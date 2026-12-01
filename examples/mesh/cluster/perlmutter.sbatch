@@ -1,0 +1,61 @@
+#!/bin/bash
+# Study jobs on ONE NERSC Perlmutter GPU node (4x A100): the plan file's lines (``name<TAB>cmd``,
+# examples/mesh/cluster/submit_pm.sh writes it from study.py) run four at a time, one per GPU,
+# each lane taking the next unclaimed line until the plan is done.  Resources (-A, -C, -q, -t,
+# --job-name) come from submit_pm.sh on the sbatch command line, the plan from PLAN.  Runs from
+# the repository root.  A failed line is logged and the lane goes on.
+#
+# One-time setup on a Perlmutter login node (jax 0.6.2, Alpine's: rows from both clusters stay
+# comparable seed by seed -- FD_FROM reuse, paired analyses; the pmsmoke group checks the env):
+#   module load python
+#   python3 -m venv $PSCRATCH/jax-dsmc-env && source $PSCRATCH/jax-dsmc-env/bin/activate
+#   pip install --upgrade pip && pip install "jax[cuda12]==0.6.2" numpy scipy matplotlib optax pytest
+#SBATCH --nodes=1
+#SBATCH --gpus-per-node=4
+#SBATCH --output=examples/mesh/cluster/logs/%x_%j.out
+set -uo pipefail
+: "${PLAN:?PLAN (plan file) not set}"
+cd "${SLURM_SUBMIT_DIR}"
+if [ -n "${VIRTUAL_ENV:-}" ]; then
+  PATH="$(echo "${PATH}" | tr ':' '\n' | grep -vxF "${VIRTUAL_ENV}/bin" | paste -sd: -)"
+  unset VIRTUAL_ENV
+fi
+module load python 2>/dev/null || true
+# shellcheck disable=SC1091
+source "${JAX_VENV:-${PSCRATCH}/jax-dsmc-env}/bin/activate"
+export JAX_ENABLE_X64=1 JAX_PLATFORMS=cuda PYTHONUNBUFFERED=1
+export XLA_PYTHON_CLIENT_PREALLOCATE=false XLA_PYTHON_CLIENT_MEM_FRACTION=0.94
+export XLA_FLAGS="${XLA_FLAGS:-}"
+export JAX_COMPILATION_CACHE_DIR="${JAX_COMPILATION_CACHE_DIR:-${PSCRATCH}/jax-dsmc-cache}"
+export FITLAB_CACHE="${FITLAB_CACHE:-${PSCRATCH}/JAX-DSMC/fitlab/cache}"
+export PYTHONPATH="${SLURM_SUBMIT_DIR}${PYTHONPATH:+:${PYTHONPATH}}"
+export OMP_NUM_THREADS=16
+mkdir -p "${JAX_COMPILATION_CACHE_DIR}" "${FITLAB_CACHE}" examples/mesh/cluster/logs
+echo "[$(date)] ${SLURM_JOB_NAME} on $(hostname): $(grep -c . "${PLAN}") plan lines"
+nvidia-smi -L 2>&1 | sed "s/^/  /" || true
+if ! python3 -m examples.mesh.cluster.check_env --quick; then
+  echo "[$(date)] no usable GPU on $(hostname): abort"; exit 1
+fi
+NEXT="${PLAN}.next"
+echo 0 > "${NEXT}"
+
+lane() {  # $1 = GPU index: claim lines until none is left
+  local gpu=$1 i name cmd log
+  while true; do
+    i=$(flock "${NEXT}" bash -c 'i=$(cat "$0"); echo $((i + 1)) > "$0"; echo "${i}"' "${NEXT}")
+    line=$(sed -n "$((i + 1))p" "${PLAN}")
+    [ -z "${line}" ] && return 0
+    name=${line%%$'\t'*}; cmd=${line#*$'\t'}
+    log="examples/mesh/cluster/logs/${name}_pm${SLURM_JOB_ID}.out"
+    echo "[$(date +%T)] gpu ${gpu} start ${name}"
+    if CUDA_VISIBLE_DEVICES=${gpu} bash -c "${cmd}" > "${log}" 2>&1 < /dev/null; then
+      echo "[$(date +%T)] gpu ${gpu} done ${name}"
+    else
+      echo "[$(date +%T)] gpu ${gpu} FAILED ${name} (rc $?, ${log})"
+    fi
+  done
+}
+
+for ((g = 0; g < ${SLURM_GPUS_ON_NODE:-4}; g++)); do lane "${g}" & done
+wait
+echo "[$(date)] plan done"

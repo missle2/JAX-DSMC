@@ -48,7 +48,8 @@ export JAX_ENABLE_X64=1
 # cuInit and the job runs to completion at a quarter of the speed (2026-09-22: every
 # ah200 job landed on one broken node, `cuInit(0) failed: CUDA_ERROR_UNKNOWN`, and burned
 # 2 h per seed on the CPU).  job.sbatch's preflight turns that into an immediate exit.
-if [ "${GPU_KIND}" = "mi100" ]; then export JAX_PLATFORMS=rocm; else export JAX_PLATFORMS=cuda; fi
+if [ -n "${CPU_JOB:-}" ]; then export JAX_PLATFORMS=cpu
+elif [ "${GPU_KIND}" = "mi100" ]; then export JAX_PLATFORMS=rocm; else export JAX_PLATFORMS=cuda; fi
 export XLA_PYTHON_CLIENT_PREALLOCATE=false   # several seed workers may share a GPU
 # without preallocation JAX still caps itself at 75 % of the device: the paper's Newton FD gates
 # ran out of memory at ~54 of a 3g.71gb slice's 71 GB (2026-10-29).  One process per GPU in

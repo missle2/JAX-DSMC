@@ -371,7 +371,10 @@ def run_decomposed(
     """
     import functools  # noqa: PLC0415
 
-    from jax.experimental.shard_map import shard_map  # noqa: PLC0415
+    try:  # jax >= 0.7 moved it to the top level; 0.6 has the experimental module only
+        from jax import shard_map  # noqa: PLC0415
+    except ImportError:
+        from jax.experimental.shard_map import shard_map  # noqa: PLC0415
     from jax.sharding import PartitionSpec as P  # noqa: PLC0415
 
     validate_inputs(sp, params, static)
