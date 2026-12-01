@@ -224,13 +224,16 @@ for group in "${GROUPS_TO_RUN[@]}"; do
     SUBMITTED+=("${id%%;*}")
   done
 done
-# the AFTER jobs: one CPU node each (amilan), once every job above has ended (afterany: a
+# the AFTER jobs: one CPU node each (CPU_PART, default acpu; CPU_QOS default normal), once every job above has ended (afterany: a
 # failed dump still leaves the others to slim)
+# AFTER_IDS=<id:id:...>: also wait on jobs of an earlier submission (resubmitting only the AFTER
+# jobs: ONLY=<their regex>)
+if [ -n "${AFTER_IDS:-}" ]; then IFS=: read -r -a _ids <<< "${AFTER_IDS}"; SUBMITTED+=("${_ids[@]}"); fi
 for entry in "${DEFERRED[@]}"; do
   name=${entry%%$'\t'*}; cmd=${entry#*$'\t'}
   dep=()
   if [ ${#SUBMITTED[@]} -gt 0 ]; then dep=(--dependency="afterany:$(IFS=:; echo "${SUBMITTED[*]}")"); fi
-  sbatch --job-name="${name}" "${dep[@]}" --partition="${CPU_PART:-amilan}" --qos="${CPU_QOS:-normal}" \
+  sbatch --job-name="${name}" "${dep[@]}" --partition="${CPU_PART:-acpu}" --qos="${CPU_QOS:-normal}" \
     --cpus-per-task=4 --mem=32G --time="${AFTER_HOURS:-4}:00:00" \
     --export=ALL,CMD="${cmd}",GPU_KIND="${GPU_KIND}",CPU_JOB=1 \
     examples/mesh/cluster/job.sbatch
