@@ -330,6 +330,9 @@ def write_md(gr):
         lines.append(f"| {g} | {w} | {c} | {n} | {k} | {a:.4g} | {f:.4g} | {r:.3f} +- {s:.3f}"
                      f"{flag} |")  # fmt: skip
     lines += tuned_md()
+    wf = OUT / "wallframe.md"
+    if wf.exists():  # wallframe_summary.py: the 2026-12-04 fixes, gate by gate
+        lines += ["", "#" + wf.read_text().replace("\n## ", "\n### ")]
     (OUT / "adjoint_review.md").write_text("\n".join(lines) + "\n")
 
 

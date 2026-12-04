@@ -1831,6 +1831,18 @@ def _wallframe_jobs(gpus_per_node: int) -> dict[str, str]:
     }
 
 
+def _volmap_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``volmap`` (2026-12-04, after wallframe): where the hit map moves the cut-volume term
+    (c10_spec -0.0764 -> -0.0912 against the volume-only FD -0.0874 +- 0.0041 at h 0.05).  Per
+    seed one forward and two backwards (``hit_map`` off / on, one key), the term per collision
+    cell binned by cut fraction, mapped fraction and approaching states left in the fit
+    (scratch/fitgate/volmap.py; npz per seed in the results directory).  1g.24gb RTX slice
+    (the gates' own); the laptop's 4 GB GPU / 11 GB host run out of memory."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/volmap.py --gate"
+    return {f"volmap_{g}": f"{run} {g} --seeds 0 4" for g in ("c10_spec", "c10_spec_M3_kn02")}
+
+
 def _pmsmoke_jobs(gpus_per_node: int) -> dict[str, str]:
     """``pmsmoke`` (2026-12-01): main on Perlmutter (jax 0.6.2, as on Alpine) -- the core tests
     and the plumbing of the scripts the pending groups run, minutes each."""
@@ -2346,6 +2358,7 @@ NEW_GROUPS = {
     "pmsmoke": _pmsmoke_jobs,
     "orderwall": _orderwall_jobs,
     "wallframe": _wallframe_jobs,
+    "volmap": _volmap_jobs,
     "orderdump": _orderdump_jobs,
     "loo": _loo_jobs,
     "volh2": _volh2_jobs,
