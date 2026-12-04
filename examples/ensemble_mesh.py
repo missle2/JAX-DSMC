@@ -52,7 +52,7 @@ import forward as F
 
 from examples.ensemble_inlet_shock import device_backward
 from examples.gradient_bench import RESULTS
-from jax_dsmc import ensemble_backward, initialize, sample, shape, simulate, sort
+from jax_dsmc import ensemble_backward, ensemble_device, initialize, sample, shape, simulate, sort
 from jax_dsmc import species_data as sd
 from jax_dsmc.constants import K_BOLTZ
 from jax_dsmc.grid import n_cartesian, num_cells
@@ -128,6 +128,10 @@ def default_config():
         # one-sided fits in the backward next to the body (shape.local_normals): the
         # virtual pull-back's four-term values in the cut cells
         "backward_normals": False,
+        # the forward's wall map in the collision field (ensemble_device.HitMap, 2026-12-04):
+        # a post-collision state within a flight of the body and moving to it takes the
+        # re-emitted particle's value plus the hit's reward; needs backward_normals
+        "hit_map": False,
         # captured steps evaluated side by side in the shape VJP (shape._batched_scan): fewer
         # kernel launches, ~1.6 GB more per extra step at Kn 0.5 M 10.  1 (sequential) since the
         # 2026-10-22 RTX speedprof: batch 4 ran out of a 24 GB slice at M 10 and gained <1 s/iterate
@@ -817,8 +821,9 @@ def _check(diag):
 
 
 def _backwards(
-    rec, state0, final, grid, v_scale, sp, key, neighbors, npc_max, hits, timing, sided=None
-):
+    rec, state0, final, grid, v_scale, sp, key, neighbors, npc_max, hits, timing, sided=None,
+    hit_map=None,
+):  # fmt: skip
     """The two value-form device backwards of :func:`shape_terms`: the objective's hit
     rewards (``lam``) and the timing rewards (``lam_timing``, the along-flight identity's
     value); the host bookkeeping is skipped (only the device's ``lam`` is used).
@@ -829,7 +834,8 @@ def _backwards(
     separate backward of reward ``r`` to the solve's rounding, at about half the cost
     (PSEUDOCODE section 9.7.1).  The returned pair of :class:`ensemble_device.Backward` is
     the two columns, exactly what two calls return.  The sequential pull-back keeps two
-    calls."""
+    calls.  ``hit_map`` (:class:`ensemble_device.HitMap`, virtual pull-back with ``sided``):
+    the forward's wall map in the field's values."""
     n = rec.x.shape[1]
     head = (rec, state0, final)
     tail = (1.0, grid, v_scale, sp, jax.random.fold_in(key, 12345), neighbors)
@@ -837,6 +843,10 @@ def _backwards(
     if sided is not None:
         # (mesh, faces): the nearest surface normal per slot and step, f32 to save memory
         options["normals"] = shape.local_normals(rec, grid, *sided).astype(jnp.float32)
+    if hit_map is not None:
+        if sided is None or ensemble_backward.VIRTUAL is None:
+            raise ValueError("hit_map needs backward_normals and the virtual pull-back")
+        options["hit_map"] = hit_map
     if ensemble_backward.VIRTUAL is not None:
         # each slot's collision increment dt L* lam: the along-flight identity's collision
         # term and the cut-volume term (shape.volume_weights)
@@ -852,6 +862,27 @@ def _backwards(
     columns = jnp.stack((hits.totals()[:, None], timing), axis=-1)
     _, dev = device_backward(*head, jnp.zeros((n, 2)), *tail, hit_reward=columns, **options)
     return tuple(_column(dev, r) for r in range(2))
+
+
+def _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim):
+    """The :class:`ensemble_device.HitMap` of the drag backward (``hit_map: true``): each
+    slot's body distance (:func:`shape.local_distances`) and per value column the reward of
+    a body hit per unit momentum transfer in the move after step ``k``'s collision -- the
+    objective's momentum cotangent (a body element's row) times the window weight of step
+    ``k + 1``; zero for the timing column (its band rewards: one step at each window edge)."""
+    if sided is None:
+        raise ValueError("hit_map needs backward_normals")
+    if tally_cot is None:
+        raise ValueError("hit_map needs a momentum objective (no heat_patch)")
+    if cfg.get("membership_band", 0.0) or cfg.get("silhouette_band", 0.0):
+        raise ValueError("hit_map is not wired for the membership / silhouette terms")
+    body_row = tally_cot.momentum[2 * dim]
+    window = (steps >= first).astype(jnp.float64)
+    after = jnp.concatenate((window[1:], jnp.zeros(1)))
+    cot = after[:, None] * body_row[None, :]
+    cot = jnp.stack((cot, jnp.zeros_like(cot)), axis=-1)  # (M, 3, 2): hit, timing columns
+    dist = shape.local_distances(rec, grid, *sided)
+    return ensemble_device.HitMap(dist, cot, float(dt), wall, float(mass))
 
 
 def _column(dev, r, n_coll=1):
@@ -1069,6 +1100,8 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
     first = cfg["warmup"] + m - w
     steps = cfg["warmup"] + jnp.arange(m, dtype=jnp.int32)
     if objectives:
+        if cfg.get("hit_map", False):
+            raise ValueError("hit_map is wired for the single-objective backward only")
         seed = {"state0": state0, "final": final, "diag": diag, "rec": rec, "tallies": tallies}
         return _objective_shape_terms(
             cfg, key, tuple(objectives), heat_weights, variants, timing_band, neighbors, seed,
@@ -1125,9 +1158,12 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
     # one-sided fits next to the body in the backward (the virtual pull-back's four-term
     # values): lam jumps across v . n = 0 there (about to hit / just left)
     sided = (mesh, s["faces"]) if cfg.get("backward_normals", False) else None
+    hit_map = None
+    if cfg.get("hit_map", False):
+        hit_map = _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim)
     dev, dev_t = _backwards(
         rec, state0, final, grid, v_scale, sp, key, neighbors, npc_max, hit_reward,
-        timing_total, sided,
+        timing_total, sided, hit_map,
     )  # fmt: skip
     del timing_total
     t_backward = time.time() - t0

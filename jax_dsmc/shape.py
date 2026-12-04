@@ -64,7 +64,7 @@ import jax.numpy as jnp
 import numpy as np
 from jax import lax
 
-from jax_dsmc import boundary, ensemble_backward, ensemble_device, sampling, step_axis
+from jax_dsmc import boundary, ensemble_backward, ensemble_device, step_axis
 from jax_dsmc.collide.ntc import attempts_per_cell, step_v_post
 from jax_dsmc.ensemble_device import node_gradients
 from jax_dsmc.grid import collision_cell, spacing
@@ -341,6 +341,27 @@ def local_normals(records, grid, mesh, faces, within=1.0):
     return out
 
 
+def _distances_step(carry, x, grid, mesh, diffuse_faces, within):
+    del carry
+    _n_all, d_all = mesh_geometry.nearest_surface(x, grid, mesh, diffuse_faces, within)
+    _n_body, d_body = mesh_geometry.nearest_surface(x, grid, mesh, (), within)
+    # the hit map follows the body's wall model only: off where a box face is nearer
+    return None, jnp.where(d_all < d_body, jnp.inf, d_body).astype(jnp.float32)
+
+
+@functools.partial(jax.jit, static_argnames=("faces", "within"))
+def local_distances(records, grid, mesh, faces, within=1.0):
+    """``f32[M, N]``: every slot's distance to the BODY surface whose normal
+    :func:`local_normals` gives it (``inf`` where none is within ``within`` cell widths or a
+    DIFFUSE box face is nearer) -- the :class:`ensemble_device.HitMap` distances."""
+    diffuse = tuple(f for f in range(2 * len(grid.n)) if faces.bcs[f] is boundary.BC.DIFFUSE)
+    body = functools.partial(
+        _distances_step, grid=grid, mesh=mesh, diffuse_faces=diffuse, within=within
+    )
+    _, out = lax.scan(body, None, records.x)
+    return out
+
+
 def _zero_cotangent(primal):
     """Zeros of the right dtype for every leaf (``float0`` for integer / boolean leaves)."""
     return jax.tree.map(
@@ -571,25 +592,138 @@ def along_flight(gx, v, lam_timing):
     return gx - parallel[:, None] * vd - (lam_timing / v2)[:, None] * vd
 
 
-def _virtual_hit(x_star, n_star, v, key, wall, mass, dim):
-    """The re-emitted velocity of a virtual hit at ``x_star`` with normal ``n_star``
-    (``N, D``) under the body's wall model (row ``2D``): specular, or diffuse with the
-    accommodation probability, from fresh draws.  ``f64[N, 3]``."""
-    n = x_star.shape[0]
-    normal = jnp.zeros((n, 3)).at[:, :dim].set(n_star)
-    vn = jnp.sum(v * normal, axis=1, keepdims=True)
-    v_spec = v - 2.0 * vn * normal
-    temp_rows = wall.temp if wall.temp.ndim == 1 else wall.temp[:, 0]
-    temp = temp_rows[2 * dim]
-    acc = wall.acc[2 * dim]
-    vwall = wall.vwall[2 * dim]
-    k_draw, k_acc = jax.random.split(key)
-    z, r = sampling.standard_diffuse_draws(k_draw, n)
-    u = jax.random.uniform(k_acc, (n,), dtype=jnp.float64)
-    fresh = sampling.diffuse_velocity_general(
-        z, r, normal, jnp.full((n, 1), temp), mass, jnp.broadcast_to(vwall, (n, 3)), v
+FRAME_QUERY_CELLS = 1024
+"""Distinct query cells per step of :func:`frame_gradients` (more raises the step's error
+flag: their queries would read zero)."""
+FRAME_REACH = 4.0
+"""Cell widths within which a node's frame normal is its nearest surface's (farther nodes
+keep lab coordinates -- beyond any pooled block around a hit cell)."""
+SPLIT_FLOOR = 1e-9
+"""Smallest ``v . n`` (m/s) the wall-frame split divides by (:func:`wall_split`)."""
+
+
+def min_rotate(a, b, v):
+    """``v`` turned by the minimal rotation taking the unit vector ``a`` to ``b`` (rows of
+    ``(.., 3)``, broadcast); the identity where ``a`` is zero (no surface: lab coordinates).
+    The inverse is ``min_rotate(b, a, .)``."""
+    k = jnp.cross(a, b)
+    c = jnp.sum(a * b, axis=-1, keepdims=True)
+    kv = jnp.cross(k, v)
+    return v + kv + jnp.cross(k, kv) / jnp.maximum(1.0 + c, 1e-12)
+
+
+def _frame_normal(x, grid, mesh):
+    """``f64[N, 3]``: the frame normal of points ``x`` -- their nearest body surface's normal
+    within :data:`FRAME_REACH` cells, zero beyond (differentiable in ``x`` for a level set
+    or the analytic body; piecewise constant on a faceted surface)."""
+    return mesh_geometry.nearest_surface(x, grid, mesh, (), FRAME_REACH)[0]
+
+
+def _framed_velocity(x, v, ref, grid, mesh):
+    """``f64[Q, 3]``: ``v`` in the frame of the reference normals ``ref`` (``Q, 3``) at ``x``."""
+    return min_rotate(_frame_normal(x, grid, mesh), ref, v)
+
+
+def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chunk, direction,
+                    pool, klass, queries, halfspace):  # fmt: skip
+    """``(grad_x f64[N, D], grad_v f64[N, 3], lost f64)``: :func:`node_gradients`' pooled query
+    fits (``pool``, ``queries``) in WALL-FRAME velocity coordinates (2026-12-04).
+
+    The near-wall population is stationary along a smooth body in the frame of the local
+    surface, not in the lab: at fixed lab ``v`` the frame turns with position, so the value's
+    lab x-slope carries a velocity-dependent rotation term that a fit sharing one x-slope
+    between every velocity (no x-v monomials) averages over the block's population instead
+    of reading at the query (2026-12-03, scratch/fitgate/props_wf.py: on the circle the lab
+    fit's tangential slope fails at M 3 Kn 0.2 where the framed one closes).  Here every node
+    velocity of a query cell's pooled block is turned by the minimal rotation from the node's
+    own surface normal to the block's reference normal (that of a query in the cell -- a gauge
+    choice; in 2-D exactly the wall frame ``(v . n, v . t)``), the fit returns its gradients
+    at fixed framed velocity ``w``, and the lab ones follow exactly:
+
+        grad_v lam = M^T grad_w F,      grad_x lam = grad_x F + (d (M(x) v) / dx)^T grad_w F,
+
+    ``M(x)`` the rotation at ``x`` (autodiff of the frame normal).  One-sided as the lab fit:
+    a node enters if it moves away from its OWN surface (``w . n_ref = v . n_node > 0``).
+    ``lost`` is 1 when more than :data:`FRAME_QUERY_CELLS` cells hold queries."""
+    if not pool or queries is None:
+        raise ValueError("frame_gradients is the pooled query fit (pool > 0, queries)")
+    n = x.shape[0]
+    ids, valid, cell, _, count = ensemble_device.cell_nodes(x, alive, grid, npc_max)
+    n_cells = count.shape[0]
+    c = jnp.minimum(cell, n_cells - 1)
+    nrm = jax.lax.stop_gradient(_frame_normal(x, grid, mesh))
+    used = queries >= 0
+    qs = jnp.where(used, queries, 0)
+    cq = jnp.where(used, c[qs], n_cells)
+    cap = min(FRAME_QUERY_CELLS, n_cells)
+    cells = jnp.unique(cq, size=cap, fill_value=n_cells)
+    row = jnp.clip(jnp.searchsorted(cells, cq), 0, cap - 1)
+    fits = cells[row] == cq
+    lost = jnp.where(jnp.any(used & ~fits), 1.0, 0.0)
+    rows = jnp.minimum(cells, n_cells - 1)
+    tables = (x[ids], v[ids], valid, lam[ids])
+    if klass is not None:
+        tables = (*tables, klass[ids])
+    wide = ensemble_device.pooled_tables(tables, grid, pool, rows)
+    wide_n = ensemble_device.pooled_tables((x[ids], nrm[ids], valid, lam[ids]), grid, pool,
+                                           rows)[1]  # fmt: skip
+    # the reference normal of each widened row: a query of that cell
+    ref = jnp.zeros((cap, 3)).at[jnp.where(used & fits, row, cap)].set(nrm[qs], mode="drop")
+    # a node whose surface faces away from the reference (the other side of a thin part)
+    # has no minimal rotation to it: out of the fit
+    facing = jnp.sum(wide_n * ref[:, None, :], axis=-1) > 0.0
+    plain = ~jnp.any(wide_n != 0.0, axis=-1) | ~jnp.any(ref != 0.0, axis=-1)[:, None]
+    wide = (
+        wide[0],
+        min_rotate(wide_n, ref[:, None, :], wide[1]),
+        wide[2] & (facing | plain),
+        *wide[3:],
     )
-    return jnp.where((u <= acc)[:, None], fresh, v_spec)
+    ref_q = ref[row]
+    vq = min_rotate(nrm[qs], ref_q, v[qs])
+    dq = None if direction is None else min_rotate(nrm[qs], ref_q, direction[qs])
+    _, gx_w, gv_w = ensemble_device.cell_query(
+        wide, row, x[qs], vq, scale, k, basis, chunk, gradients=True, direction=dq,
+        q_class=None if klass is None else klass[qs],
+        halfspace=ensemble_device._halfspace_length(halfspace, grid),
+    )  # fmt: skip
+    framed = functools.partial(_framed_velocity, v=v[qs], ref=ref_q, grid=grid, mesh=mesh)
+    _, pull = jax.vjp(framed, x[qs])
+    gx = gx_w + pull(gv_w)[0]
+    gv = min_rotate(ref_q, nrm[qs], gv_w)
+    keep = (used & fits & alive[qs])[:, None]
+    target = jnp.where(used, qs, n)
+    grad_x = jnp.zeros((n, x.shape[1])).at[target].set(jnp.where(keep, gx, 0.0), mode="drop")
+    grad_v = jnp.zeros((n, 3)).at[target].set(jnp.where(keep, gv, 0.0), mode="drop")
+    return grad_x, grad_v, lost
+
+
+def wall_split(gx, v, normal, lam_timing):
+    """``grad_x lambda`` with its wall-normal component from the forward's exact split of a
+    normal shift (2026-12-03): moving a leaving particle by ``delta n`` is a flight advance
+    ``delta / v_n`` (worth ``-T`` per unit time, ``T = lam_timing``: the timing rewards plus
+    ``L* lam``) plus a slide ``-delta v_t / v_n`` along the surface, so
+
+        n . grad_x lam = (-T - v_t . g_t) / v_n,      g_t = (I - n n^T) grad_x lam,
+
+    the tangential part kept fitted (the direction a near-wall fit resolves; the normal one
+    is where the population changes over a flight).  ``v . grad_x lam = -T`` holds exactly.
+    ``normal`` ``(N, 3)`` the slot's last hit normal; rows without one, or not leaving it,
+    fall back to :func:`along_flight`."""
+    d = gx.shape[1]
+    nn = normal[:, :d]
+    vd = v[:, :d]
+    vn = jnp.sum(vd * nn, axis=1)
+    gt = gx - jnp.sum(gx * nn, axis=1, keepdims=True) * nn
+    vt = vd - vn[:, None] * nn
+    gn = (-lam_timing - jnp.sum(vt * gt, axis=1)) / jnp.maximum(vn, SPLIT_FLOOR)
+    split = gt + gn[:, None] * nn
+    ok = (jnp.any(nn != 0.0, axis=1) & (vn > 0.0))[:, None]
+    return jnp.where(ok, split, along_flight(gx, v, lam_timing))
+
+
+_virtual_hit = ensemble_device.virtual_hit
+"""The re-emitted velocity of a virtual hit (:func:`ensemble_device.virtual_hit`)."""
 
 
 class Silhouette(NamedTuple):
@@ -913,9 +1047,7 @@ def order_jump_wall(events, survivors, rec_k, lam_k, setup, scale, chunk, specie
     x_w = head.x_hit[0][q]
     cot = cot_momentum[jnp.minimum(head.face[0][q], cot_momentum.shape[0] - 1)]
     n_slots = rec_k.x.shape[0]
-    field, basis, normals, (ids, cell, rank, count), rate = _step_field(
-        rec_k, lam_k, setup, scale
-    )
+    field, basis, normals, (ids, cell, rank, count), rate = _step_field(rec_k, lam_k, setup, scale)
     c = jnp.minimum(cell[q], count.shape[0] - 1)
     weight = jnp.where(count[c] >= 2, rate[c], 0.0)
     k_j, k_chi, k_eps, k_in, k_out = jax.random.split(key, 5)
@@ -1055,17 +1187,25 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         )  # fmt: skip
     cotangents = []
     for fit in fits:
-        gx, gv = node_gradients(
-            rec_k.x,
-            rec_k.v,
-            rec_k.alive,
-            lam_k,
-            setup["map"]["grid"],
-            direction=direction,
-            klass=klass_k,
-            queries=queries,
-            **_fit_settings(fit),
-        )
+        if fit["frame"]:
+            gx, gv, lost_f = frame_gradients(
+                rec_k.x, rec_k.v, rec_k.alive, lam_k, setup["map"]["grid"],
+                with_geometry(setup["map"]["mesh"], jax.lax.stop_gradient(geom)),
+                direction=direction, klass=klass_k, queries=queries, **_fit_settings(fit),
+            )  # fmt: skip
+            err = jnp.maximum(err, lost_f)
+        else:
+            gx, gv = node_gradients(
+                rec_k.x,
+                rec_k.v,
+                rec_k.alive,
+                lam_k,
+                setup["map"]["grid"],
+                direction=direction,
+                klass=klass_k,
+                queries=queries,
+                **_fit_settings(fit),
+            )
         if fit["along"]:
             # v . grad_x V = -T - L* V: the collision increment dt L* lam over dt
             t_k = lam_timing_k if coll_k is None else lam_timing_k + coll_k / setup["map"]["dt"]
@@ -1080,7 +1220,17 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
                 if not wall_order:
                     raise ValueError('along "wall" needs order_form="wall"')
                 t_k = lam_timing_k + jnp.where(hit_w, c_hit_w, coll_k) / setup["map"]["dt"]
-            gx = along_flight(gx, rec_k.v, t_k)
+            elif fit["along"] == "split_wall":
+                if not wall_order:
+                    raise ValueError('along "split_wall" needs order_form="wall"')
+                t_k = lam_timing_k + jnp.where(hit_w, c_hit_w, coll_k) / setup["map"]["dt"]
+            if fit["along"] in ("split", "split_wall"):
+                # the normal slope from the forward's split of a normal shift (wall_split);
+                # "split": the backward's own increment (exact at the hit under a hit map),
+                # "split_wall": the order term's wall-point increment
+                gx = wall_split(gx, rec_k.v, direction, t_k)
+            else:
+                gx = along_flight(gx, rec_k.v, t_k)
         gx = jnp.where(survivors[:, None], gx, 0.0)
         gv = jnp.where(survivors[:, None], gv, 0.0)
         cotangents.append((gx, zeros[1], zeros[2], zeros[3], zeros[4], zeros[5]))
@@ -1207,7 +1357,7 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
 def _fit_settings(fit):
     """The :func:`ensemble_device.node_gradients` / ``value_query`` keywords of an
     estimator entry (everything but ``"along"``)."""
-    return {name: value for name, value in fit.items() if name != "along"}
+    return {name: value for name, value in fit.items() if name not in ("along", "frame")}
 
 
 def _setup(
@@ -1407,7 +1557,8 @@ def _gradient(
     fits = tuple(
         {"npc_max": npc_max, "scale": scale, "k": k_e,
          "basis": e[4] if len(e) > 4 else basis, "chunk": chunk,
-         "pool": pool, "along": along, "halfspace": e[3] if len(e) > 3 else None}
+         "pool": pool, "along": along, "halfspace": e[3] if len(e) > 3 else None,
+         "frame": bool(e[5]) if len(e) > 5 else False}
         for e in estimators
         for pool, k_e, along in (e[:3],)
     )  # fmt: skip
@@ -1648,6 +1799,21 @@ VARIANTS = {
         for fit, poly in (("cell", "cubicv"), ("cellq", "quad"), ("cellxv", "quadfull"))
         for pool in (0, 1)
         for along in (False, True)
+    },
+    # (2026-12-04) the wall-frame split of the normal slope (wall_split: "split" with the
+    # backward's own increment, "split_wall" with the order term's wall-point one), on the
+    # lab fit or the wall-frame fit (frame_gradients: a sixth entry True)
+    **{
+        f"cell{'wf' if frame else ''}_{along}_pool_plane": (
+            1,
+            0,
+            along,
+            0.25,
+            "cell:cubicv:adapt1.5:guard32:pool1",
+            frame,
+        )
+        for frame in (False, True)
+        for along in ("split", "split_wall")
     },
 }
 

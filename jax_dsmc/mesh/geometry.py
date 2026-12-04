@@ -666,13 +666,22 @@ def _triangle_distance(x, p1, p2, p3):
 def nearest_normal(
     x: jax.Array, grid: GridSpec, mesh: Mesh | None, diffuse_faces=(), within: float = 1.0
 ) -> jax.Array:
+    """:func:`nearest_surface`'s normal alone (``f64[N, 3]``)."""
+    return nearest_surface(x, grid, mesh, diffuse_faces, within)[0]
+
+
+def nearest_surface(
+    x: jax.Array, grid: GridSpec, mesh: Mesh | None, diffuse_faces=(), within: float = 1.0
+) -> tuple[jax.Array, jax.Array]:
     """Unit normal (into the flow, zero-padded to 3) of the surface nearest to each point
     among the elements of its cell's candidate list and the DIFFUSE box faces
     (``diffuse_faces``: face ids ``2*axis + side``), if it lies within ``within`` cell
     widths; ``f64[N, 3]``, zero rows otherwise.  The one-sided fit of the ensemble
     adjoint splits a cell's nodes by the sign of ``v . n`` with this ``n``: next to a
     surface the values of the particles about to hit and of those that just left differ
-    by the hit's reward (measured: `scratch/mesh/probe_fit_classes.py`).
+    by the hit's reward (measured: `scratch/mesh/probe_fit_classes.py`).  Returns
+    ``(normal f64[N, 3], distance f64[N])`` (``inf`` where no surface is within reach; the
+    level set's ``|phi|``).
     """
     n, d = x.shape
     best = jnp.full(n, jnp.inf)
@@ -706,4 +715,6 @@ def nearest_normal(
         closer = dist < best
         best = jnp.where(closer, dist, best)
         normal = jnp.where(closer[:, None], nf, normal)
-    return jnp.zeros((n, 3)).at[:, :d].set(jnp.where((best <= reach)[:, None], normal, 0.0))
+    near = best <= reach
+    normal = jnp.zeros((n, 3)).at[:, :d].set(jnp.where(near[:, None], normal, 0.0))
+    return normal, jnp.where(near, best, jnp.inf)

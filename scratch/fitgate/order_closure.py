@@ -204,7 +204,7 @@ def pad(a, n, fill=0):
     return out
 
 
-def run_case(case, stride, seeds):
+def run_case(case, stride, seeds, perhit=False):
     gate = CASES[case]
     cfg, parameter, *_ = V.gate_config(gate if gate in V.NEW_GATES else gate.removesuffix("_m2"))
     built = EM.build(cfg, parameter, EM.nominal(cfg, parameter), 1)
@@ -217,6 +217,7 @@ def run_case(case, stride, seeds):
     rows = []
     key = jax.random.key(7)
     overflow = 0
+    hits = {k: [] for k in ("seed", "hit", "split_in", "split_out", "wall_in", "wall_out")}
     for seed, path in lab.seed_files(gate)[:seeds]:
         t0 = time.time()
         meta = json.loads(path.with_suffix(".json").read_text())
@@ -314,6 +315,11 @@ def run_case(case, stride, seeds):
                 for c in CONTROLS:
                     along = np.sum(vout[:, :2] * hdx[ctrl_i[c], hm], axis=1)
                     acc[dtag][c] += -stride * np.sum((dc / dt) / v2 * along)
+            if perhit:
+                hits["seed"].append(np.full(nh, seed))
+                hits["hit"].append(hm)
+                for k in ("split_in", "split_out", "wall_in", "wall_out"):
+                    hits[k].append(kh * res[k][:nh])
             b = np.clip(np.digitize(vn, VN_EDGES) - 1, 0, len(VN_EDGES) - 2)
             np.add.at(resid, b, np.stack((np.ones(nh), res["resid"][:nh], res["r"][:nh]), 1))
             # check: the backward's c of the near-wall nodes against k_c x this script's
@@ -334,6 +340,10 @@ def run_case(case, stride, seeds):
               f"{acc['wall']['radius']:+.4f} wallB {acc['wallB']['radius']:+.4f} (run's own "
               f"{t['order']:+.4f}); dpx {acc['dpx']['radius']:+.4f}  {time.time() - t0:.0f}s",
               flush=True)  # fmt: skip
+        if perhit:
+            np.savez(OUT / f"order_hits_{case}.npz",
+                     **{k: np.concatenate(v) for k, v in hits.items()})
+            continue
         out = OUT / f"order_closure_{case}.json"
         out.write_text(json.dumps({"stride": stride, "overflow": overflow, "rows": rows}))
 
@@ -380,13 +390,16 @@ def main():
     ap.add_argument("--stride", type=int, default=3)
     ap.add_argument("--seeds", type=int, default=8)
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--perhit", action="store_true",
+                    help="every hit's c (k_c x mean q four) to out/order_hits_<case>.npz only")
     args = ap.parse_args()
     if args.report:
         report(args.cases)
         return
     for case in args.cases:
-        run_case(case, args.stride, args.seeds)
-    report(args.cases)
+        run_case(case, args.stride, args.seeds, args.perhit)
+    if not args.perhit:
+        report(args.cases)
 
 
 if __name__ == "__main__":

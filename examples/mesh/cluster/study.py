@@ -1796,6 +1796,41 @@ def _orderwall_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _wallframe_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``wallframe`` (2026-12-04, Alpine: replaces ``orderwall``, which it contains): the order
+    term through the wall map (order form "wall", the fitted form as ``order_alt``) with five
+    slope estimators on one backward -- the production fit, its along "wall" mode, and the
+    normal slope from the forward's split of a normal shift (``shape.wall_split``) on the lab
+    fit and on the wall-frame fit (``shape.frame_gradients``, ``split`` / ``split_wall``) --
+    gate ``<parent>_wf``; and the same with the forward's wall map in the backward's
+    collision field (``ensemble_device.HitMap``), gate ``<parent>_hw``.  On the parents' own
+    forwards seed by seed (no FD: scored against the parents' FD rows).  The dumps put the
+    lab fit's tangential slope +0.03 high at M 10 (radius 1.09 -> 1.02 of the switched FD with
+    the reference slope) and the hit discontinuity at +0.01 of radius / mode2.
+
+    One 24 h job per (gate, parent), every seed in one process (one compile; a resubmitted
+    job skips the rows it has).  ``g24_*``: the specular 300-step gates, a 1g.24gb RTX slice
+    (``GPU_KIND=rtx``: c10_spec / _dt2 / M3 Kn 0.2 ran there at ~900 s/seed WITH FD; ~5 h
+    for the largest job here); ``g48_*``: a 2g.48gb slice (``rtx_48``) -- the diffuse gates
+    (~23 GB), the 1000-step horizon (3.3x the record) and Kn 2 (400 k slots)."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/variant_gate.py --variants cell_along_pool_plane --gate"
+    plan = (  # (slice, parent, seed range)
+        ("g24", "c10_spec", "0 32"), ("g24", "c10_spec_m2", "0 16"),
+        ("g24", "c10_spec_M3_kn02", "0 16"), ("g24", "c10_spec_dt2", "0 16"),
+        ("g24", "c10_spec_2dt", "0 16"), ("g24", "c03_spec_m2", "0 8"),
+        ("g24", "c25_spec_m2", "0 8"), ("g48", "c10_spec_h1000", "0 8"),
+        ("g48", "c10_spec_kn2", "0 16"), ("g48", "c10_diff_m2", "0 8"),
+        # c10_diff's FD seeds are every fourth (its rows)
+        ("g48", "c10_diff", "0 32 --stride 4"),
+    )  # fmt: skip
+    return {
+        f"{size}_{tag}_{g}": f"{run} {g}_{tag} --seeds {seeds}"
+        for tag in ("wf", "hw")
+        for size, g, seeds in plan
+    }
+
+
 def _pmsmoke_jobs(gpus_per_node: int) -> dict[str, str]:
     """``pmsmoke`` (2026-12-01): main on Perlmutter (jax 0.6.2, as on Alpine) -- the core tests
     and the plumbing of the scripts the pending groups run, minutes each."""
@@ -2310,6 +2345,7 @@ NEW_GROUPS = {
     "orderkn": _orderkn_jobs,
     "pmsmoke": _pmsmoke_jobs,
     "orderwall": _orderwall_jobs,
+    "wallframe": _wallframe_jobs,
     "orderdump": _orderdump_jobs,
     "loo": _loo_jobs,
     "volh2": _volh2_jobs,

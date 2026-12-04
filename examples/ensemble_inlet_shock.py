@@ -174,6 +174,7 @@ def device_backward(
     host_adjoint=True,
     collision_out=False,
     columns_out=False,
+    hit_map=None,
 ):
     """The device backward under the pull-back selected by ``ensemble_backward.configure``,
     returned as the host :class:`ensemble_backward.Adjoint` (births and wall hits read off
@@ -193,7 +194,8 @@ def device_backward(
     be False (the host bookkeeping is single-column).  ``collision_out`` (virtual
     pull-back only) fills ``dev.collision`` (:class:`ensemble_device.Backward`);
     ``columns_out`` returns ``dev.lam`` as a tuple of its value columns
-    (:func:`ensemble_device.backward_virtual`)."""
+    (:func:`ensemble_device.backward_virtual`); ``hit_map`` the forward's wall map in the
+    virtual pull-back's field (:class:`ensemble_device.HitMap`)."""
     # a lane-tracked replay's rewards (`shape.HitRewards`): the device's move pull-back
     # needs each slot's per-step total only; the host bookkeeping gets the per-event form
     dev_reward = hit_reward.totals()[:, None] if isinstance(hit_reward, HitRewards) else hit_reward
@@ -208,8 +210,8 @@ def device_backward(
     if ensemble_backward.VIRTUAL is None:
         if jnp.ndim(phi_final) > 1:
             raise ValueError("value columns need the virtual pull-back (backward_virtual)")
-        if collision_out:
-            raise ValueError("collision_out needs the virtual pull-back")
+        if collision_out or hit_map is not None:
+            raise ValueError("collision_out / hit_map need the virtual pull-back")
         dev = ensemble_device.backward(
             rec,
             state0.alive,
@@ -248,6 +250,7 @@ def device_backward(
             fallback_capacity=ensemble_device.fallback_capacity(
                 rec, normals, grid, npc_max, ensemble_backward.VIRTUAL_BASIS
             ),
+            hit_map=hit_map,
         )
     # the virtual pull-back's quadrature noise feeds back through the fits; with too few
     # partners for the cell occupancy it grows geometrically over a long horizon (K = 2

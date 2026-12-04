@@ -351,6 +351,19 @@ NEW_GATES.update({
     for g in WALL_PARENTS
 })
 WALL_VARIANT = "cell_along_pool_plane_wall"
+# 2026-12-04 (wallframe): the near-wall slope's normal part from the forward's split of a
+# normal shift (shape.wall_split) on the lab fit and on the wall-frame fit
+# (shape.frame_gradients), with the order wall form; "_wf" the backward as before, "_hw" with
+# the forward's wall map in the collision field (cfg hit_map: ensemble_device.HitMap).  No FD:
+# the parents' forwards seed by seed, scored against the parents' FD rows
+FRAME_VARIANTS = ("cell_split_wall_pool_plane", "cellwf_split_wall_pool_plane",
+                  "cellwf_split_pool_plane")  # fmt: skip
+NEW_GATES.update({
+    f"{g}_{tag}": ({**NEW_GATES[g][0], "order_form": "wall", "no_fd": True, "frame_set": True,
+                    **extra}, *NEW_GATES[g][1:])
+    for g in WALL_PARENTS
+    for tag, extra in (("wf", {}), ("hw", {"hit_map": True}))
+})  # fmt: skip
 # gates whose forward is another gate's (the same objective, seeds and run): FD reused from
 # that gate's rows in OUT_DIR when it has the seed, else computed
 FD_FROM = {
@@ -499,6 +512,8 @@ def main(argv=None):
         base = shape.VARIANTS["cell_along_pool_plane"]
         shape.VARIANTS[WALL_VARIANT] = (*base[:2], "wall", *base[3:])
         args.variants = [*args.variants, WALL_VARIANT]
+    if cfg.pop("frame_set", False):
+        args.variants = [*args.variants, *FRAME_VARIANTS]
     if "order_fit" in cfg:  # read by shape.order_jump at trace time
         shape.ORDER_FIT = dict(cfg["order_fit"])
     name = args.gate
