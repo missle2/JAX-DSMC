@@ -1768,6 +1768,34 @@ def _orderdump_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _orderwall_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``orderwall`` (2026-12-01, Perlmutter: ``submit_pm.sh orderwall``): the order term at the
+    hit point through the wall map (``shape.order_jump_wall``, gate ``<parent>_wall``: order
+    form "wall", the fitted form kept as ``order_alt``) and the along-flight identity's hit c
+    from the same field (variant ``cell_along_pool_plane_wall``), on the parents' own forwards
+    seed by seed (no FD: scored against the parents' FD rows).  The dumps' closure
+    (scratch/fitgate/order_closure.py) put the fitted order term's grazing offset at half of
+    it at M 3 Kn 0.2 (0.0195 -> 0.0105, the route FD's ~0.010).  Specular: every circle gate
+    with FDs; diffuse: c10_diff / c10_diff_m2 (the wall map's kernel form)."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/variant_gate.py --variants cell_along_pool_plane --gate"
+    plan = (  # (parent, first, end, seeds per task)
+        ("c10_spec", 0, 32, 4), ("c10_spec_m2", 0, 16, 4), ("c10_spec_M3_kn02", 0, 16, 4),
+        ("c10_spec_h1000", 0, 8, 2), ("c10_spec_kn2", 0, 16, 4), ("c10_spec_dt2", 0, 16, 2),
+        ("c10_spec_2dt", 0, 16, 4), ("c03_spec_m2", 0, 8, 4), ("c25_spec_m2", 0, 8, 4),
+        ("c10_diff_m2", 0, 8, 2),
+    )  # fmt: skip
+    jobs = {
+        f"ow_{g}_s{a}": f"{run} {g}_wall --seeds {a} {min(a + per, end)}"
+        for g, first, end, per in plan
+        for a in range(first, end, per)
+    }
+    # c10_diff's FD seeds are every fourth (its rows), one per task
+    jobs.update({f"ow_c10_diff_s{a}": f"{run} c10_diff_wall --seeds {a} {a + 1}"
+                 for a in range(0, 32, 4)})  # fmt: skip
+    return jobs
+
+
 def _pmsmoke_jobs(gpus_per_node: int) -> dict[str, str]:
     """``pmsmoke`` (2026-12-01): main on Perlmutter (jax 0.6.2, as on Alpine) -- the core tests
     and the plumbing of the scripts the pending groups run, minutes each."""
@@ -2281,6 +2309,7 @@ NEW_GROUPS = {
     "sparse": _sparse_jobs,
     "orderkn": _orderkn_jobs,
     "pmsmoke": _pmsmoke_jobs,
+    "orderwall": _orderwall_jobs,
     "orderdump": _orderdump_jobs,
     "loo": _loo_jobs,
     "volh2": _volh2_jobs,

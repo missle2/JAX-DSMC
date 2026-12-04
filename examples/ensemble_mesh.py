@@ -1162,6 +1162,10 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
         reward=reward if cfg["silhouette_band"] > 0.0 else None,
         # the cell-membership term (shape.membership_cotangent; band in cells, 0 = off)
         membership_band=float(cfg.get("membership_band", 0.0)),
+        # the order term's form (shape.ORDER_FORMS; "wall": the increment at the hit point
+        # through the wall map, the fitted form kept as order_alt)
+        order_form=cfg.get("order_form", "fit"),
+        species=sp,
         value_class=cfg.get("value_class", "none"),
         # epsilon = 0 above: only the slots with a body hit have a geometry-dependent
         # post-move state, so the grad-lambda fits run there only (shape.gradient)
@@ -1301,6 +1305,7 @@ def _objective_shape_terms(
             timing_band=band, silhouette_band=float(cfg["silhouette_band"]),
             reward=reward if cfg["silhouette_band"] > 0.0 else None,
             membership_band=float(cfg.get("membership_band", 0.0)),
+            order_form=cfg.get("order_form", "fit"), species=sp,
             value_class=cfg.get("value_class", "none"), hit_fits=True,
             batch=int(cfg.get("shape_batch", 1)), reward_weight=weight,
         )  # fmt: skip

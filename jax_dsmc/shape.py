@@ -64,8 +64,8 @@ import jax.numpy as jnp
 import numpy as np
 from jax import lax
 
-from jax_dsmc import boundary, ensemble_device, sampling, step_axis
-from jax_dsmc.collide.ntc import step_v_post
+from jax_dsmc import boundary, ensemble_backward, ensemble_device, sampling, step_axis
+from jax_dsmc.collide.ntc import attempts_per_cell, step_v_post
 from jax_dsmc.ensemble_device import node_gradients
 from jax_dsmc.grid import collision_cell, spacing
 from jax_dsmc.mesh import geometry as mesh_geometry
@@ -242,6 +242,9 @@ class ShapeTerms(NamedTuple):
     particle whose post-move position crosses a cell face collides this step in the
     neighbouring cell.  ``None`` unless the collision increments and ``membership_band > 0``
     were given."""
+    order_alt: object = None
+    """Geometry-shaped: with ``order_form="wall"`` the fitted form's order term
+    (:func:`order_jump`), kept for paired comparison; ``None`` otherwise."""
 
 
 def geometry(mesh: Mesh | None):
@@ -800,6 +803,149 @@ def order_jump(events, survivors, rec_k, coll_k, grid, npc_max, scale, chunk):
     return jnp.zeros(n_slots).at[target].set(jnp.where(used, c_in - c_out, 0.0), mode="drop")
 
 
+ORDER_FORMS = ("fit", "wall")
+"""``order_form`` of :func:`gradient`: ``"fit"`` -- :func:`order_jump` (the backward's per-slot
+increments fitted on each side of the wall); ``"wall"`` -- :func:`order_jump_wall` (the
+increment evaluated at the hit point with one value field through the wall map), with the
+fitted form kept as :attr:`ShapeTerms.order_alt`."""
+ORDER_PARTNERS = 16
+"""Virtual partners per hit of :func:`order_jump_wall` (common to ``v_in`` and ``v_out``)."""
+
+
+def _field_value(field, basis, scale, chunk, cell, x, v, normal):
+    """``f64[Q]``: the virtual pull-back's value field (:func:`ensemble_device._field`) at
+    queries ``(x, v)`` in cells ``cell`` with surface normals ``normal`` (its split side)."""
+    return ensemble_device._query(field, cell, x, v, normal, scale, 0, basis, chunk)
+
+
+def wall_value(x_w, n, u, key, value, wall, mass, cot):
+    """``f64[Q]``: the post-collision value at the wall point ``x_w`` (``Q, D``; normal ``n``
+    ``Q, 3`` into the flow) of velocity ``u`` (``Q, 3``) as the forward defines it.  A leaving
+    ``u`` (``u . n >= 0``): the field ``value(x, v, normal)``.  An approaching ``u``: the
+    particle hits the wall at once in the next move, so its value is that of its re-emission
+    ``v_re`` (:func:`_virtual_hit`: ``R u`` on a specular wall, a draw of the wall's kernel
+    otherwise) plus the hit's tally ``m (u - v_re) . cot`` (``cot`` ``Q, 3``: the objective's
+    momentum weight of the hit's face).  On a specular wall ``v_re -> u`` and the tally -> 0
+    at grazing: the field is continuous across ``u . n = 0``, as the forward's value is."""
+    dim = x_w.shape[1]
+    inward = jnp.sum(u * n, axis=1) < 0.0
+    v_re = _virtual_hit(x_w, n[:, :dim], u, key, wall, mass, dim)
+    lam = value(x=x_w, v=jnp.where(inward[:, None], v_re, u), normal=n)
+    tally = mass * jnp.sum((u - v_re) * cot, axis=1)
+    return lam + jnp.where(inward, tally, 0.0)
+
+
+def _wall_increment(v0, key, x_w, n, cot, partner, value, wall, mass, weight):
+    """``f64[L]``: ``c(v0) = dt L* lam`` at the hit points under :func:`wall_value` for the
+    hit particle (its own pre- and post-collision values), the partners' values from the
+    field at their own states.  ``partner = (x_j, v_j, normal_j, lam_j, u_chi, u_eps,
+    species)`` over ``L * P`` rows (``P`` partners per hit, drawn as the virtual pull-back
+    draws them), ``weight`` the per-hit ``per-particle attempts / sigma_max`` of its cell;
+    ``value`` is the field with the hits' cells bound (``L * P`` rows for the partner and
+    post-collision queries, ``L`` for the pre-collision ones -- see :func:`order_jump_wall`)."""
+    x_j, v_j, normal_j, lam_j, u_chi, u_eps, species = partner
+    n_hits = x_w.shape[0]
+    p = x_j.shape[0] // n_hits
+    rep = functools.partial(jnp.repeat, repeats=p, axis=0)
+    xw_r, n_r, cot_r = rep(x_w), rep(n), rep(cot)
+    q, vi_post, vj_post = jax.vmap(ensemble_device._pair_kernel, in_axes=(0, 0, 0, 0, None))(
+        rep(v0), v_j, u_chi, u_eps, species
+    )
+    k_post, k_pre = jax.random.split(key)
+    value_r, value_1 = value
+    lam_i_post = wall_value(xw_r, n_r, vi_post, k_post, value_r, wall, mass, cot_r)
+    lam_i_pre = wall_value(x_w, n, v0, k_pre, value_1, wall, mass, cot)
+    lam_j_post = value_r(x=x_j, v=vj_post, normal=normal_j)
+    four = lam_i_post + lam_j_post - rep(lam_i_pre) - lam_j
+    return weight * jnp.mean((q * four).reshape(n_hits, p), axis=1)
+
+
+def _step_field(rec_k, lam_k, setup, scale):
+    """The virtual pull-back's value field of one step (``ensemble_device._substep``'s: the
+    split per-cell fit of :data:`ensemble_backward.VIRTUAL_BASIS` to ``lam_k`` with the slots'
+    nearest surface normals): ``(field, basis, normals f64[N, 3], (ids, cell, rank, count),
+    rate f64[C])`` with ``rate`` each cell's attempts per particle over its majorant."""
+    grid, mesh, faces = setup["map"]["grid"], setup["map"]["mesh"], setup["map"]["faces"]
+    dim = rec_k.x.shape[1]
+    basis = ensemble_backward.VIRTUAL_BASIS
+    diffuse = tuple(f for f in range(2 * dim) if faces.bcs[f] is boundary.BC.DIFFUSE)
+    normals = mesh_geometry.nearest_normal(rec_k.x, grid, mesh, diffuse, 1.0)
+    normals = normals.astype(jnp.float64)
+    ids, valid, cell, rank, count = ensemble_device.cell_nodes(
+        rec_k.x, rec_k.alive, grid, setup["npc_max"]
+    )
+    tables = (rec_k.x[ids], rec_k.v[ids], valid, lam_k[ids])
+    context = ensemble_device._split_context(normals, ids, valid, basis)
+    field = ensemble_device._field(tables, scale, basis, grid, context)
+    n_att = attempts_per_cell(rec_k.pairs, rec_k.x.shape[0])
+    per_particle = jnp.where(count > 0, 2.0 * n_att / jnp.maximum(count, 1), 0.0)
+    return field, basis, normals, (ids, cell, rank, count), per_particle / rec_k.sigma
+
+
+def order_jump_wall(events, survivors, rec_k, lam_k, setup, scale, chunk, species, cot_momentum,
+                    key):  # fmt: skip
+    """:func:`order_jump` with the collision increment evaluated at the hit point from the
+    value field the forward implies there (:func:`wall_value`), and that increment at the
+    re-emitted velocity: ``(J f64[N], c_out f64[N], hit bool[N])``, zero off the hits.
+
+    The slip compares the step's collision as the incoming particle ``(x_w, v_in)`` with that
+    as the re-emitted one ``(x_w, v_out)``, both at the wall.  At the wall the forward makes
+    the approaching state's value that of its re-emission plus the hit's tally (the hit is
+    immediate), so one field -- the leaving side's -- holds both; :func:`order_jump` fits the
+    backward's per-slot increments on each side separately instead, two fits whose offset at
+    ``v . n = 0`` survives the hit weight ``1 / (|v_n| dt)`` (2026-12-01: most of the term
+    at M 3 Kn 0.2, scratch/fitgate/order_closure.py).  ``c(v) = dt L* lam`` is the virtual
+    pull-back's own -- its per-cell split field (:data:`ensemble_backward.VIRTUAL_BASIS`,
+    the slots' nearest surface normals) fitted to ``lam_k``, :data:`ORDER_PARTNERS`
+    partners of the hit's cell, the cell's attempts per particle over its majorant -- with
+    common partner and scattering draws for ``v_in`` and ``v_out``.  ``cot_momentum``
+    (``n_surf, 3``) are the objective's momentum weights of the step's tallies (a hit's
+    reward is linear in its momentum transfer), ``species`` the collisions'
+    :class:`jax_dsmc.collide.vss.SpeciesParams`."""
+    dim = rec_k.x.shape[1]
+    split = as_split(events)
+    head = split.head
+    body = (head.face[0] >= 2 * dim) & survivors
+    slots, _lost = lane_slots(body, split.slot.shape[0])
+    used = slots >= 0
+    q = jnp.where(used, slots, 0)
+    n = head.normal[0][q]
+    x_w = head.x_hit[0][q]
+    cot = cot_momentum[jnp.minimum(head.face[0][q], cot_momentum.shape[0] - 1)]
+    n_slots = rec_k.x.shape[0]
+    field, basis, normals, (ids, cell, rank, count), rate = _step_field(
+        rec_k, lam_k, setup, scale
+    )
+    c = jnp.minimum(cell[q], count.shape[0] - 1)
+    weight = jnp.where(count[c] >= 2, rate[c], 0.0)
+    k_j, k_chi, k_eps, k_in, k_out = jax.random.split(key, 5)
+    n_q, p = q.shape[0], ORDER_PARTNERS
+    cnt = jnp.maximum(count[c], 2)[:, None]
+    # a partner among the OTHER members of the hit's cell (the virtual pull-back's draw)
+    u = jax.random.randint(k_j, (n_q, p), 0, cnt - 1)
+    j = ids[c[:, None], (rank[q][:, None] + 1 + u) % cnt].reshape(-1)
+    c_r = jnp.repeat(c, p)
+    on = functools.partial(_field_value, field, basis, scale, chunk)
+    value = (functools.partial(on, c_r), functools.partial(on, c))
+    x_j, v_j, normal_j = rec_k.x[j], rec_k.v[j], normals[j]
+    partner = (
+        x_j, v_j, normal_j, value[0](x=x_j, v=v_j, normal=normal_j),
+        jax.random.uniform(k_chi, (n_q * p,)), jax.random.uniform(k_eps, (n_q * p,)), species,
+    )  # fmt: skip
+    inc = functools.partial(
+        _wall_increment, x_w=x_w, n=n, cot=cot, partner=partner, value=value,
+        wall=setup["map"]["wall"], mass=setup["map"]["mass"], weight=weight,
+    )  # fmt: skip
+    c_in = inc(head.v_in[0][q], k_in)
+    c_out = inc(head.v_out[0][q], k_out)
+    target = jnp.where(used, slots, n_slots)
+    zeros = jnp.zeros(n_slots)
+    jump = zeros.at[target].set(jnp.where(used, c_in - c_out, 0.0), mode="drop")
+    c_hit = zeros.at[target].set(jnp.where(used, c_out, 0.0), mode="drop")
+    hit = jnp.zeros(n_slots, bool).at[target].set(used, mode="drop")
+    return jump, c_hit, hit
+
+
 def membership_cotangent(events, survivors, rec_k, coll_k, direction, grid, npc_max, scale, chunk,
                          band):  # fmt: skip
     """``f64[N, D]``: the cotangent on the hit slots' post-move positions of their cell
@@ -866,10 +1012,14 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
     reward,
     hit_fits,
     membership_band=0.0,
+    order_form="fit",
+    species=None,
 ):
     """One step of the shape VJP (module-level ``scan`` body).  ``fits`` is a tuple of
     ``grad lambda`` estimators (the fit settings plus ``"along"``); the per-estimator
-    carries ``g_x``, ``g_v``, ``g_sil`` are tuples over it, the rest is shared."""
+    carries ``g_x``, ``g_v``, ``g_sil`` are tuples over it, the rest is shared.  With
+    ``order_form="wall"`` (:data:`ORDER_FORMS`) ``g_order`` is the pair (wall form, fitted
+    form)."""
     x, v, alive, g_x, g_v, g_tally, g_score, g_time, g_sil, g_order, g_mem, err = carry
     rec_k, lam_k, step, r_k, tally_weight, lam_timing_k, klass_k, coll_k = xs
     reward, timing_jump = _weighted(reward, setup), _weighted(timing_jump, setup)
@@ -893,6 +1043,16 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         err = jnp.maximum(err, jnp.where(lost > 0, 1.0, 0.0))
     direction = _last_normal(events)
     zeros = _zero_cotangent(primal)
+    wall_order = coll_k is not None and order_form == "wall"
+    if wall_order:
+        if tally_cotangent is None:
+            raise ValueError('order_form="wall" needs the tally cotangent (a per-hit reward)')
+        fit0 = fits[0]
+        jump_w, c_hit_w, hit_w = order_jump_wall(
+            events, survivors, rec_k, lam_k, {**setup, "npc_max": fit0["npc_max"]},
+            fit0["scale"], fit0["chunk"], species, tally_weight * tally_cotangent.momentum,
+            jax.random.fold_in(key, 0x0DE5),
+        )  # fmt: skip
     cotangents = []
     for fit in fits:
         gx, gv = node_gradients(
@@ -915,6 +1075,11 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
                 t_k = lam_timing_k
             elif fit["along"] == "perp":
                 t_k = jnp.zeros_like(lam_timing_k)
+            elif fit["along"] == "wall":
+                # the hit slots' L* V from the wall form's field (order_jump_wall's c_out)
+                if not wall_order:
+                    raise ValueError('along "wall" needs order_form="wall"')
+                t_k = lam_timing_k + jnp.where(hit_w, c_hit_w, coll_k) / setup["map"]["dt"]
             gx = along_flight(gx, rec_k.v, t_k)
         gx = jnp.where(survivors[:, None], gx, 0.0)
         gv = jnp.where(survivors[:, None], gv, 0.0)
@@ -965,17 +1130,20 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         # the collisional part of the hit-step dependence (order_jump), whole-step band:
         # the hit times of a stationary flow are uniform within the step
         fit0 = fits[0]
-        jump_o = order_jump(
+        jumps = [order_jump(
             events, survivors, rec_k, coll_k, setup["map"]["grid"], fit0["npc_max"],
             fit0["scale"], fit0["chunk"],
-        )  # fmt: skip
-        # timing_cotangent takes the objective's loss (before - after) when the hit slips
-        head_o = timing_cotangent(split.head, -jump_o[None, :], setup["map"]["dt"], 1.0)
-        head_o = jnp.where(split.head.face >= 2 * dim, head_o, 0.0)
-        cot_order = _cotangent_field(
-            events, "time", EventArray(head_o, jnp.zeros_like(split.tail.time))
-        )
-        cotangents.append((zeros[0], zeros[1], zeros[2], zeros[3], zeros[4], cot_order))
+        )]  # fmt: skip
+        if wall_order:
+            jumps.insert(0, jump_w)
+        for jump_o in jumps:
+            # timing_cotangent takes the objective's loss (before - after) when the hit slips
+            head_o = timing_cotangent(split.head, -jump_o[None, :], setup["map"]["dt"], 1.0)
+            head_o = jnp.where(split.head.face >= 2 * dim, head_o, 0.0)
+            cot_order = _cotangent_field(
+                events, "time", EventArray(head_o, jnp.zeros_like(split.tail.time))
+            )
+            cotangents.append((zeros[0], zeros[1], zeros[2], zeros[3], zeros[4], cot_order))
     membership = coll_k is not None and membership_band > 0.0
     if membership:
         fit0 = fits[0]
@@ -995,7 +1163,9 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         g_tally = jax.tree.map(jnp.add, g_tally, rest.pop(0))
     if timing_jump is not None:
         g_time = jax.tree.map(jnp.add, g_time, rest.pop(0))
-    if coll_k is not None:
+    if wall_order:
+        g_order = tuple(jax.tree.map(jnp.add, g, rest.pop(0)) for g in g_order)
+    elif coll_k is not None:
         g_order = jax.tree.map(jnp.add, g_order, rest.pop(0))
     if membership:
         g_mem = jax.tree.map(jnp.add, g_mem, rest.pop(0))
@@ -1179,6 +1349,7 @@ def replay(
         "hit_fits",
         "batch",
         "membership_band",
+        "order_form",
     ),
 )
 def _gradient(
@@ -1215,6 +1386,8 @@ def _gradient(
     batch=1,
     reward_weight=None,
     membership_band=0.0,
+    order_form="fit",
+    species=None,
 ):
     """:func:`gradient` for several ``grad lambda`` estimators ``(pool, k, along)`` at once
     (a tuple of :class:`ShapeTerms`, one per estimator): one wall-map replay and one
@@ -1222,6 +1395,11 @@ def _gradient(
     evaluates that many steps at once (:func:`_batched_scan`)."""
     if value_class not in ("hit_ahead", "none"):
         raise ValueError(value_class)
+    if order_form not in ORDER_FORMS:
+        raise ValueError(order_form)
+    wall_order = collision is not None and order_form == "wall"
+    if wall_order and species is None:
+        raise ValueError('order_form="wall" needs the species parameters')
     setup = _setup(
         base_key, grid, faces, wall, mass, dt, mesh, epsilon, acc_delta, static, reward_weight
     )
@@ -1247,6 +1425,8 @@ def _gradient(
         reward=reward,
         hit_fits=hit_fits,
         membership_band=membership_band,
+        order_form=order_form,
+        species=species,
     )
     m = lam.shape[0]
     if tally_weight is None:
@@ -1264,7 +1444,7 @@ def _gradient(
         zero_g,
         zero_g,
         per,
-        zero_g,
+        (zero_g, zero_g) if wall_order else zero_g,
         zero_g,
         jnp.float64(0.0),
     )
@@ -1288,8 +1468,9 @@ def _gradient(
             gs,
             err,
             hits,
-            None if collision is None else g_order,
+            None if collision is None else (g_order[0] if wall_order else g_order),
             None if collision is None or membership_band <= 0.0 else g_mem,
+            g_order[1] if wall_order else None,
         )
         for gx, gv, gs in zip(g_x, g_v, g_sil, strict=True)
     )

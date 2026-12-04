@@ -338,6 +338,19 @@ NEW_GATES = {
     "c10_diff_heat_m2_xsplit": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "objective": "heat",
                                  "heat_patch": 0.2}, "mode2", [0.1, 0.05]),
 }  # fmt: skip
+# 2026-12-01 (orderwall): the order term at the hit point through the wall map
+# (shape.order_jump_wall, order_form "wall"; the fitted form kept as order_alt, so one run
+# pairs the two) and the along-flight identity's hit c from the same field (variant
+# WALL_VARIANT); no FD here -- each is its parent's forward, seed by seed, scored against
+# the parent's FD rows
+WALL_PARENTS = ("c10_spec", "c10_spec_m2", "c10_spec_M3_kn02", "c10_spec_h1000",
+                "c10_spec_kn2", "c10_spec_dt2", "c10_spec_2dt", "c03_spec_m2", "c25_spec_m2",
+                "c10_diff", "c10_diff_m2")  # fmt: skip
+NEW_GATES.update({
+    f"{g}_wall": ({**NEW_GATES[g][0], "order_form": "wall", "no_fd": True}, *NEW_GATES[g][1:])
+    for g in WALL_PARENTS
+})
+WALL_VARIANT = "cell_along_pool_plane_wall"
 # gates whose forward is another gate's (the same objective, seeds and run): FD reused from
 # that gate's rows in OUT_DIR when it has the seed, else computed
 FD_FROM = {
@@ -452,6 +465,9 @@ def terms_row(cfg, parameter, all_terms, s):
     for name, t in all_terms.items():
         out[name] = {k: pick(getattr(t, k)) for k in names}
         out[name]["order"] = 0.0 if t.order is None else pick(t.order)
+        if t.order_alt is not None:
+            # order_form "wall": the fitted form, reported (not in the totals)
+            out[name]["order_alt"] = pick(t.order_alt)
         if t.membership is not None:
             # reported, not in the analyses' totals until gated (2026-11-01)
             out[name]["membership"] = pick(t.membership)
@@ -478,6 +494,11 @@ def main(argv=None):
         shape.VARIANTS.update(split_x_variants())
         args.variants = [*args.variants, *split_x_variants()]
     cfg, parameter, fd_steps, seed_start, art_rows = gate_config(args.gate)
+    if cfg.get("order_form") == "wall":
+        # the along-flight identity's hit c from the wall form's field (shape "wall" mode)
+        base = shape.VARIANTS["cell_along_pool_plane"]
+        shape.VARIANTS[WALL_VARIANT] = (*base[:2], "wall", *base[3:])
+        args.variants = [*args.variants, WALL_VARIANT]
     if "order_fit" in cfg:  # read by shape.order_jump at trace time
         shape.ORDER_FIT = dict(cfg["order_fit"])
     name = args.gate
