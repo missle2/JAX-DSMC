@@ -364,6 +364,25 @@ NEW_GATES.update({
     for g in WALL_PARENTS
     for tag, extra in (("wf", {}), ("hw", {"hit_map": True}))
 })  # fmt: skip
+# 2026-12-10 (wfmem): the hit-map backward plus the cell-membership term (shape.membership_
+# cotangent, reported per variant, not in the variant totals) on the switched-FD gates -- the
+# four wallframe ones (seed-paired with their _hw rows: the same forward and backward), the
+# Mach sweep (machsw / machsw2), the nose / side bumps (bumpsw) -- and the sin 2 theta mode,
+# whose drag derivative is zero by the flow's top-bottom symmetry (no FD needed)
+NEW_GATES["c10_spec_m2s"] = ({**CIRCLE_M10, **COMMON, "no_fd": True}, "mode2s", [0.1, 0.05])
+HM_PARENTS = ("c10_spec", "c10_spec_m2", "c10_spec_h1000", "c10_spec_M3_kn02", "c10_spec_M032",
+              "c10_spec_M1", "c10_spec_M3", "c10_spec_M5", "c10_spec_M20", "c10_spec_bn",
+              "c10_spec_bs", "c10_spec_m2s")  # fmt: skip
+NEW_GATES.update({
+    f"{g}_hm": ({**NEW_GATES[g][0], "order_form": "wall", "no_fd": True, "frame_set": True,
+                 "hit_map": True, "membership_band": 0.1}, *NEW_GATES[g][1:])
+    for g in HM_PARENTS
+})  # fmt: skip
+# the virtual pull-back's linearisation over the 1000-step horizon (its 4 x 8 default checked
+# paired at 300 steps only): the same forwards, 8 substeps x 16 partners
+NEW_GATES["c10_spec_h1000_hm_v8x16"] = (
+    {**NEW_GATES["c10_spec_h1000_hm"][0], "virtual": (8, 16)}, *NEW_GATES["c10_spec_h1000_hm"][1:]
+)
 # gates whose forward is another gate's (the same objective, seeds and run): FD reused from
 # that gate's rows in OUT_DIR when it has the seed, else computed
 FD_FROM = {

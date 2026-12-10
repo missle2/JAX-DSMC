@@ -1843,6 +1843,57 @@ def _volmap_jobs(gpus_per_node: int) -> dict[str, str]:
     return {f"volmap_{g}": f"{run} {g} --seeds 0 4" for g in ("c10_spec", "c10_spec_M3_kn02")}
 
 
+def _wfmem_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``wfmem`` (2026-12-10): with the hit map the specular switched-FD residuals are +1 / -2 /
+    +3 / +6 % (M 10 radius / cos 2 theta / 1000 steps / M 3 Kn 0.2), three at ~2.3 sigma, and
+    four gates cannot tell pathwise_x from the volume term.  The hit-map backward plus the
+    cell-membership term (computed since 11-01, never summed: -1.4 % of radius) on every gate
+    with a switched FD -- the four (seed-paired with their _hw rows), the Mach sweep M 0.32 /
+    1 / 3 / 5 / 20 (machsw, machsw2), the nose / side bumps (bumpsw) -- and the sin 2 theta
+    mode (drag derivative zero by symmetry: a frame / grid symmetry check without FD).  Gates
+    ``<parent>_hm``; one job per gate, every seed in one process.  Plus the cos 2 theta switched
+    FD, the weakest reference (16 seeds, h 0.1 only): h 0.05 seeds 0-127 and h 0.1 seeds
+    16-63.  And the 1000-step gate with the virtual pull-back at 8 x 16 (its linearisation was
+    checked at 300 steps only; the residual grows +1 % -> +3 % from 300 to 1000 steps).  ``g24_*`` a 1g.24gb RTX slice (``GPU_KIND=rtx``), ``g48_*`` the 1000-step record
+    (``GPU_KIND=rtx_48``)."""
+    del gpus_per_node
+    run = "python3 scratch/fitgate/variant_gate.py --variants cell_along_pool_plane --gate"
+    plan = (  # (slice, parent, seeds)
+        ("g24", "c10_spec", 16), ("g24", "c10_spec_m2", 16), ("g24", "c10_spec_M3_kn02", 16),
+        ("g48", "c10_spec_h1000", 8), ("g24", "c10_spec_M032", 16), ("g24", "c10_spec_M1", 16),
+        ("g24", "c10_spec_M3", 16), ("g24", "c10_spec_M5", 16), ("g24", "c10_spec_M20", 16),
+        ("g24", "c10_spec_bn", 16), ("g24", "c10_spec_bs", 16), ("g24", "c10_spec_m2s", 8),
+    )  # fmt: skip
+    jobs = {f"{size}_hm_{g}": f"{run} {g}_hm --seeds 0 {n}" for size, g, n in plan}
+    # the virtual pull-back at 8 x 16 over the 1000-step horizon (paired with g48_hm_h1000)
+    jobs["g48_hm_h1000_v8x16"] = f"{run} c10_spec_h1000_hm_v8x16 --seeds 0 8"
+    fd = "python3 scratch/fitgate/split_fd.py --switch --gate c10_spec_m2"
+    jobs |= {f"g24_m2sw_h005_s{a}": f"{fd} --h 0.05 --seeds {a} {a + 64}" for a in (0, 64)}
+    jobs["g24_m2sw_h01_s16"] = f"{fd} --seeds 16 64"
+    return jobs
+
+
+def _diffsw_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``diffsw`` (2026-12-10): the diffuse gates against a switched FD.  c10_diff / c10_diff_m2
+    have only their unswitched FDs (8 seeds); the truncation offset is unmeasured at production
+    fnum (f16: L1000 / L300 1.03 +- 0.04, specular c10_spec 0.95).  ``split_fd.py --switch``
+    (L 300 and 1000 from one run) at h 0.05, seeds 0-127, and h 0.1, seeds 0-31; plus 24 more
+    seeds of each ``_wf`` backward (the fitted order form is ``order_alt`` there; no FD).
+    ``GPU_KIND=rtx_48`` (the diffuse gates, ~23 GB)."""
+    del gpus_per_node
+    fd = "python3 scratch/fitgate/split_fd.py --switch --gate"
+    jobs = {
+        f"g48_dsw_{g}_h005_s{a}": f"{fd} {g} --h 0.05 --seeds {a} {a + 32}"
+        for g in ("c10_diff", "c10_diff_m2")
+        for a in range(0, 128, 32)
+    }
+    jobs |= {f"g48_dsw_{g}_h01_s0": f"{fd} {g} --seeds 0 32" for g in ("c10_diff", "c10_diff_m2")}
+    run = "python3 scratch/fitgate/variant_gate.py --variants cell_along_pool_plane --gate"
+    plan = (("c10_diff", 32), ("c10_diff", 44), ("c10_diff_m2", 8), ("c10_diff_m2", 20))
+    jobs |= {f"g48_wfx_{g}_s{a}": f"{run} {g}_wf --seeds {a} {a + 12}" for g, a in plan}
+    return jobs
+
+
 def _pmsmoke_jobs(gpus_per_node: int) -> dict[str, str]:
     """``pmsmoke`` (2026-12-01): main on Perlmutter (jax 0.6.2, as on Alpine) -- the core tests
     and the plumbing of the scripts the pending groups run, minutes each."""
@@ -2359,6 +2410,8 @@ NEW_GROUPS = {
     "orderwall": _orderwall_jobs,
     "wallframe": _wallframe_jobs,
     "volmap": _volmap_jobs,
+    "wfmem": _wfmem_jobs,
+    "diffsw": _diffsw_jobs,
     "orderdump": _orderdump_jobs,
     "loo": _loo_jobs,
     "volh2": _volh2_jobs,

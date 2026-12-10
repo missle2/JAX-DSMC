@@ -11,7 +11,7 @@ reflection about the unit grad phi there; central difference of the outgoing vel
 that miss the body at R - h (grazing: the silhouette) keep their incoming velocity -- the forward
 does.  No DSMC: per-hit dv_fd against hit_dv, and the tally sum.
 
-    PYTHONPATH=. python3 scratch/fitgate/tally_geom.py [--seeds 2] [--h 1e-3 1e-4]
+    PYTHONPATH=. python3 scratch/fitgate/tally_geom.py [--seeds 2] [--h 1e-3 1e-4] [--control mode2]
 """
 
 import argparse
@@ -83,8 +83,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=int, default=2)
     ap.add_argument("--h", type=float, nargs="+", default=[1e-3, 1e-4])
+    ap.add_argument("--control", default="radius", help="a dumped control (2026-12-10: modes)")
     args = ap.parse_args()
-    cfg, parameter, *_ = V.gate_config("c10_spec")
+    cfg, _parameter, *_ = V.gate_config("c10_spec")
+    parameter = args.control
     p0 = float(EM.nominal(cfg, parameter))
     bodies = {0.0: body_at(cfg, parameter, p0)}
     for h in args.h:
@@ -93,8 +95,8 @@ def main():
     for seed, path in lab.seed_files(lab.CASES["spec"])[: args.seeds]:
         meta = json.loads(path.with_suffix(".json").read_text())
         z = lab.load(path, ("hit_x", "hit_v", "hit_v_pre", "hit_normal", "hit_dv"))
-        i = meta["controls"].index("radius")
-        terms = meta["production"]["radius"]["terms"][lab.BASE_VARIANT]
+        i = meta["controls"].index(parameter)
+        terms = meta["production"][parameter]["terms"][lab.BASE_VARIANT]
         dv_adj = z["hit_dv"][i]
         ctl = terms["pathwise_tally"] / np.sum(-dv_adj[:, 0])
         v = z["hit_v_pre"].astype(np.float64)

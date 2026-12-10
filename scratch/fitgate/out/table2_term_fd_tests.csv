@@ -1,0 +1,14 @@
+﻿Term,FD construction (perturbed / held fixed),FD result,Adjoint,Status
+Total (reference),"Body moved ±h, gas state at start of the adjoint horizon held fixed (switched); h = 0.1 / 0.05 / 0.025",0.534 / 0.536 / 0.532 (flat in h); = unswitched FD at 1000-step horizon (0.507–0.511),—,Reference
+Tally (direct wall impulse),"Deterministic, no DSMC: each recorded hit re-reflected off the level-set wall at R ± 1e-4",0.6269 / 0.6311 (radius / cos 2θ),0.6267 / 0.6308,Closed (2e-9 per hit)
+Velocity route (tally + pathwise_v + flight),"Each hit's outgoing velocity reflected about the perturbed normal, impulse difference tallied; ε = 0.2 / 0.1 / 0.05",0.500 / 0.543 / 0.574 (√ε convergence),0.576,Closed
+pathwise_v (gas response),"Outgoing velocity rotated by ε·ω, speed kept, no impulse change; central ε = 0.1 / 0.05, 448 seeds",−0.053 ± 0.004 (ε → 0),−0.050,Closed
+"pathwise_x (normal shift, ∇ₓλ)","Every reflected particle moved ε further along n at step end, all else nominal; ε = 0.4 / 0.2 / 0.1",0.028 per unit shift (flat in ε),0.039 (production),"Production ~40 % high; fixed by wall-frame split, confirmed on totals (table 1)"
+Order (collision order around a hit),"Hits within ε/|v_n| of a step boundary collide with their other-side velocity, impulse moved to match; central ε = 0.1 / 0.05, 448 seeds",M10: +0.004 ± 0.0014; M3 Kn0.2: ≈ 0.010,M10: +0.003; M3: 0.0195 (fitted) → 0.0105 (wall form),Closed with wall form
+Volume (NTC 1/V in cut cells),"Body nominal, only collision-cell volumes set to V(R ± h), switched start; h = 0.05 / 0.025, 256 seeds",−0.0874 ± 0.0041 / −0.0872 ± 0.0074,"−0.088 / −0.079 (production, finite-h); ≈ −0.102 / −0.093 with hit map",Closed for production; hit map 3.6σ off at h 0.05 — open (volmap running)
+Collision weights,Volumes of all / near-wall / cut cells scaled by (1 + ε); FD of J vs Σ g_c V_c,FD / adjoint = 0.97 / 1.10 ± 0.09 / 1.03 ± 0.05,—,Closed
+Timing (window edges),Adjoint window-edge terms compared across the two horizons,"±0.145 per edge, net −0.0005 ± 0.0014",—,Closed
+Silhouette (grazing hits),"Adjoint with silhouette band term on at band 0.03 / 0.06, same forwards",+0.0076 / +0.0135 (→ 0 as band^0.8),—,"Closed for specular (term off); diffuse uses it, not FD-tested"
+Route completeness,"One step from real state at R ± 1e-3 / 1e-4, collisions off then on; every particle vs sum of routes",Velocity changes to 2e-5; normal shift 2δ exact; no unaccounted changes,—,Closed
+Point vs smoothed derivative,"Adjoint at R0 + {±0.01, ±0.025, ±0.05}","0.572–0.585, smooth, mean = value at R0",—,Ruled out
+NTC validity,require_valid in every forward (2051 logs),Zero attempt-bound violations,—,Closed

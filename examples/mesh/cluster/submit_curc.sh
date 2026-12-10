@@ -152,7 +152,7 @@ for group in "${GROUPS_TO_RUN[@]}"; do
     sphere) HOURS=8 ;;
     mode2) HOURS=4 ;;
     opt|optc) HOURS=24 ;;
-    squash|squashkn|squashkn2|optckn|optc2|optab|optm|optrules|optrules2|optrules1seed|optax1seed|optcm|optct|optrules3|adjfix|optrc|ldopt|sph3d|lsfilter|lsfilter3d|ld3dwide|dlh3d|fitgate|diffchk|m2chk|m2split|silfix|termchk|termvol|bumpchk|dlhe|dlhp|fitlab|fitlab2|fitlab3|fitlab4|shiftfd|knntune|speclab|speclab2|knnlong|wallframe|splitfd|splitlin|splitsw|pulse|volh|bumpsw|routefd|velfd|shiftw|swh|volh2|specsil|vslip|slipt|roff|roffsw|machsw|volo|machsw2) HOURS=24 ;;
+    squash|squashkn|squashkn2|optckn|optc2|optab|optm|optrules|optrules2|optrules1seed|optax1seed|optcm|optct|optrules3|adjfix|optrc|ldopt|sph3d|lsfilter|lsfilter3d|ld3dwide|dlh3d|fitgate|diffchk|m2chk|m2split|silfix|termchk|termvol|bumpchk|dlhe|dlhp|fitlab|fitlab2|fitlab3|fitlab4|shiftfd|knntune|speclab|speclab2|knnlong|wallframe|wfmem|diffsw|splitfd|splitlin|splitsw|pulse|volh|bumpsw|routefd|velfd|shiftw|swh|volh2|specsil|vslip|slipt|roff|roffsw|machsw|volo|machsw2) HOURS=24 ;;
     bitchk|ellchk|multichk|ellprobe|sparse|orderkn|shiftf|orderdump|loo|orderwall|volmap) HOURS=3 ;;
     biasgate|cellgate|gapgate|thingate|guardgate|shapeprof|speedprof|boxcheck|opt3dcheck|adjbias|adjm10|stepfd) HOURS=12 ;;
     # the paper's groups (2026-10-28): STUDY_MODULE=examples.paper.cluster.study
@@ -188,7 +188,7 @@ for group in "${GROUPS_TO_RUN[@]}"; do
       && [ "${group}" != "bumpchk" ] && [ "${group}" != "fitlab" ] \
       && [ "${group}" != "shiftfd" ] && [ "${group}" != "fitlab2" ] \
       && [ "${group}" != "knntune" ] && [ "${group}" != "speclab" ] \
-      && [ "${group}" != "speclab2" ] && [ "${group}" != "splitfd" ] && [ "${group}" != "splitlin" ] && [ "${group}" != "splitsw" ] && [ "${group}" != "pulse" ] && [ "${group}" != "volh" ] && [ "${group}" != "bumpsw" ] && [ "${group}" != "routefd" ] && [ "${group}" != "velfd" ] && [ "${group}" != "shiftw" ] && [ "${group}" != "swh" ] && [ "${group}" != "volh2" ] && [ "${group}" != "specsil" ] && [ "${group}" != "vslip" ] && [ "${group}" != "slipt" ] && [ "${group}" != "shiftf" ] && [ "${group}" != "roff" ] && [ "${group}" != "roffsw" ] && [ "${group}" != "machsw" ] && [ "${group}" != "volo" ] && [ "${group}" != "machsw2" ] && [ "${group}" != "sparse" ] && [ "${group}" != "orderkn" ] && [ "${group}" != "orderdump" ] && [ "${group}" != "loo" ] && [ "${group}" != "orderwall" ] && [ "${group}" != "wallframe" ] && [ "${group}" != "volmap" ] \
+      && [ "${group}" != "speclab2" ] && [ "${group}" != "splitfd" ] && [ "${group}" != "splitlin" ] && [ "${group}" != "splitsw" ] && [ "${group}" != "pulse" ] && [ "${group}" != "volh" ] && [ "${group}" != "bumpsw" ] && [ "${group}" != "routefd" ] && [ "${group}" != "velfd" ] && [ "${group}" != "shiftw" ] && [ "${group}" != "swh" ] && [ "${group}" != "volh2" ] && [ "${group}" != "specsil" ] && [ "${group}" != "vslip" ] && [ "${group}" != "slipt" ] && [ "${group}" != "shiftf" ] && [ "${group}" != "roff" ] && [ "${group}" != "roffsw" ] && [ "${group}" != "machsw" ] && [ "${group}" != "volo" ] && [ "${group}" != "machsw2" ] && [ "${group}" != "sparse" ] && [ "${group}" != "orderkn" ] && [ "${group}" != "orderdump" ] && [ "${group}" != "loo" ] && [ "${group}" != "orderwall" ] && [ "${group}" != "wallframe" ] && [ "${group}" != "volmap" ] && [ "${group}" != "wfmem" ] \
       && [[ "${group}" != paper_* ]]; then
     echo "skip ${group}: the finer circle needs > 24 GB, more than an rtx MIG slice (use optc or a100/h200)"
     continue

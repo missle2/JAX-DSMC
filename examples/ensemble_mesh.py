@@ -874,8 +874,9 @@ def _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim
         raise ValueError("hit_map needs backward_normals")
     if tally_cot is None:
         raise ValueError("hit_map needs a momentum objective (no heat_patch)")
-    if cfg.get("membership_band", 0.0) or cfg.get("silhouette_band", 0.0):
-        raise ValueError("hit_map is not wired for the membership / silhouette terms")
+    if cfg.get("silhouette_band", 0.0):
+        # (the membership term reads the collision increments only: valid under the map)
+        raise ValueError("hit_map is not wired for the silhouette term")
     body_row = tally_cot.momentum[2 * dim]
     window = (steps >= first).astype(jnp.float64)
     after = jnp.concatenate((window[1:], jnp.zeros(1)))
