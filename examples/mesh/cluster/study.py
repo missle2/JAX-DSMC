@@ -1894,6 +1894,35 @@ def _diffsw_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _hitsel_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``hitsel`` (2026-12-11, scratch/fitgate/hitbins.py): where the wall-hit normal slope is
+    mispriced.  wfmem left structured specular residuals (cos 2 theta -2.6 %, nose bump -8 %,
+    M 0.32 +15 %) with the nose's shift route at 0.027 against the adjoint's 0.044-0.052, the
+    radius closing; diffsw put the diffuse wall-frame split 13 % low on cos 2 theta (production
+    closes).  The shift route (shift_fd.py ``--route sel``) one bin of hits at a time (angle
+    from the nose x outgoing mu, cut / full end cell, all at eps 0.2 / 0.1) against each
+    estimator's sum of g . n over the same hits (``hitbins_adj.py``: production, wall-frame
+    split own c / wall c, T part separated), on c10_spec and M 0.32; at M 0.32 also every route
+    in place (``--route loo``).  Diffuse (c10_diff, its _wf backward): the same bins plus the
+    tangential shift by region (``--route selt``).  ``g24_*`` a 1g.24gb RTX slice
+    (``GPU_KIND=rtx``), ``g48_*`` the diffuse gates (``GPU_KIND=rtx_48``)."""
+    del gpus_per_node
+    adj = "python3 scratch/fitgate/hitbins_adj.py --gate"
+    fd = "python3 scratch/fitgate/shift_fd.py --gate"
+    jobs = {}
+    for size, gate, short in (("g24", "c10_spec_hm", "c10"), ("g24", "c10_spec_M032_hm", "M032"),
+                              ("g48", "c10_diff_wf", "diff")):  # fmt: skip
+        jobs |= {f"{size}_adj_{short}_s{a}": f"{adj} {gate} --seeds {a} {a + 8}" for a in (0, 8)}
+    for size, gate, short, route, per in (
+        ("g24", "c10_spec", "c10", "sel", 16), ("g24", "c10_spec_M032", "M032", "sel", 16),
+        ("g24", "c10_spec_M032", "M032", "loo", 16), ("g48", "c10_diff", "diff", "sel", 8),
+        ("g48", "c10_diff", "diff", "selt", 16),
+    ):  # fmt: skip
+        jobs |= {f"{size}_{route}_{short}_s{a}": f"{fd} {gate} --route {route} --seeds {a} "
+                 f"{a + per}" for a in range(0, 128, per)}  # fmt: skip
+    return jobs
+
+
 def _pmsmoke_jobs(gpus_per_node: int) -> dict[str, str]:
     """``pmsmoke`` (2026-12-01): main on Perlmutter (jax 0.6.2, as on Alpine) -- the core tests
     and the plumbing of the scripts the pending groups run, minutes each."""
@@ -2412,6 +2441,7 @@ NEW_GROUPS = {
     "volmap": _volmap_jobs,
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
+    "hitsel": _hitsel_jobs,
     "orderdump": _orderdump_jobs,
     "loo": _loo_jobs,
     "volh2": _volh2_jobs,

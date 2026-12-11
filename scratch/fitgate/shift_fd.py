@@ -74,6 +74,7 @@ import jax.numpy as jnp
 import numpy as np
 
 sys.path.insert(0, "scratch/fitgate")
+import hitbins as HB  # noqa: E402
 import pulse_fd as P  # noqa: E402
 import variant_gate as V  # noqa: E402
 import volume_gate as VG  # noqa: E402
@@ -107,10 +108,15 @@ OMEGA = 5.0
 # from h 0.05 to 0.025 while the total stays flat; the shift route at eps 0.05 (2 h of h 0.025),
 # never measured (0.1 is known to +- 0.004 from shiftw)
 FINE = (("radius", 0.05),)
+# hitsel (2026-12-11, hitbins.py): the shift route restricted to one bin of hits at a time
+# (angle from the nose x outgoing mu, cut / full end cell; all at 0.2 and 0.1), and for the
+# diffuse wall the tangential shift (t_aft) by region
+SEL = (*((f"sel_{row}", 0.2) for row in HB.ROWS), ("sel_all", 0.1))
+SELT = tuple((f"selt_{row}", 0.1) for row in HB.TAN_ROWS)
 ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS, "shift4": WIDE,
           "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2)),
           "vslip": VSLIP, "slipt": tuple(("slipt_radius", e) for e in SLIP_EPS), "shiftf": FINE,
-          "loo": ()}  # fmt: skip
+          "loo": (), "sel": SEL, "selt": SELT}  # fmt: skip
 RADIUS = 3.0  # the circle's (fitlab lab.RADIUS)
 NEWTON = 4
 _ORIGINAL = boundary.apply_faces
@@ -156,12 +162,29 @@ def shifted_apply_faces(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     hit = alive_new & changed & (phi <= 1.05 * reach + 1e-9)
     if _PATCH["kind"].startswith("comp"):
         return composite_move(out, x_old, v, hit, dt, mass, mesh, kw)
+    if _PATCH["kind"].startswith("sel"):
+        return selected_shift(out, x, v_new, hit, n, grid)
     if _PATCH["kind"].startswith("vel_"):
         return vel_rotated(out, x_old, v, hit, dt, mass, mesh, kw)
     if _PATCH["kind"].startswith("vgas_"):
         return vgas_rotated(out, x_old, v, hit, dt, mesh)
     step = jnp.where(hit, eps * weight(_PATCH["kind"], theta), 0.0)
     return (x + step[:, None] * n, *out[1:])
+
+
+def selected_shift(out, x, v_new, hit, n, grid):
+    """Route ``sel_<row>``: the hits of one :data:`hitbins.ROWS` bin moved ``eps`` along the
+    normal at their end point; ``selt_<row>``: one region's (:data:`hitbins.TAN_ROWS`) moved
+    ``eps`` along the surface away from the nose (``t_aft``; never into the body)."""
+    kind, eps = _PATCH["kind"], _PATCH["eps"]
+    _n, t_aft, masks = HB.features(x, v_new, grid)
+    if kind.startswith("selt_"):
+        sel = hit & HB.tan_masks(x)[:, HB.TAN_ROWS.index(kind.removeprefix("selt_"))]
+        direction = t_aft
+    else:
+        sel = hit & masks[:, HB.ROWS.index(kind.removeprefix("sel_"))]
+        direction = n
+    return (x + jnp.where(sel, eps, 0.0)[:, None] * direction, *out[1:])
 
 
 def composite_move(out, x_old, v, hit, dt, mass, mesh, kw):
@@ -679,12 +702,18 @@ def main():
     ap.add_argument("--seeds", type=int, nargs=2, help="first, end (exclusive)")
     ap.add_argument("--route", choices=tuple(ROUTES), default="shift")
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--smoke", action="store_true", help="fnum x 16, 150 + 40 steps, *_smoke")
     args = ap.parse_args()
     if args.report:
         reports = {"pre": report_pre, "vel": report_vel, "vslip": report_vslip, "loo": report_loo}
         return reports.get(args.route, report)(args.gate)
     cfg, parameter, _fd, seed_start, _rows = V.gate_config(args.gate)
-    out = VG.OUT_DIR / f"{args.route}_{args.gate}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
+    name = args.gate
+    if args.smoke:
+        cfg = {**cfg, "fnum_scale": 16.0 * cfg["fnum_scale"], "warmup": 150, "steps": 40,
+               "window": 20}  # fmt: skip
+        name = f"{args.gate}_smoke"
+    out = VG.OUT_DIR / f"{args.route}_{name}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
     if args.route == "loo":
         return run_loo_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out)
     run_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out, ROUTES[args.route])
