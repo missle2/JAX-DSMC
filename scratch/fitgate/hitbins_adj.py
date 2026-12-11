@@ -19,10 +19,16 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import os
 import sys
 import time
 
-import jax
+# jax.debug.callback hands its inputs to the host through a CPU device: the cluster's
+# JAX_PLATFORMS=cuda has none (hitsel 2026-12-11, every adjoint job); cuda stays the default
+if os.environ.get("JAX_PLATFORMS") and "cpu" not in os.environ["JAX_PLATFORMS"]:
+    os.environ["JAX_PLATFORMS"] += ",cpu"
+
+import jax  # noqa: E402
 import jax.numpy as jnp
 import numpy as np
 
