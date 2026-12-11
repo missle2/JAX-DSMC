@@ -1905,7 +1905,8 @@ def _hitsel_jobs(gpus_per_node: int) -> dict[str, str]:
     split own c / wall c, T part separated), on c10_spec and M 0.32; at M 0.32 also every route
     in place (``--route loo``).  Diffuse (c10_diff, its _wf backward): the same bins plus the
     tangential shift by region (``--route selt``).  ``g24_*`` a 1g.24gb RTX slice
-    (``GPU_KIND=rtx``), ``g48_*`` the diffuse gates (``GPU_KIND=rtx_48``)."""
+    (``GPU_KIND=rtx``; the FD-only forwards peak ~1.5 GiB, seff of diffsw's diffuse switched
+    FD), ``g48_*`` the diffuse recorded backward (``GPU_KIND=rtx_48``)."""
     del gpus_per_node
     adj = "python3 scratch/fitgate/hitbins_adj.py --gate"
     fd = "python3 scratch/fitgate/shift_fd.py --gate"
@@ -1915,8 +1916,8 @@ def _hitsel_jobs(gpus_per_node: int) -> dict[str, str]:
         jobs |= {f"{size}_adj_{short}_s{a}": f"{adj} {gate} --seeds {a} {a + 8}" for a in (0, 8)}
     for size, gate, short, route, per in (
         ("g24", "c10_spec", "c10", "sel", 16), ("g24", "c10_spec_M032", "M032", "sel", 16),
-        ("g24", "c10_spec_M032", "M032", "loo", 16), ("g48", "c10_diff", "diff", "sel", 8),
-        ("g48", "c10_diff", "diff", "selt", 16),
+        ("g24", "c10_spec_M032", "M032", "loo", 16), ("g24", "c10_diff", "diff", "sel", 8),
+        ("g24", "c10_diff", "diff", "selt", 16),
     ):  # fmt: skip
         jobs |= {f"{size}_{route}_{short}_s{a}": f"{fd} {gate} --route {route} --seeds {a} "
                  f"{a + per}" for a in range(0, 128, per)}  # fmt: skip
