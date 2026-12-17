@@ -106,10 +106,10 @@ def _smoothed_volumes(theta, cfg, parameter, grid, ls, x, cell, area, width):
     return jax.ops.segment_sum(area * flow, cell, num_segments=num_cells(grid))
 
 
-def volume_pattern(cfg, parameter, p0):
+def volume_pattern(cfg, parameter, p0, *, geometry=None):
     """``(V0, r)``: the forward's volumes at ``p0`` and ``r_c = (dV_c/dp) / V_c`` of the
     adjoint's smoothed volumes (0 where ``V0 = 0``)."""
-    grid, mesh = _BUILD(cfg, parameter, p0, 1)[:2]
+    grid, mesh = _BUILD(cfg, parameter, p0, 1)[:2] if geometry is None else geometry
     ls = mesh.body
     width = ls.h / 4.0
     cells = shape._near_surface_cells(ls, grid, width)

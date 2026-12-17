@@ -44,6 +44,7 @@ from jax_dsmc.collide.ntc import CompactPairs, attempts_per_cell, step_pairs, st
 from jax_dsmc.collide.vss import collision_rate, scatter
 from jax_dsmc.grid import cell_neighbourhood as grid_neighbourhood
 from jax_dsmc.grid import collision_cell, spacing
+from jax_dsmc.mesh import analytic
 from jax_dsmc.state import ParticleState
 
 jax.config.update("jax_enable_x64", True)
@@ -810,7 +811,13 @@ class _Hybrid(NamedTuple):
     capacity: int
 
 
-def _field(tables, scale, basis, grid, split=None, fallback=0):
+class _ResidualField(NamedTuple):
+    field: object
+    reference: object
+    zero_after_hit: bool = False
+
+
+def _field(tables, scale, basis, grid, split=None, fallback=0, reference=None):
     """The fitted field of node tables ``(x, v, valid, lam)`` ``(C, P, .)``: the tables
     themselves for the per-query fit (:func:`cell_query`), or a per-cell
     :class:`cell_fit.CellField` for a ``"cell:..."`` basis (a pooled one over the
@@ -818,6 +825,17 @@ def _field(tables, scale, basis, grid, split=None, fallback=0):
     :func:`_split_context`'s ``(node_normal, cell normal, complex)``: the
     :class:`cell_fit.SplitField`, and with ``fallback`` (a query capacity) the per-query
     fit in the complex cells (:class:`_Hybrid`)."""
+    if reference is not None:
+        # Fit the residual on the very same nodes and with the same guards.
+        # Restore at the actual query (including mapped and boundary velocities).
+        x, v, valid, value = tables
+        ref = reference.fit(tables, scale, split)
+        residual = value - ref(x, v)
+        return _ResidualField(
+            _field((x, v, valid, residual), scale, basis, grid, split, fallback),
+            ref,
+            getattr(reference, "zero_after_hit", False),
+        )
     if not cell_fit.is_cell(basis):
         return tables
     pool = cell_fit.parse(basis).pool
@@ -857,6 +875,9 @@ def _query(field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout=None)
     """Field values at queries in cells ``cell`` (the sentinel ``C`` for dead slots) with
     their surface normals ``q_normal`` (``None``: two-sided) from :func:`_field`'s output.
     ``layout = (ids, rank)``: the queries are slot-aligned (:func:`cell_fit.evaluate`)."""
+    if isinstance(field, _ResidualField):
+        residual = _query(field.field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout)
+        return residual + field.reference(q_x, q_v)
     n_cells = _n_cells(field)
     c = jnp.minimum(cell, n_cells - 1)
     direction = _side(q_v, q_normal)
@@ -898,15 +919,18 @@ class HitMap(NamedTuple):
     ``cot`` ``f64[M, 3]`` (``f64[M, 3, R]`` with value columns): per value column the reward
     of a body hit per unit momentum transfer ``m (u - v_re)`` in the move that FOLLOWS step
     ``k``'s collision (the objective's momentum cotangent times the window weight of step
-    ``k + 1``; zero for a column whose hits carry no momentum reward -- the timing column,
-    whose band rewards a virtual hit leaves out); ``dt`` the step; ``wall`` / ``mass`` the
-    body's wall model (:func:`virtual_hit`)."""
+    ``k + 1``); ``dt`` the step; ``wall`` / ``mass`` the body's wall model
+    (:func:`virtual_hit`). For an objective/timing pair, ``timing_after`` restricts
+    the timing reward to hits after that time within the move."""
 
     dist: jax.Array
     cot: jax.Array
     dt: float
     wall: object
     mass: float
+    timing_after: float | None = None
+    # Optional analytic circle for the diffuse drag experiment.
+    circle: object = None
 
 
 def virtual_hit(x_star, n_star, v, key, wall, mass, dim):
@@ -937,6 +961,22 @@ def hit_region(v, normals, dist, dt):
     return jnp.any(normals != 0.0, axis=-1) & (un < 0.0) & (dist < -un * dt)
 
 
+def mapped_crossing(x, v, normal, dist, dt, circle=None):
+    """Common node exclusion and query geometry. A tangent miss has no impulse."""
+    if circle is None:
+        region = hit_region(v, normal, dist, dt)
+        un = jnp.sum(v * normal, axis=-1)
+        tau = jnp.where(region, dist / jnp.maximum(-un, 1e-300), 0.0)
+        return region, tau, normal
+    d = x.shape[1]
+    t = analytic.hit_body(x, v, circle, ~jnp.isfinite(dist))
+    tau = jnp.where(t < dt, t, 0.0)
+    n = analytic.normal(circle, x + tau[:, None] * v[:, :d])
+    region = (t < dt) & (jnp.sum(v[:, :d] * n, axis=1) < 0)
+    n = jnp.zeros_like(normal).at[:, :d].set(n)
+    return region, jnp.where(region, tau, 0.0), jnp.where(region[:, None], n, normal)
+
+
 def mapped_query(field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout, q_dist, hit,
                  key):  # fmt: skip
     """:func:`_query` under the forward's wall map (:class:`HitMap` ``hit``; ``None``: the
@@ -949,15 +989,22 @@ def mapped_query(field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout
     if hit is None:
         return base
     d = q_x.shape[1]
-    region = hit_region(q_v, q_normal, q_dist, hit.dt)
-    un = jnp.sum(q_v * q_normal, axis=-1)
-    tau = jnp.where(region, q_dist / jnp.maximum(-un, 1e-300), 0.0)
+    region, tau, at_wall = mapped_crossing(q_x, q_v, q_normal, q_dist, hit.dt, hit.circle)
     x_w = q_x + q_v[:, :d] * tau[:, None]
-    v_re = virtual_hit(x_w, q_normal[:, :d], q_v, key, hit.wall, hit.mass, d)
+    v_re = virtual_hit(x_w, at_wall[:, :d], q_v, key, hit.wall, hit.mass, d)
     v_re = jnp.where(region[:, None], v_re, q_v)
     x_s = x_w - v_re[:, :d] * tau[:, None]
-    mapped = _query(field, cell, x_s, v_re, q_normal, scale, k, basis, chunk, layout)
+    # A thermal ghost start may lie OUTSIDE the disk and have a fictitious
+    # earlier crossing. After the real hit there is no second ballistic hit
+    # on a convex wall. Query just the outgoing residual in this case.
+    continuation = field
+    if isinstance(field, _ResidualField) and field.zero_after_hit:
+        continuation = field.field
+    mapped = _query(continuation, cell, x_s, v_re, at_wall, scale, k, basis, chunk, layout)
     reward = hit.mass * jnp.matmul(q_v - v_re, hit.cot)
+    if hit.timing_after is not None:
+        timing = jnp.where(tau > hit.timing_after, reward[:, 1], 0.0)
+        reward = reward.at[:, 1].set(timing)
     mask = region.reshape(region.shape + (1,) * (base.ndim - 1))
     return jnp.where(mask, mapped + reward, base)
 
@@ -1077,13 +1124,20 @@ def _side(v, normals):
     return jnp.sign(jnp.sum(v * normals, axis=1))[:, None] * normals
 
 
+def _unmapped_nodes(valid, ids, x, v, normals, dist, hit):
+    if hit is None:
+        return valid
+    region, _, _ = mapped_crossing(x, v, normals, dist, hit.dt, hit.circle)
+    return valid & ~region[ids]
+
+
 def _boundary_move(
     lam, x, v_prev, v_nodes, ids, valid, cell, rank, moved, normals, scale, k, basis, chunk,
-    grid, split, fallback, dist=None, hit=None, key=None,
+    grid, split, fallback, dist=None, hit=None, key=None, reference=None,
 ):  # fmt: skip
-    fit_valid = valid if hit is None else valid & ~hit_region(v_nodes, normals, dist, hit.dt)[ids]
+    fit_valid = _unmapped_nodes(valid, ids, x, v_nodes, normals, dist, hit)
     tables = (x[ids], v_nodes[ids], fit_valid, lam[ids])
-    field = _field(tables, scale, basis, grid, split, fallback)
+    field = _field(tables, scale, basis, grid, split, fallback, reference)
     layout = (ids, rank)
     query = functools.partial(
         mapped_query, field, cell, scale=scale, k=k, basis=basis, chunk=chunk, layout=layout,
@@ -1124,6 +1178,7 @@ def _substep(
     fallback,
     dist=None,
     hit=None,
+    reference=None,
 ):
     """One backward substep: ``lam += (dt/S) L* lam`` with ``partners`` virtual partners per
     particle, then the value move of particles whose state differs across the boundary.
@@ -1137,11 +1192,9 @@ def _substep(
         k_node = k_move = None
     else:
         key, sub, k_node, k_move = jax.random.split(key, 4)
-    fit_valid = valid
-    if hit is not None:
-        fit_valid = valid & ~hit_region(v_nodes, normals, dist, hit.dt)[ids]
+    fit_valid = _unmapped_nodes(valid, ids, x, v_nodes, normals, dist, hit)
     field = _field((x[ids], v_nodes[ids], fit_valid, lam[ids]), scale, basis, grid, split,
-                   fallback)  # fmt: skip
+                   fallback, reference)  # fmt: skip
     f_node = mapped_query(field, cell, x, v_nodes, normals, scale, k, basis, chunk, (ids, rank),
                           dist, hit, k_node)  # fmt: skip
     body = functools.partial(
@@ -1185,6 +1238,7 @@ def _substep(
             dist=dist,
             hit=hit,
             key=k_move,
+            reference=reference,
         ),
         _boundary_skip,
         lam,
@@ -1224,7 +1278,7 @@ def _step_pullback_virtual(
     ``hit_map`` (:class:`HitMap` without its per-step arrays, which ``xs`` carries as
     ``(dist_k, cot_k)``) puts the forward's wall map in the field's values."""
     mu, key = carry
-    rec_k, phi_k, r_k, normals_k, hit_k = xs
+    rec_k, phi_k, r_k, normals_k, hit_k, reference = xs
     hit, dist_k = None, None
     if hit_map is not None:
         if normals_k is None:
@@ -1270,6 +1324,7 @@ def _step_pullback_virtual(
         fallback=fallback_capacity,
         dist=dist_k,
         hit=hit,
+        reference=reference,
     )
     (lam, _), (kern, delta) = lax.scan(
         body, (mu, step_key), (stages[1:], stages[:-1]), reverse=True
@@ -1334,6 +1389,7 @@ def backward_virtual(
     columns_out=False,
     fallback_capacity=0,
     hit_map=None,
+    reference=None,
 ):
     """Reverse scan over the captured steps with the virtual-partner collision pull-back.
 
@@ -1373,6 +1429,14 @@ def backward_virtual(
 
     ``hit_map`` (:class:`HitMap`; needs ``normals`` and a ``"cell:..."`` basis): the field's
     values follow the forward's wall map where the next move hits a surface.
+
+    Optional ``reference`` is a time-stacked pytree. Each step's
+    ``reference.fit(tables, scale, split)`` returns a function of (x, v) with the
+    same columns as the rewards. Both collision and boundary-move fits subtract
+    this function and restore it at queries. The caller must supply matching
+    references when combining reward columns. A reference representing only
+    the first hit on a convex wall can set the static property ``zero_after_hit``
+    to omit that reference from the equivalent outgoing start.
     """
     mu = jnp.where(_per_slot(final_state.alive, phi_final), phi_final, 0.0)
     body = functools.partial(
@@ -1395,7 +1459,7 @@ def backward_virtual(
     )
     hit_xs = None if hit_map is None else (hit_map.dist, hit_map.cot)
     (mu0, _), (lam, kern, coll) = lax.scan(
-        body, (mu, key), (records, phi_step, hit_reward, normals, hit_xs), reverse=True
+        body, (mu, key), (records, phi_step, hit_reward, normals, hit_xs, reference), reverse=True
     )
     lambda0 = jnp.where(_per_slot(initial_alive, mu0), mu0, 0.0)
     per, cells = (None, None) if coll is None else coll

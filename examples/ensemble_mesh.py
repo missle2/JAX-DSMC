@@ -625,6 +625,12 @@ def _drag_reward(events, tallies, rec_k, step, mass, dim, first, scale, weight=N
     return jnp.where((events.face >= 2 * dim) & (step >= first), r * scale, 0.0)
 
 
+def _drag_jump_weight(step, first, last, width):
+    at_end = (step > last - width) & (step <= last)
+    at_start = (step >= first - width) & (step < first)
+    return jnp.where(at_end, 1.0, jnp.where(at_start, -1.0, 0.0)) / width
+
+
 def _drag_jump(events, rec_k, step, mass, dim, first, last, scale, width=1, weight=None):
     """Window-edge jumps of the per-hit drag reward (see ``ensemble_plane._shear_jump``):
     ``+r`` on the window's last step, ``-r`` on the step before the window -- or, with
@@ -632,9 +638,7 @@ def _drag_jump(events, rec_k, step, mass, dim, first, last, scale, width=1, weig
     density from all their hits instead of a fraction of one step's)."""
     del rec_k
     r = _hit_momentum(events, mass, dim, weight) * scale
-    at_end = (step > last - width) & (step <= last)
-    at_start = (step >= first - width) & (step < first)
-    sign = jnp.where(at_end, 1.0, jnp.where(at_start, -1.0, 0.0)) / width
+    sign = _drag_jump_weight(step, first, last, width)
     return jnp.where(events.face >= 2 * dim, r * sign, 0.0)
 
 
@@ -683,9 +687,7 @@ def _heat_jump(events, rec_k, step, mass, dim, first, last, scale, lo, h, n, wid
     del rec_k
     r = _hit_momentum(events, mass, dim, weight["momentum"])
     r = (r + _heat_term(events, mass, lo, h, n, weight["patch"])) * scale
-    at_end = (step > last - width) & (step <= last)
-    at_start = (step >= first - width) & (step < first)
-    sign = jnp.where(at_end, 1.0, jnp.where(at_start, -1.0, 0.0)) / width
+    sign = _drag_jump_weight(step, first, last, width)
     return jnp.where(events.face >= 2 * dim, r * sign, 0.0)
 
 
@@ -822,7 +824,7 @@ def _check(diag):
 
 def _backwards(
     rec, state0, final, grid, v_scale, sp, key, neighbors, npc_max, hits, timing, sided=None,
-    hit_map=None,
+    hit_map=None, reference=None,
 ):  # fmt: skip
     """The two value-form device backwards of :func:`shape_terms`: the objective's hit
     rewards (``lam``) and the timing rewards (``lam_timing``, the along-flight identity's
@@ -840,6 +842,8 @@ def _backwards(
     head = (rec, state0, final)
     tail = (1.0, grid, v_scale, sp, jax.random.fold_in(key, 12345), neighbors)
     options = {"npc_max": npc_max, "return_device": True, "host_adjoint": False}
+    if reference is not None:
+        options["reference"] = reference
     if sided is not None:
         # (mesh, faces): the nearest surface normal per slot and step, f32 to save memory
         options["normals"] = shape.local_normals(rec, grid, *sided).astype(jnp.float32)
@@ -869,21 +873,35 @@ def _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim
     slot's body distance (:func:`shape.local_distances`) and per value column the reward of
     a body hit per unit momentum transfer in the move after step ``k``'s collision -- the
     objective's momentum cotangent (a body element's row) times the window weight of step
-    ``k + 1``; zero for the timing column (its band rewards: one step at each window edge)."""
+    ``k + 1``. The timing column uses the signed jump of that same move and the
+    same band as the replay. Neither reward exists after the last step."""
     if sided is None:
         raise ValueError("hit_map needs backward_normals")
     if tally_cot is None:
         raise ValueError("hit_map needs a momentum objective (no heat_patch)")
-    if cfg.get("silhouette_band", 0.0):
+    circle = None
+    if cfg.get("circle_hit_map"):
+        if cfg["case"] != "circle_long" or dim != 2 or cfg["acc"] != 1.0:
+            raise ValueError("circle_hit_map requires nominal fully diffuse circle_long")
+        c = F.CASES[cfg["case"]]
+        circle = AnalyticBody(jnp.asarray(c["centre"]), jnp.float64(c["radius"]))
+    if cfg.get("silhouette_band", 0.0) and circle is None:
         # (the membership term reads the collision increments only: valid under the map)
         raise ValueError("hit_map is not wired for the silhouette term")
     body_row = tally_cot.momentum[2 * dim]
     window = (steps >= first).astype(jnp.float64)
-    after = jnp.concatenate((window[1:], jnp.zeros(1)))
+    after = shape.next_move_weights(window)
     cot = after[:, None] * body_row[None, :]
-    cot = jnp.stack((cot, jnp.zeros_like(cot)), axis=-1)  # (M, 3, 2): hit, timing columns
+    timing = jnp.zeros_like(cot)
+    threshold = None
+    if not cfg.get("legacy_map_timing", False):
+        band, width = timing_band_setting(cfg["timing_band"])
+        jump = _drag_jump_weight(steps, first, steps[-1], width)
+        timing = -shape.next_move_weights(jump)[:, None] * body_row[None, :] / (band * dt)
+        threshold = (1.0 - band) * float(dt)
+    cot = jnp.stack((cot, timing), axis=-1)
     dist = shape.local_distances(rec, grid, *sided)
-    return ensemble_device.HitMap(dist, cot, float(dt), wall, float(mass))
+    return ensemble_device.HitMap(dist, cot, float(dt), wall, float(mass), threshold, circle)
 
 
 def _column(dev, r, n_coll=1):
@@ -1071,6 +1089,7 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
     restart=None,
     heat_weights=None,
     objectives=None,
+    reference=None,
 ):
     """One seed: forward, traced replay (hit rewards), value-form backward, shape terms
     on the geometry (all four ``grad_x lambda`` variants, or the ``variants`` named).
@@ -1078,10 +1097,16 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
     the timings; ``setup["frames"]`` the field movie of the forward (``frames_every``),
     ``setup["final"]`` its final gas (the next warm start: ``restart``, :func:`forward`).
 
+    ``reference`` supplies a time-stacked residual fit for the virtual backward and
+    the wall order integral. It must accept both objective/timing columns and
+    the scalar objective alone. The real hit rewards remain unchanged.
+
     ``objectives`` (2026-11-03; names of :data:`SEPARATE_OBJECTIVES`) returns each
     objective's own terms from the one forward and ONE multi-column backward
     (:func:`_objective_shape_terms`): ``all_terms`` and ``setup["volume"]`` become dicts
     by objective name, ``info["objective_values"]`` their windowed values."""
+    if reference is not None and objectives:
+        raise ValueError("reference requires a single objective")
     value0 = nominal(cfg, parameter)
     state0, final, diag, rec, tallies, s = forward(
         cfg, parameter, value0, key, True, body, frames_every, restart
@@ -1161,10 +1186,22 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
     sided = (mesh, s["faces"]) if cfg.get("backward_normals", False) else None
     hit_map = None
     if cfg.get("hit_map", False):
-        hit_map = _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim)
+        hit_map = _hit_map(
+            {**cfg, "timing_band": band_setting},
+            rec,
+            grid,
+            sided,
+            tally_cot,
+            steps,
+            first,
+            dt,
+            wall,
+            mass,
+            dim,
+        )
     dev, dev_t = _backwards(
         rec, state0, final, grid, v_scale, sp, key, neighbors, npc_max, hit_reward,
-        timing_total, sided, hit_map,
+        timing_total, sided, hit_map, reference,
     )  # fmt: skip
     del timing_total
     t_backward = time.time() - t0
@@ -1172,6 +1209,11 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
     all_terms = shape.gradient_variants(
         dev_t.lam,
         names=shape.REVIEW_VARIANTS if variants is None else variants,
+        wall_reference=reference,
+        wall_hit_circle=None if hit_map is None else hit_map.circle,
+        wall_hit_dist=hit_map.dist
+        if cfg.get("map_wall_partners") and hit_map is not None
+        else None,
         # v . grad_x lambda = -T - L* lambda: the collision term of the along-flight identity
         collision=dev.collision,
         records=rec,

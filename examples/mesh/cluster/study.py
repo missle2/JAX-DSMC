@@ -1924,6 +1924,45 @@ def _hitsel_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _wallref_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Paired map and flight comparisons. One nominal forward per seed."""
+    del gpus_per_node
+    jobs = {}
+    for tag, gate, count in (
+        ("fast", "c25_spec_m2", 16),
+        ("diff", "c10_diff", 16),
+        ("spec", "c10_spec", 8),
+        ("dense", "c10_spec_M3_kn02", 8),
+        ("slow", "c10_spec_M032", 8),
+        ("long", "c10_spec_h1000", 4),
+        ("halfdt", "c10_spec_dt2", 4),
+    ):
+        # Keep the original unmapped comparison on the two primary cases.
+        modes = "legacy edges flight mapped_flight"
+        if tag == "fast":
+            modes = "base " + modes + " --compare-plain"
+        if tag == "diff":
+            modes = "base flight edges mapped_flight --compare-plain"
+        for a in range(0, count, 4):
+            jobs[f"adj_{tag}_s{a}"] = (
+                f"python3 scratch/fitgate/reference_gate.py --gate {gate} "
+                f"--seeds {a} {a + 4} --modes {modes} --wall-slopes"
+            )
+    return jobs
+
+
+def _wallrate_jobs(gpus_per_node: int) -> dict[str, str]:
+    """M25 on 24 GB. One warmup per seed across both FD experiments."""
+    del gpus_per_node
+    return {
+        f"fd_fast_s{a}": (
+            "python3 scratch/fitgate/reference_fd.py --gate c25_spec_m2 "
+            f"--validation --seeds {a} {a + 8}"
+        )
+        for a in range(0, 128, 8)
+    }
+
+
 def _pmsmoke_jobs(gpus_per_node: int) -> dict[str, str]:
     """``pmsmoke`` (2026-12-01): main on Perlmutter (jax 0.6.2, as on Alpine) -- the core tests
     and the plumbing of the scripts the pending groups run, minutes each."""
@@ -2443,6 +2482,8 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "wallref": _wallref_jobs,
+    "wallrate": _wallrate_jobs,
     "orderdump": _orderdump_jobs,
     "loo": _loo_jobs,
     "volh2": _volh2_jobs,

@@ -36,6 +36,10 @@ A fit is named by a ``basis`` string ``"cell:<poly>[:<option>]..."`` (static):
   extrapolation the backward would compound every substep (the thin-body M 10 blow-up of
   ``cubicv``, 2026-10-18: scratch/thingate).  Not with ``loo``.  :data:`TRACE` counts the
   orders chosen;
+* ``slope<s>``: with ``guard``, also limit the summed derivative leverage in
+  scaled coordinates to s. The same degree is used for every component and
+  target. This applies to the local polynomial before any frame or transport
+  correction. The default leaves the derivative test off.
 * ``ridge<e>``: the relative ridge on the non-intercept columns (default ``1e-8``, as
   :data:`ensemble_device.RIDGE_REL`);
 * ``rb``: the virtual partners' four-term values are the field's EXPECTATION over the
@@ -99,6 +103,7 @@ class Spec(NamedTuple):
     fallback: bool = True
     both: bool = False
     guard: float = 0.0
+    slope: float = 0.0
 
 
 # the orders a ``guard`` fit chose: None (off) or a dict ``{C: int64[C, G]}`` the evaluations
@@ -152,7 +157,7 @@ def is_cell(basis: str) -> bool:
     return basis.startswith("cell:")
 
 
-NUMERIC_OPTIONS = {"pool": int, "adapt": float, "guard": float, "ridge": float}
+NUMERIC_OPTIONS = {"pool": int, "adapt": float, "guard": float, "ridge": float, "slope": float}
 
 
 @functools.cache
@@ -182,6 +187,8 @@ def parse(basis: str) -> Spec:
             raise ValueError(f"unknown per-cell fit option {o!r} in {basis!r}")
     if spec.guard and spec.loo:
         raise ValueError(f"guard and loo are exclusive: {basis!r}")
+    if spec.slope and (spec.guard <= 0 or not 0 < spec.slope < float("inf")):
+        raise ValueError(f"slope requires a positive leverage guard and slope limit: {basis!r}")
     return spec
 
 
@@ -444,7 +451,7 @@ def _leverage_tables(whiten, f, sizes, layout):
     return h, (n_cells, per, rank)
 
 
-def _guard_level(field, c, f, guard, q_valid, sizes, layout=None):
+def _guard_level(field, c, f, guard, q_valid, sizes, layout=None, jac=None, slope=0.0):
     """The order ``int[Q]`` a guard fit uses at each query (design ``f (Q, p)``); ``layout``
     (slot-aligned queries, :func:`_leverage_tables`) avoids the per-query gather."""
     if layout is not None:
@@ -458,6 +465,16 @@ def _guard_level(field, c, f, guard, q_valid, sizes, layout=None):
             batch_size=GUARD_BATCH,
         )  # (Q, G)
     levels = jnp.arange(h.shape[1])
+    if slope:
+        # In scaled coordinates D is the feature Jacobian. For each nested
+        # order, ||L^-1 D||_F² bounds the total gradient variance for unit
+        # independent node noise (weights <= 1, nonnegative ridge). A small
+        # value leverage alone cannot detect a poorly identified derivative.
+        # Use the same order for all components and all target columns.
+        wd = field.whiten[c] @ jac.astype(field.whiten.dtype)
+        energy = jnp.sum(wd * wd, axis=-1)
+        gains = jnp.stack([energy[:, :p].sum(1) for p in sizes], axis=1)
+        h = jnp.where(gains <= slope, h, jnp.inf)
     ok = ((h <= guard) & (levels[None, :] <= field.top[c][:, None])) | (levels[None, :] == 0)
     level = jnp.max(jnp.where(ok, levels[None, :], 0), axis=1)
     if TRACE is not None:
@@ -496,12 +513,16 @@ def evaluate(
     spec = parse(basis)
     q = jnp.concatenate((q_x, q_v), axis=-1) / scale
     o = q - field.centre[c]
+    jac = None
+    if gradients or spec.slope:
+        jac = jax.vmap(jax.jacfwd(functools.partial(features, poly=spec.poly)))(o)
     if spec.guard:
         # the leverage only gates the order: single precision (its whitening is float32 too)
         f = features(o.astype(jnp.float32), spec.poly)
         valid = jnp.ones(c.shape, bool) if q_valid is None else q_valid
         level = _guard_level(
-            field, c, f, spec.guard, valid, _prefix_sizes(spec.poly, q_x.shape[-1]), layout
+            field, c, f, spec.guard, valid, _prefix_sizes(spec.poly, q_x.shape[-1]), layout,
+            **({"jac": jac, "slope": spec.slope} if spec.slope else {}),
         )
         # only the chosen order's coefficients: (C, G, ...) flattened to (C G, ...)
         flat = field.levels.reshape((-1, *field.levels.shape[2:]))
@@ -514,7 +535,6 @@ def evaluate(
     value = value[:, 0] if squeeze else value
     if not gradients:
         return value
-    jac = jax.vmap(jax.jacfwd(functools.partial(features, poly=spec.poly)))(o)  # (Q, p, n)
     grad = jnp.einsum("qin,qir->qnr", jac, beta) / scale[None, :, None]
     grad = grad[..., 0] if squeeze else grad
     dim = q_x.shape[-1]

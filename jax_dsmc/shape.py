@@ -698,6 +698,21 @@ def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chun
     return grad_x, grad_v, lost
 
 
+def endpoint_direction(normal, end, v):
+    """Preserve the fitted joint angular derivative on a disk.
+
+    A radial correction at the endpoint leaves (J x).gx + (J v).gv
+    unchanged. Keep the hit direction for absent or opposite frames and
+    non-leaving velocities. This direction never selects fit nodes.
+    """
+    use = (
+        (jnp.sum(normal * v, axis=1) > 0)
+        & (jnp.sum(end * v, axis=1) > 0)
+        & (jnp.sum(end * normal, axis=1) > 0)
+    )
+    return jnp.where(use[:, None], end, normal)
+
+
 def wall_split(gx, v, normal, lam_timing):
     """``grad_x lambda`` with its wall-normal component from the forward's exact split of a
     normal shift (2026-12-03): moving a leaving particle by ``delta n`` is a flight advance
@@ -708,7 +723,7 @@ def wall_split(gx, v, normal, lam_timing):
 
     the tangential part kept fitted (the direction a near-wall fit resolves; the normal one
     is where the population changes over a flight).  ``v . grad_x lam = -T`` holds exactly.
-    ``normal`` ``(N, 3)`` the slot's last hit normal; rows without one, or not leaving it,
+    ``normal`` ``(N, 3)`` the slot's projection normal. Rows without one, or not leaving it,
     fall back to :func:`along_flight`."""
     d = gx.shape[1]
     nn = normal[:, :d]
@@ -969,7 +984,7 @@ def wall_value(x_w, n, u, key, value, wall, mass, cot):
     return lam + jnp.where(inward, tally, 0.0)
 
 
-def _wall_increment(v0, key, x_w, n, cot, partner, value, wall, mass, weight):
+def _wall_increment(v0, key, x_w, n, cot, partner, value, wall, mass, weight, partner_value=None):
     """``f64[L]``: ``c(v0) = dt L* lam`` at the hit points under :func:`wall_value` for the
     hit particle (its own pre- and post-collision values), the partners' values from the
     field at their own states.  ``partner = (x_j, v_j, normal_j, lam_j, u_chi, u_eps,
@@ -989,7 +1004,9 @@ def _wall_increment(v0, key, x_w, n, cot, partner, value, wall, mass, weight):
     value_r, value_1 = value
     lam_i_post = wall_value(xw_r, n_r, vi_post, k_post, value_r, wall, mass, cot_r)
     lam_i_pre = wall_value(x_w, n, v0, k_pre, value_1, wall, mass, cot)
-    lam_j_post = value_r(x=x_j, v=vj_post, normal=normal_j)
+    if partner_value is None:
+        partner_value = value_r
+    lam_j_post = partner_value(x=x_j, v=vj_post, normal=normal_j)
     four = lam_i_post + lam_j_post - rep(lam_i_pre) - lam_j
     return weight * jnp.mean((q * four).reshape(n_hits, p), axis=1)
 
@@ -1008,9 +1025,28 @@ def _step_field(rec_k, lam_k, setup, scale):
     ids, valid, cell, rank, count = ensemble_device.cell_nodes(
         rec_k.x, rec_k.alive, grid, setup["npc_max"]
     )
-    tables = (rec_k.x[ids], rec_k.v[ids], valid, lam_k[ids])
+    # Keep the original population for rates, partner draws and cell normals.
+    # Exclude next-move hits only from the regression, as in _substep.
+    dist = setup.get("wall_hit_dist")
+    if dist is not None:
+        normals = normals.astype(jnp.float32).astype(jnp.float64)
     context = ensemble_device._split_context(normals, ids, valid, basis)
-    field = ensemble_device._field(tables, scale, basis, grid, context)
+    if dist is not None:
+        region, _, _ = ensemble_device.mapped_crossing(
+            rec_k.x,
+            rec_k.v,
+            normals,
+            dist.astype(jnp.float64),
+            setup["map"]["dt"],
+            setup.get("wall_hit_circle"),
+        )
+        valid = valid & ~region[ids]
+    tables = (rec_k.x[ids], rec_k.v[ids], valid, lam_k[ids])
+    # The same residual fit must price the partner before and after scattering.
+    # wall_value handles the immediate hit separately at the outgoing velocity.
+    field = ensemble_device._field(
+        tables, scale, basis, grid, context, reference=setup.get("wall_reference")
+    )
     n_att = attempts_per_cell(rec_k.pairs, rec_k.x.shape[0])
     per_particle = jnp.where(count > 0, 2.0 * n_att / jnp.maximum(count, 1), 0.0)
     return field, basis, normals, (ids, cell, rank, count), per_particle / rec_k.sigma
@@ -1033,7 +1069,7 @@ def order_jump_wall(events, survivors, rec_k, lam_k, setup, scale, chunk, specie
     the slots' nearest surface normals) fitted to ``lam_k``, :data:`ORDER_PARTNERS`
     partners of the hit's cell, the cell's attempts per particle over its majorant -- with
     common partner and scattering draws for ``v_in`` and ``v_out``.  ``cot_momentum``
-    (``n_surf, 3``) are the objective's momentum weights of the step's tallies (a hit's
+    (``n_surf, 3``) are the objective's momentum weights of the next move's tallies (a hit's
     reward is linear in its momentum transfer), ``species`` the collisions'
     :class:`jax_dsmc.collide.vss.SpeciesParams`."""
     dim = rec_k.x.shape[1]
@@ -1060,12 +1096,45 @@ def order_jump_wall(events, survivors, rec_k, lam_k, setup, scale, chunk, specie
     on = functools.partial(_field_value, field, basis, scale, chunk)
     value = (functools.partial(on, c_r), functools.partial(on, c))
     x_j, v_j, normal_j = rec_k.x[j], rec_k.v[j], normals[j]
+    # The hit particle already goes through wall_value. Only its partner
+    # needs the next-move map, both before and after scattering.
+    partner_value = value[0]
+    dist = setup.get("wall_hit_dist")
+    if dist is not None:
+        model = setup["map"]
+        hit = ensemble_device.HitMap(
+            None,
+            cot_momentum[2 * dim],
+            model["dt"],
+            model["wall"],
+            model["mass"],
+            circle=setup.get("wall_hit_circle"),
+        )
+
+        def partner_value(x, v, normal):
+            return ensemble_device.mapped_query(
+                field,
+                c_r,
+                x,
+                v,
+                normal,
+                scale,
+                0,
+                basis,
+                chunk,
+                None,
+                dist[j].astype(jnp.float64),
+                hit,
+                jax.random.fold_in(key, 731),
+            )
+
     partner = (
-        x_j, v_j, normal_j, value[0](x=x_j, v=v_j, normal=normal_j),
+        x_j, v_j, normal_j, partner_value(x=x_j, v=v_j, normal=normal_j),
         jax.random.uniform(k_chi, (n_q * p,)), jax.random.uniform(k_eps, (n_q * p,)), species,
     )  # fmt: skip
     inc = functools.partial(
         _wall_increment, x_w=x_w, n=n, cot=cot, partner=partner, value=value,
+        partner_value=partner_value,
         wall=setup["map"]["wall"], mass=setup["map"]["mass"], weight=weight,
     )  # fmt: skip
     c_in = inc(head.v_in[0][q], k_in)
@@ -1153,7 +1222,7 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
     ``order_form="wall"`` (:data:`ORDER_FORMS`) ``g_order`` is the pair (wall form, fitted
     form)."""
     x, v, alive, g_x, g_v, g_tally, g_score, g_time, g_sil, g_order, g_mem, err = carry
-    rec_k, lam_k, step, r_k, tally_weight, lam_timing_k, klass_k, coll_k = xs
+    rec_k, lam_k, step, r_k, tally_weight, lam_timing_k, klass_k, coll_k, wall_weight, ref, dist = xs  # fmt: skip
     reward, timing_jump = _weighted(reward, setup), _weighted(timing_jump, setup)
     key = key_for(setup["base_key"], step, STAGE_MOVE)
     f = functools.partial(wall_map, x=x, v=v, alive=alive, key=key, **setup["map"])
@@ -1181,17 +1250,26 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
             raise ValueError('order_form="wall" needs the tally cotangent (a per-hit reward)')
         fit0 = fits[0]
         jump_w, c_hit_w, hit_w = order_jump_wall(
-            events, survivors, rec_k, lam_k, {**setup, "npc_max": fit0["npc_max"]},
-            fit0["scale"], fit0["chunk"], species, tally_weight * tally_cotangent.momentum,
+            events, survivors, rec_k, lam_k,
+            {**setup, "npc_max": fit0["npc_max"], "wall_reference": ref, "wall_hit_dist": dist},
+            fit0["scale"], fit0["chunk"], species, wall_weight * tally_cotangent.momentum,
             jax.random.fold_in(key, 0x0DE5),
         )  # fmt: skip
     cotangents = []
+    projection = direction
+    if any(fit["endpoint"] for fit in fits):
+        mesh = with_geometry(setup["map"]["mesh"], jax.lax.stop_gradient(geom))
+        end = _frame_normal(rec_k.x, setup["map"]["grid"], mesh)
+        projection = endpoint_direction(direction, end, rec_k.v)
     for fit in fits:
         if fit["frame"]:
+            settings = _fit_settings(fit)
+            if fit["frame_basis"]:
+                settings["basis"] = fit["frame_basis"]
             gx, gv, lost_f = frame_gradients(
                 rec_k.x, rec_k.v, rec_k.alive, lam_k, setup["map"]["grid"],
                 with_geometry(setup["map"]["mesh"], jax.lax.stop_gradient(geom)),
-                direction=direction, klass=klass_k, queries=queries, **_fit_settings(fit),
+                direction=direction, klass=klass_k, queries=queries, **settings,
             )  # fmt: skip
             err = jnp.maximum(err, lost_f)
         else:
@@ -1228,7 +1306,7 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
                 # the normal slope from the forward's split of a normal shift (wall_split);
                 # "split": the backward's own increment (exact at the hit under a hit map),
                 # "split_wall": the order term's wall-point increment
-                gx = wall_split(gx, rec_k.v, direction, t_k)
+                gx = wall_split(gx, rec_k.v, projection if fit["endpoint"] else direction, t_k)
             else:
                 gx = along_flight(gx, rec_k.v, t_k)
         gx = jnp.where(survivors[:, None], gx, 0.0)
@@ -1356,8 +1434,11 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
 
 def _fit_settings(fit):
     """The :func:`ensemble_device.node_gradients` / ``value_query`` keywords of an
-    estimator entry (everything but ``"along"``)."""
-    return {name: value for name, value in fit.items() if name not in ("along", "frame")}
+    estimator entry, excluding the projection and frame-only settings."""
+    return {
+        name: value for name, value in fit.items()
+        if name not in ("along", "frame", "endpoint", "frame_basis")
+    }
 
 
 def _setup(
@@ -1483,6 +1564,11 @@ def replay(
     return Replay(r, tallies, err, hits, tau, None if patch_tally is None else patch.sum(axis=0))
 
 
+def next_move_weights(weights):
+    """Collision at step k precedes move k+1. No tally follows the last collision."""
+    return jnp.concatenate((weights[1:], jnp.zeros_like(weights[:1])))
+
+
 @functools.partial(
     jax.jit,
     static_argnames=(
@@ -1538,6 +1624,10 @@ def _gradient(
     membership_band=0.0,
     order_form="fit",
     species=None,
+    wall_reference=None,
+    wall_tally_weight=None,
+    wall_hit_dist=None,
+    wall_hit_circle=None,
 ):
     """:func:`gradient` for several ``grad lambda`` estimators ``(pool, k, along)`` at once
     (a tuple of :class:`ShapeTerms`, one per estimator): one wall-map replay and one
@@ -1553,12 +1643,15 @@ def _gradient(
     setup = _setup(
         base_key, grid, faces, wall, mass, dt, mesh, epsilon, acc_delta, static, reward_weight
     )
+    setup["wall_hit_circle"] = wall_hit_circle
     geom = geometry(mesh)
     fits = tuple(
         {"npc_max": npc_max, "scale": scale, "k": k_e,
          "basis": e[4] if len(e) > 4 else basis, "chunk": chunk,
          "pool": pool, "along": along, "halfspace": e[3] if len(e) > 3 else None,
-         "frame": bool(e[5]) if len(e) > 5 else False}
+         "frame": bool(e[5]) if len(e) > 5 else False,
+         "endpoint": bool(e[6]) if len(e) > 6 else False,
+         "frame_basis": e[7] if len(e) > 7 else None}
         for e in estimators
         for pool, k_e, along in (e[:3],)
     )  # fmt: skip
@@ -1599,7 +1692,10 @@ def _gradient(
         zero_g,
         jnp.float64(0.0),
     )
-    xs = (records, lam, steps, hit_reward, tally_weight, lam_timing, klass, collision)
+    if wall_order and wall_tally_weight is None:
+        wall_tally_weight = next_move_weights(tally_weight)
+    xs = (records, lam, steps, hit_reward, tally_weight, lam_timing, klass, collision,
+          wall_tally_weight, wall_reference, wall_hit_dist)  # fmt: skip
     if batch > 1:
         (_, _, _, g_x, g_v, g_tally, g_score, g_time, g_sil, g_order, g_mem, err), hits = (
             _batched_scan(body, init, xs, batch)
@@ -1770,7 +1866,9 @@ def hit_ahead(records, mesh):
 
 
 VARIANTS = {
-    # name: (pool, k, along-flight[, half-space[, basis]]) -- the estimators of grad_x lambda
+    # (pool, k, along, halfspace, basis, frame, endpoint, frame_basis).
+    # Optional entries after along default to the unframed fit. frame_basis
+    # changes the outgoing derivatives only, keeping silhouette values fixed.
     # compared in review section 7.6 item 5; every one of them is one-sided (the last hit's
     # normal)
     "one": (0, 32, False),
@@ -1844,7 +1942,14 @@ def gradient_variants(lam_timing, names=None, collision=None, **kwargs):
     ``collision`` ``f64[M, N]`` (:attr:`ensemble_device.Backward.collision` of the
     objective's value column, ``dt L* lam``) adds the collision term of the along-flight
     identity, ``v . grad_x V = -T - L* V`` (:func:`along_flight`); required for a
-    collisional run, a no-op (zeros) without collisions."""
+    collisional run, a no-op (zeros) without collisions.
+
+    For wall order, pass the backward's time-stacked ``wall_reference`` supporting
+    scalar objective nodes. Virtual hits use the next move's tally weight by
+    default. ``wall_tally_weight`` overrides only those virtual rewards, e.g.
+    for a comparison with the old same-step convention. For mapped partners
+    pass the same stacked ``wall_hit_dist`` and optional analytic
+    ``wall_hit_circle`` as the collision backward."""
     _warn_value_class(kwargs.get("value_class", "none"))
     chosen = [name for name in VARIANTS if names is None or name in names]
     estimators = tuple(VARIANTS[name] for name in chosen)
