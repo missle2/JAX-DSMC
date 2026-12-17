@@ -263,3 +263,66 @@ def test_backward_hit_map_is_inert_without_hits_and_active_with_them():
                                               hit_map=wall, **kw)  # fmt: skip
     assert bool(jnp.all(jnp.isfinite(mapped.lam)))
     assert float(jnp.max(jnp.abs(mapped.lam - ref.lam))) > 0.0
+
+
+def test_framed_halfspace_does_not_depend_on_query_order():
+    """Two same-cell queries have different endpoint normals on a curved wall."""
+    rng = np.random.default_rng(4)
+    grid = GridSpec(lo=jnp.array([-5.0, -5.0]), hi=jnp.array([5.0, 5.0]), n=(10, 10))
+    mesh = types.SimpleNamespace(
+        kind="analytic", body=AnalyticBody(centre=jnp.zeros(2), radius=jnp.float64(3.0))
+    )
+    x = np.vstack([[[3.32, 0.05], [3.22, 0.84]], rng.uniform([3.0, -0.95], [3.95, 1.95], (800, 2))])
+    v = rng.normal(size=(len(x), 3))
+    v[:, 0] = abs(v[:, 0]) + 0.1
+    n = x / np.linalg.norm(x, axis=1, keepdims=True)
+    norm = jnp.asarray(np.column_stack([n, np.zeros(len(x))]))
+    # A smooth value outside the fit's span exposes changes in node selection.
+    val = jnp.asarray(np.cos(5 * x[:, 0]) * np.sin(2 * x[:, 1]) * v[:, 0])
+
+    def slopes(ids):
+        gx, gv, lost = shape.frame_gradients(
+            jnp.asarray(x),
+            jnp.asarray(v),
+            jnp.ones(len(x), bool),
+            val,
+            grid,
+            mesh,
+            npc_max=384,
+            scale=jnp.ones(5),
+            k=32,
+            basis=BASIS,
+            chunk=2,
+            direction=norm,
+            pool=1,
+            klass=None,
+            queries=jnp.asarray(ids),
+            halfspace=0.25,
+        )
+        assert float(lost) == 0
+        return np.column_stack([gx[:2], gv[:2]])
+
+    np.testing.assert_allclose(slopes([0, 1]), slopes([1, 0]), atol=1e-10)
+
+
+@pytest.mark.parametrize("active", [False, True])
+def test_halfspace_uses_position_coordinates(active):
+    # Only node 0 satisfies both the lab x cutoff and the framed y velocity sign.
+    x = jnp.array([[[1.0, -1.0], [-1.0, 1.0], [1.0, 1.0]]])
+    v = jnp.array([[[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0]]])
+    table = x, v, jnp.ones((1, 3), bool), jnp.array([[4.0, 20.0, 100.0]])
+    value = ensemble_device.cell_query(
+        table,
+        jnp.array([0]),
+        jnp.zeros((1, 2)),
+        jnp.zeros((1, 3)),
+        jnp.ones(5),
+        0,
+        "cell:mean",
+        1,
+        direction=jnp.array([[0.0, 1.0, 0.0]]),
+        plane_direction=jnp.array([[1.0, 0.0, 0.0]]),
+        halfspace=0.0,
+        active=jnp.array([True]) if active else None,
+    )
+    np.testing.assert_allclose(value, [4.0])

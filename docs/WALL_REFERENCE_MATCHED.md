@@ -1,6 +1,6 @@
 # Matched wall reconstruction and collision-rate checks
 
-This follows the [four-hour pilot](WALL_REFERENCE_STATUS.md). Keep its rows separate. The newer gate and FD scripts write under `matched/` within the selected output directory, after any `local80/` prefix.
+This follows the [four-hour pilot](WALL_REFERENCE_STATUS.md). Keep its rows separate. The pre-fix adjoints and all forward FD probes use `matched/`. After the [spatial plane correction](WALL_MECHANISMS.md) the adjoint gate writes to `matched_plane/` within the selected output directory, after any `local80/` prefix. The report for that directory also reads FD probes in its sibling `matched/`. Use the old report path to reproduce the archived December matrix.
 
 ## What changed
 
@@ -52,7 +52,7 @@ D=scratch/fitgate/local_run
 python scratch/fitgate/reference_fd.py --local --out "$D" --weighted --seeds 0 6
 python scratch/fitgate/reference_gate.py --local --out "$D" --gate c25_spec_m2 --mixed --modes flight --seeds 0 5 --only-seeds 0 --compare-edges
 python scratch/fitgate/reference_changes.py
-python scratch/fitgate/reference_report.py --out "$D/local80/matched"
+python scratch/fitgate/reference_report.py --out "$D/local80/matched_plane"
 python scratch/fitgate/audit_transport.py
 python3 -m examples.mesh.cluster.study --group wallref --list
 python3 -m examples.mesh.cluster.study --group wallrate --list
@@ -141,8 +141,8 @@ D=scratch/fitgate/local_run
 python scratch/fitgate/reference_gate.py --gate c25_spec_m2 --smoke --out "$D/smoke" --seeds 0 1 --modes mapped_flight legacy edges flight --mixed
 python scratch/fitgate/reference_gate.py --gate c10_diff --smoke --out "$D/smoke" --seeds 0 1 --modes mapped_flight edges
 python scratch/fitgate/reference_gate.py --gate c25_spec_m2 --local --out "$D" --seeds 0 1 --modes mapped_flight legacy --mixed
-python scratch/fitgate/reference_report.py --smoke --out "$D/smoke/matched"
-python scratch/fitgate/reference_report.py --out "$D/local80/matched"
+python scratch/fitgate/reference_report.py --smoke --out "$D/smoke/matched_plane"
+python scratch/fitgate/reference_report.py --out "$D/local80/matched_plane"
 ```
 
 ## Cluster validation
@@ -183,7 +183,7 @@ All wallref commands include `--wall-slopes`. Mapped flight adds two batches of 
 Every fit retains the existing value and node-count guards. Endpoint variants use the same level-set frame as the fit. Missing or opposite frames and non-leaving velocities retain the previous direction. The direction change leaves the hit-based fit selection intact.
 
 ```bash
-python3 scratch/fitgate/reference_report.py --out examples/mesh/results/fitgate/matched > /tmp/wallref.csv
+python3 scratch/fitgate/reference_report.py --out examples/mesh/results/fitgate/matched_plane > /tmp/wallref.csv
 ```
 
 Compare the total rows with FD at both steps. The `.minus_own` rows give paired differences against the original framed own split. Inspect `guard_effect` and `endpoint_guard_effect` for guarded minus full cubic, `guarded_endpoint_effect` for endpoint minus impact, and `guarded_wall_effect` for wall minus own. Their gap_se is a paired standard error against zero. Check the position and velocity rows together and require a stable sine control.

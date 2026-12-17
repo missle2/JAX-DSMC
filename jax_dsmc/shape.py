@@ -636,7 +636,7 @@ def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chun
     of reading at the query (2026-12-03, scratch/fitgate/props_wf.py: on the circle the lab
     fit's tangential slope fails at M 3 Kn 0.2 where the framed one closes).  Here every node
     velocity of a query cell's pooled block is turned by the minimal rotation from the node's
-    own surface normal to the block's reference normal (that of a query in the cell -- a gauge
+    own surface normal to the block's reference normal (mean query normal in the cell -- a gauge
     choice; in 2-D exactly the wall frame ``(v . n, v . t)``), the fit returns its gradients
     at fixed framed velocity ``w``, and the lab ones follow exactly:
 
@@ -667,8 +667,11 @@ def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chun
     wide = ensemble_device.pooled_tables(tables, grid, pool, rows)
     wide_n = ensemble_device.pooled_tables((x[ids], nrm[ids], valid, lam[ids]), grid, pool,
                                            rows)[1]  # fmt: skip
-    # the reference normal of each widened row: a query of that cell
-    ref = jnp.zeros((cap, 3)).at[jnp.where(used & fits, row, cap)].set(nrm[qs], mode="drop")
+    # Duplicate scatter-set indices pick an arbitrary query. Use the mean
+    # normal so reordering the same hits does not change the reference.
+    ref = jnp.zeros((cap, 3)).at[jnp.where(used & fits, row, cap)].add(nrm[qs], mode="drop")
+    length = jnp.linalg.norm(ref, axis=1, keepdims=True)
+    ref = jnp.where(length > 1e-10, ref / jnp.maximum(length, 1e-10), 0.0)
     # a node whose surface faces away from the reference (the other side of a thin part)
     # has no minimal rotation to it: out of the fit
     facing = jnp.sum(wide_n * ref[:, None, :], axis=-1) > 0.0
@@ -684,6 +687,7 @@ def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chun
     dq = None if direction is None else min_rotate(nrm[qs], ref_q, direction[qs])
     _, gx_w, gv_w = ensemble_device.cell_query(
         wide, row, x[qs], vq, scale, k, basis, chunk, gradients=True, direction=dq,
+        plane_direction=None if direction is None else direction[qs],
         q_class=None if klass is None else klass[qs],
         halfspace=ensemble_device._halfspace_length(halfspace, grid),
     )  # fmt: skip

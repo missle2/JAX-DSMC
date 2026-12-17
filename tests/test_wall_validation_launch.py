@@ -73,6 +73,47 @@ def test_collision_validation_submission(tmp_path):
     rows = log.read_text().splitlines()
     assert len(rows) == 33 and "wallrate_fd_fast_s0 " in rows[-1]
 
+    subprocess.run([*cmd[:2], "wallplane", "wallprobe"], env=env, cwd=root, check=True)
+    _check_wall_requests(log.read_text().splitlines()[33:])
+
+
+def _check_wall_requests(requests):
+    assert len(requests) == 48
+    for group, gb in (("wallplane", "2g.48gb"), ("wallprobe", "1g.24gb")):
+        ranges = {}
+        for name, command in jobs(group).items():
+            (row,) = [r for r in requests if f"--job-name={group}_{name} " in r]
+            assert f"--gres=gpu:rtx_pro_6000_{gb}:1 " in row
+            assert f"CMD={command},GPU_KIND=rtx_{gb[3:5]}" in row
+            gate = command.split("--gate ")[1].split()[0]
+            a, b = map(int, command.split("--seeds ")[1].split())
+            ranges.setdefault(gate + ("_long" if "--long" in command else ""), []).extend(
+                range(a, b)
+            )
+            if group == "wallplane":
+                assert (
+                    "reference_gate.py" in command
+                    and "--modes mapped_flight --audit-slopes" in command
+                )
+            else:
+                assert {
+                    "c25_spec_m2": "--frozen",
+                    "c10_spec_M3_kn02": "--route vonly",
+                    "c10_spec_M032": "--route loo25",
+                }[gate] in command
+        counts = {"c25_spec_m2": 128, "c10_spec_M3_kn02": 128, "c10_spec_M032": 128}
+        if group == "wallplane":
+            counts = {
+                "c25_spec_m2": 16,
+                "c10_diff": 16,
+                "c10_spec": 8,
+                "c10_spec_M3_kn02": 8,
+                "c10_spec_M032": 8,
+                "c10_spec_M032_long": 1,
+                "c10_spec_M3_kn02_long": 1,
+            }
+        assert ranges == {k: list(range(n)) for k, n in counts.items()}
+
 
 def test_archived_comparison_uses_matched_ids_and_horizon(tmp_path, monkeypatch, capsys):
 
@@ -203,3 +244,77 @@ def test_slope_replays_share_mode_weights_and_direction_controls(tmp_path, monke
                 (names, 7 if mode == "legacy" else 8)
                 for names in (report.FITS, *report.SLOPE_BATCHES[:extra])
             ]
+
+    calls.clear()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gate",
+            "--gate",
+            "c10_spec_M032",
+            "--long",
+            "--modes",
+            "mapped_flight",
+            "--seeds",
+            "0",
+            "1",
+            "--out",
+            str(tmp_path),
+            "--audit-slopes",
+        ],
+    )
+    driver.main()
+    assert calls == [
+        [(names, 8) for names in (report.FITS, *report.SLOPE_BATCHES, report.AUDIT_BATCH)]
+    ]
+    (path,) = (tmp_path / "matched_plane").glob("reference_c10_spec_M032_h1000*")
+    assert json.loads(path.read_text())["gate"] == "c10_spec_M032_h1000"
+    variants = driver.slope_variants()
+    assert variants["wf_weight"][:7] == variants["wf_guarded"][:7]
+    assert variants["wf_weight"][7] == variants["wf_guarded"][7] + ":weight_ridge"
+    assert variants["wf_weight_along"][2] is True
+
+
+def test_report_pairs_frozen_shape_and_rate_by_seed(tmp_path, monkeypatch, capsys):
+    d = tmp_path / "matched_plane"
+    fd = tmp_path / "matched"
+    d.mkdir()
+    fd.mkdir()
+    with (
+        (d / "reference_c25_spec_m2_audit_s0-2.jsonl").open("w") as a,
+        (fd / "reffd_c25_spec_m2_frozen_s0-2.jsonl").open("w") as b,
+    ):
+        for i in range(2):
+            row = {"gate": "c25_spec_m2", "seed": i, "objective": 3.0}
+            f = 2.0 + 10 * i
+            print(
+                json.dumps(
+                    dict(
+                        row,
+                        mode="mapped_flight",
+                        diffuse=False,
+                        stuck=0,
+                        lambda_absmax=2.0,
+                        lambda_p9999=1.0,
+                        controls={
+                            "radius": {
+                                "volume": 0.25,
+                                "terms": {name: {"pathwise_x": f} for name in report.FITS},
+                            }
+                        },
+                    )
+                ),
+                file=a,
+            )
+            print(
+                json.dumps(dict(row, fd={"radius_0.025": f + 0.25, "radius_frozen_0.025": f})),
+                file=b,
+            )
+    monkeypatch.setattr(sys, "argv", ["report", "--out", str(d)])
+    report.main()
+    data = list(csv.DictReader(capsys.readouterr().out.splitlines()))
+    for row in data:
+        if row["control"] in ("radius_frozen", "radius_paired_rate"):
+            assert float(row["gap"]) == 0 and float(row["gap_se"]) == 0
+    assert {"radius_frozen", "radius_paired_rate"} <= {r["control"] for r in data}

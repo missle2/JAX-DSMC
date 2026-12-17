@@ -15,7 +15,11 @@ SLOPE_BATCHES = (
     ("wf_endpoint", "wf_cubic", "wf_guarded"),
     ("wf_endpoint_cubic", "wf_endpoint_guarded", "wf_endpoint_guarded_wall"),
 )
+AUDIT_BATCH = ("wf_weight", "wf_weight_v", "wf_weight_along")
 SLOPE_PAIRS = {
+    "ridge_effect": ("wf_weight", "wf_guarded"),
+    "ridge_v_effect": ("wf_weight_v", FITS[1]),
+    "projection_effect": ("wf_weight_along", "wf_weight"),
     "guard_effect": ("wf_guarded", "wf_cubic"),
     "endpoint_guard_effect": ("wf_endpoint_guarded", "wf_endpoint_cubic"),
     "guarded_endpoint_effect": ("wf_endpoint_guarded", "wf_guarded"),
@@ -112,8 +116,10 @@ def main():
     args = p.parse_args()
     # Keep new adjoints separate from the old fits, but share FD targets
     # within one density and capture horizon.
-    archive = args.out.parent if args.out.name == "matched" else args.out
+    archive = args.out.parent if args.out.name in ("matched", "matched_plane") else args.out
     folders = [archive, args.out] if archive != args.out else [args.out]
+    if args.out.name == "matched_plane":
+        folders.append(archive / "matched")
     adj = defaultdict(dict)
     fd = defaultdict(dict)
     obj = {}
@@ -133,6 +139,13 @@ def main():
         for control in r["controls"]:
             if control in ("radius", "mode2"):
                 volume = r["controls"][control]["volume"]
+                adj[g, control + "_paired_rate", "collision", r["mode"]][s] = (
+                    volume,
+                    r["lambda_p9999"],
+                    r["lambda_absmax"],
+                    r["stuck"],
+                    volume,
+                )
                 adj[g, control + "_volume", "collision", r["mode"]][s] = (
                     volume,
                     r["lambda_p9999"],
@@ -149,10 +162,19 @@ def main():
                     part,
                 )
             values = totals(r, control)
+            if control in ("radius", "mode2"):
+                for name, total in values.items():
+                    adj[g, control + "_frozen", name, r["mode"]][s] = (
+                        total - volume,
+                        r["lambda_p9999"],
+                        r["lambda_absmax"],
+                        r["stuck"],
+                        0.0,
+                    )
             for label, (new, old) in SLOPE_PAIRS.items():
                 if new in values and old in values:
                     values[label] = values[new] - values[old]
-            for batch in SLOPE_BATCHES:
+            for batch in (*SLOPE_BATCHES, AUDIT_BATCH):
                 for fit in batch:
                     if fit not in values:
                         continue
@@ -160,12 +182,18 @@ def main():
                     parts = r["controls"][control]["terms"][fit]
                     for term in ("pathwise_x", "pathwise_v"):
                         values[f"{fit}.{term}"] = parts[term]
-            if r["diffuse"]:
-                # A change in the recursion can propagate into the normal score
-                # and the silhouette even at fixed physical wall samples.
-                for fit in FITS:
-                    parts = r["controls"][control]["terms"][fit]
-                    for term in ("score", "silhouette", "pathwise_x", "order_alt"):
+            for fit in FITS:
+                parts = r["controls"][control]["terms"][fit]
+                for term in (
+                    "pathwise_x",
+                    "pathwise_v",
+                    "order",
+                    "order_alt",
+                    "timing",
+                    "score",
+                    "silhouette",
+                ):
+                    if term in parts:
                         values[f"{fit}.{term}"] = parts[term]
             values["wall_minus_own"] = values[FITS[2]] - values[FITS[1]]
             if "plain" in r:
@@ -192,6 +220,12 @@ def main():
         for k, v in r["fd"].items():
             control, h = k.rsplit("_", 1)
             np.testing.assert_allclose(fd[g, control, float(h)].setdefault(s, v), v, rtol=1e-10)
+            if control.endswith("_frozen"):
+                param = control.removesuffix("_frozen")
+                # Difference on each seed retains covariance. This is a shape
+                # secant minus a frozen-volume secant, not a fixed-wall rate FD.
+                diff = r["fd"][f"{param}_{h}"] - v
+                fd[g, param + "_paired_rate", float(h)][s] = diff
         for k, parts in r.get("parts", {}).items():
             control, _ = k.rsplit("_", 1)
             for name, part in parts.items():
@@ -201,8 +235,8 @@ def main():
             for suffix in ("_h0.05", "_h0.025", "_m2_h0.05", "_m2", "_bn", "_bs", ""):
                 for r in rows(archive, f"splitsw_{g}{suffix}_s[0-9]*.jsonl", False):
                     fd[g, r["parameter"], r["h"]][r["seed"]] = r["fd_L300"]
-                    if g == "c10_spec" and "fd_L1000" in r:
-                        fd["c10_spec_h1000", r["parameter"], r["h"]][r["seed"]] = r["fd_L1000"]
+                    if g != "c10_diff" and "fd_L1000" in r:
+                        fd[g + "_h1000", r["parameter"], r["h"]][r["seed"]] = r["fd_L1000"]
     prior = archived_totals(archive, obj, args.smoke)
     writer = csv.writer(sys.stdout)
     writer.writerow(
@@ -239,6 +273,8 @@ def main():
             }
         )
         targets = [(h, b) for (gate, control, h), b in fd.items() if (g, c) == (gate, control)]
+        if c.endswith(("_frozen", "_paired_rate")) and not targets:
+            continue
         component = "." in f
         if contrast or component:
             targets = []

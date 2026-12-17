@@ -185,3 +185,26 @@ do
 done
 python scratch/fitgate/reference_report.py --out "$out/matched" --smoke
 ```
+
+## Diffuse attribution
+
+The local seed's guarded sine error is −.21619, of which −.17594 is pathwise position. Common terms sum to −.04025, including timing −.27362, silhouette +.17389 and fitted order +.08249. These are noisy cancellations on one short seed. The 300-step archive predates mapped flight.
+
+On each control's 32 archived diffuse wf seeds, [diffuse_projection.py](../scratch/fitgate/diffuse_projection.py) verifies every non-position term used in the totals agrees across the five fits. Each row changes one setting. Parentheses give the paired change from the preceding estimator ± one seed SE.
+
+| Estimator | Radius | cos 2θ |
+|---|---:|---:|
+| Switched FD at .05, 128 seeds | .47812 ± .00430 | −.55064 ± .00407 |
+| Lab along, own | .44911 | −.56122 |
+| Lab along, wall | .47336 (+.02425 ± .00214) | −.56219 (−.00097 ± .00285) |
+| Lab split, wall | .38696 (−.08641 ± .00922) | −.52561 (+.03657 ± .00866) |
+| Framed split, wall | .44516 (+.05820 ± .00022) | −.47600 (+.04961 ± .00019) |
+| Framed split, own | .42073 (−.02443 ± .00392) | −.48631 (−.01031 ± .00396) |
+
+The frame shift compensates part of the radius loss and increases the mode-2 discrepancy. Changing frame also changes the selected nodes. The whole observed shift cannot be assigned to the rotation chain rule alone.
+
+For V = lab v_x at the +x axis, the fixed-local-velocity tangent derivative is −w/r. The velocity rotation contributes +w/r. Their sum must vanish. Omitting the first term creates a normal error −w²/(ru), even in the outgoing tangent speed w. With Rayleigh u and Gaussian w this has finite mean but divergent second moment in the ideal uncapped model. The sign is local to this manufactured field. The test in test_wall_shift.py gives normal slopes −1.226 and −1.350 on two oblique rays instead of zero. The guarded mixed fit reduces them to −.0142 and −.0114. The frame connection is necessary. The problem arises when its counterpart is poorly represented.
+
+As a scale check on eight other diffuse slim dumps, project just the analytic connection computed with the stored lab velocity gradient through the split and contract with the actual radius and cos 2θ displacements. This gives +.07581 and +.04645. The latter is near the observed +.04961. This substitutes a lab gradient and ignores the complementary refit, so it is evidence of plausible magnitude only. The same proxy exists in specular flow, where the pathwise velocity term can cancel a large position term. The diffuse continuation freezes velocity and uses a separate score, so the fitted velocity term cannot provide that cancellation.
+
+For both projections the constraint is v·g = −T. At fixed raw fit g₀ their difference is (T + v·g₀)(v/|v|² − n/u) with in-plane velocity v. In the eight diffuse dumps, u/|v| < .1 accounts for .5% of hits and 67% of squared per-hit changes on cos 2θ. This diagnoses tail sensitivity, not the sign of the bias. The offline calculation uses the raw lab fit and own increment. Run `PYTHONPATH=. python scratch/fitgate/diffuse_projection.py` to reproduce.

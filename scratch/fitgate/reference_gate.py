@@ -15,7 +15,7 @@ import variant_gate as gates
 from circle_reference import build, cut_rate_mask
 from rate_patterns import directions
 from split_fd import volume_pattern
-from reference_report import FITS, MIXED, SLOPE_BATCHES, totals
+from reference_report import FITS, MIXED, SLOPE_BATCHES, AUDIT_BATCH, totals
 from examples import ensemble_mesh as em
 from jax_dsmc import ensemble_backward, shape
 
@@ -46,7 +46,12 @@ def slope_variants():
         (*own, True, guarded),
         (*wall, True, guarded),
     )
-    return dict(zip(sum(SLOPE_BATCHES, ()), variants, strict=True))
+    extra = (
+        (*own, False, guarded + ":weight_ridge"),
+        (*own, False, own[4] + ":weight_ridge"),
+        (*own[:2], True, *own[3:], False, guarded + ":weight_ridge"),
+    )
+    return dict(zip(sum(SLOPE_BATCHES, ()) + AUDIT_BATCH, variants + extra, strict=True))
 
 
 def main():
@@ -67,6 +72,14 @@ def main():
     p.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES[:5]))
     p.add_argument("--seeds", type=int, nargs=2, required=True)
     p.add_argument("--smoke", action="store_true", default=os.getenv("SMOKE") == "1")
+    p.add_argument(
+        "--audit-slopes",
+        action="store_true",
+        help="paired weight-scaled ridge and framed along-flight on mapped flight",
+    )
+    p.add_argument(
+        "--long", action="store_true", help="1000-step low Mach capture with the same end step"
+    )
     p.add_argument("--mixed", action="store_true")
     p.add_argument(
         "--wall-slopes",
@@ -106,6 +119,15 @@ def main():
     if args.local and args.smoke:
         p.error("choose one reduced size")
     cfg, parameter, _, start, _ = gates.gate_config(args.gate)
+    if args.long:
+        if args.gate not in ("c10_spec_M032", "c10_spec_M3_kn02") or args.local or args.smoke:
+            p.error("--long requires a full-size low Mach transfer")
+        cfg.update(warmup=cfg["warmup"] + cfg["steps"] - 1000, steps=1000)
+        args.gate += "_h1000"
+    if args.audit_slopes:
+        if "mapped_flight" not in args.modes:
+            p.error("--audit-slopes needs mapped_flight")
+        args.wall_slopes = True
     cfg.update(order_form="wall", membership_band=0.0)
     if args.local:
         cfg.update(fnum_scale=8.0, warmup=360, steps=80, window=50, a_max=96)
@@ -115,7 +137,9 @@ def main():
         args.seeds = [args.seeds[0], args.seeds[0] + 1]
     if cfg["acc"] and set(args.modes) & {"map", "legacy"}:
         p.error("legacy planar map lacks diffuse silhouette support")
-    args.out = args.out / "matched"
+    # The lab-plane fix changes existing framed estimators. Never append to
+    # a partial pre-fix file or treat its seeds as already completed.
+    args.out = args.out / "matched_plane"
     args.out.mkdir(exist_ok=True, parents=True)
     tag = args.gate + ("_smoke" if args.smoke else "") + ("_mixed" if args.mixed else "")
     if args.compare_edges:
@@ -127,6 +151,8 @@ def main():
     if args.wall_slopes:
         tag += "_slopes"
         shape.VARIANTS.update(slope_variants())
+    if args.audit_slopes:
+        tag += "_audit"
     if args.only_seeds:
         tag += "_ids" + "-".join(map(str, args.only_seeds))
     path = (
@@ -217,6 +243,8 @@ def main():
                     }.get(mode, ())
                     # Bound concurrent fit workspaces. Reuse the same forward,
                     # collision adjoint, wall quadrature keys and timing column.
+                    if args.audit_slopes and mode == "mapped_flight":
+                        batches = (*batches, AUDIT_BATCH)
                     for i, batch in enumerate(batches):
                         extra = evaluate(
                             f"slopes_{i}",

@@ -117,6 +117,8 @@ ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS, "shift4":
           "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2)),
           "vslip": VSLIP, "slipt": tuple(("slipt_radius", e) for e in SLIP_EPS), "shiftf": FINE,
           "loo": (), "sel": SEL, "selt": SELT}  # fmt: skip
+ROUTES["vonly"] = tuple(("vonly", e) for e in (0.0125, -0.0125, 0.00625, -0.00625))
+ROUTES["loo25"] = ()
 RADIUS = 3.0  # the circle's (fitlab lab.RADIUS)
 NEWTON = 4
 _ORIGINAL = boundary.apply_faces
@@ -160,6 +162,10 @@ def shifted_apply_faces(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     reach = jnp.linalg.norm(v_new[:, : x.shape[1]], axis=-1) * dt
     changed = jnp.any(v_new != v, axis=-1)
     hit = alive_new & changed & (phi <= 1.05 * reach + 1e-9)
+    if _PATCH["kind"] == "vonly":
+        from velocity_route import endpoint_turn  # noqa: PLC0415
+
+        return (x, endpoint_turn(v, v_new, hit, eps), *out[2:])
     if _PATCH["kind"].startswith("comp"):
         return composite_move(out, x_old, v, hit, dt, mass, mesh, kw)
     if _PATCH["kind"].startswith("sel"):
@@ -679,8 +685,8 @@ def run_loo_job(gate, cfg, parameter, seed_start, seeds, out, h=LOO_H):
             fh.write(json.dumps(rows[seed]) + "\n")
 
 
-def report_loo(gate):
-    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"loo_{gate}_s*.jsonl"))
+def report_loo(gate, prefix="loo"):
+    rows = [json.loads(line) for p in sorted(VG.OUT_DIR.glob(f"{prefix}_{gate}_s*.jsonl"))
             for line in p.read_text().splitlines()]  # fmt: skip
     print(f"{gate}: {len(rows)} seeds, one-sided at +h {rows[0]['h']}: (J - J0) / h")
     def ms(x):  # noqa: E306
@@ -704,6 +710,15 @@ def main():
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--smoke", action="store_true", help="fnum x 16, 150 + 40 steps, *_smoke")
     args = ap.parse_args()
+    if args.report and args.route == "loo25":
+        return report_loo(args.gate, args.route)
+    if args.report and args.route == "vonly":
+        paths = VG.OUT_DIR.glob(f"vonly_{args.gate}_s*.jsonl")
+        rows = [json.loads(line) for p in paths for line in p.read_text().splitlines()]
+        for h in (0.0125, 0.00625):
+            x = np.array([(r[f"j_vonly_{h}"] - r[f"j_vonly_{-h}"]) / (2*h) for r in rows])
+            print(h, len(x), x.mean(), x.std(ddof=1) / np.sqrt(len(x)))
+        return
     if args.report:
         reports = {"pre": report_pre, "vel": report_vel, "vslip": report_vslip, "loo": report_loo}
         return reports.get(args.route, report)(args.gate)
@@ -714,8 +729,11 @@ def main():
                "window": 20}  # fmt: skip
         name = f"{args.gate}_smoke"
     out = VG.OUT_DIR / f"{args.route}_{name}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
-    if args.route == "loo":
-        return run_loo_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out)
+    if args.route in ("vonly", "loo25") and args.gate not in ("c10_spec_M3_kn02", "c10_spec_M032", "c10_spec"):
+        ap.error("use a specular disk radius gate")
+    if args.route in ("loo", "loo25"):
+        h = 0.025 if args.route == "loo25" else LOO_H
+        return run_loo_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out, h)
     run_job(args.gate, cfg, parameter, seed_start, range(*args.seeds), out, ROUTES[args.route])
 
 

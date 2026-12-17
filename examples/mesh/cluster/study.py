@@ -1924,6 +1924,39 @@ def _hitsel_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+def _wallplane_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Matched wall fits on 48 GB. Limit unverified long captures to one seed each."""
+    del gpus_per_node
+    runs = {}
+    for tag, gate, count in (
+        ("fast", "c25_spec_m2", 16),
+        ("diff", "c10_diff", 16),
+        ("spec", "c10_spec", 8),
+        ("dense", "c10_spec_M3_kn02", 8),
+        ("slow", "c10_spec_M032", 8),
+    ):
+        cmd = f"python3 scratch/fitgate/reference_gate.py --gate {gate} --modes mapped_flight --audit-slopes"
+        for a in range(0, count, 4):
+            runs[f"adj_{tag}_s{a}"] = f"{cmd} --seeds {a} {a + 4}"
+        if tag in ("dense", "slow"):
+            runs[f"adj_{tag}_long_s0"] = f"{cmd} --long --seeds 0 1"
+    return runs
+
+
+def _wallprobe_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Only new FD contrasts on 24 GB. Pair with the previous 128 seed IDs."""
+    del gpus_per_node
+    return {
+        f"fd_{tag}_s{a}": f"python3 scratch/fitgate/{cmd} --seeds {a} {a + size}"
+        for tag, cmd, size in (
+            ("fast", "reference_fd.py --gate c25_spec_m2 --frozen", 8),
+            ("dense", "shift_fd.py --gate c10_spec_M3_kn02 --route vonly", 16),
+            ("slow", "shift_fd.py --gate c10_spec_M032 --route loo25", 16),
+        )
+        for a in range(0, 128, size)
+    }
+
+
 def _wallref_jobs(gpus_per_node: int) -> dict[str, str]:
     """Paired map and flight comparisons. One nominal forward per seed."""
     del gpus_per_node
@@ -2482,6 +2515,8 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "wallplane": _wallplane_jobs,
+    "wallprobe": _wallprobe_jobs,
     "wallref": _wallref_jobs,
     "wallrate": _wallrate_jobs,
     "orderdump": _orderdump_jobs,

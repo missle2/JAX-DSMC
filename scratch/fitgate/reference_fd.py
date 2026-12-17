@@ -16,6 +16,20 @@ from examples import ensemble_mesh as em
 from circle_reference import cut_rate_mask
 
 
+def fixed_volumes(moved, nominal):
+    """Keep moved faces and geometry. Require the same occupied-cell support."""
+    grid, *rest = moved
+    v0 = np.asarray(nominal.volume)
+    if (
+        grid.n != nominal.n
+        or grid.n_sub
+        or nominal.n_sub
+        or not np.array_equal(np.asarray(grid.volume) > 0, v0 > 0)
+    ):
+        raise ValueError("fixed-volume probe requires unchanged flow support and unsplit cells")
+    return dataclasses.replace(grid, volume=nominal.volume), *rest
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--seeds", nargs=2, type=int, required=True)
@@ -27,6 +41,11 @@ def main():
         help="Intermediate density, 80 steps, separate result directory",
     )
     probes = p.add_mutually_exclusive_group()
+    probes.add_argument(
+        "--frozen",
+        action="store_true",
+        help="small-step shape FD with and without changing collision volumes",
+    )
     probes.add_argument(
         "--validation",
         action="store_true",
@@ -56,6 +75,8 @@ def main():
         tag += "_smoke"
         args.seeds = [args.seeds[0], args.seeds[0] + 1]
     rates = args.weighted or args.validation
+    if args.frozen:
+        tag += "_frozen"
     if args.validation:
         tag += "_validation"
     elif args.weighted:
@@ -69,6 +90,13 @@ def main():
         else set()
     )
     cfg["restart_steps"] = 0
+    frozen = {}
+    if args.frozen and any(i not in done for i in range(*args.seeds)):
+        base = em.build(cfg, nominal, em.nominal(cfg, nominal), cfg["steps"])[0]
+        for control in ("radius", "mode2"):
+            for offset in (0.025, -0.025, 0.0125, -0.0125):
+                moved = em.build(cfg, control, em.nominal(cfg, control) + offset, cfg["steps"])
+                frozen[control, offset] = fixed_volumes(moved, base)
     patterns = {}
     if rates and any(i not in done for i in range(*args.seeds)):
         # Only V changes. Hold the geometry, collision cells, particles and
@@ -122,11 +150,17 @@ def main():
             row["fd"], row["parts"] = weighted_fd(rate_run, patterns)
         if not args.weighted:
             for control in ("radius", "mode2"):
-                for h in (0.05, 0.1):
+                for h in (0.025, 0.0125) if args.frozen else (0.05, 0.1):
+                    if args.frozen:
+                        results = []
+                        for off in (h, -h):
+                            with patch.object(em, "build", return_value=frozen[control, off]):
+                                results.append(run(control, off, restart))
+                        row["fd"][f"{control}_frozen_{h}"] = (results[0] - results[1]) / (2 * h)
                     plus, minus = run(control, h, restart), run(control, -h, restart)
                     row["fd"][f"{control}_{h}"] = (plus - minus) / (2 * h)
                     print(control, h, plus, minus, flush=True)
-        if not rates:
+        if not rates and not args.frozen:
             original = em.build
 
             def rate_objective(eps):

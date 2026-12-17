@@ -377,16 +377,16 @@ def _chunk_query(
     """Field values (and slopes) at one chunk of queries, each from its own cell's nodes;
     ``direction`` (``f64[chunk, 3]``, zero = no restriction) keeps only the nodes with
     ``v . direction > 0`` -- the one-sided fit of the shape adjoint -- and, with
-    ``halfspace`` (a length), only those with ``(x_node - x_q) . direction >= -halfspace``
+    ``halfspace`` (a length), only those with ``(x_node - x_q) . plane_direction >= -halfspace``
     (not behind the surface's tangent plane: a thin body's far side); ``node_class`` /
     ``q_class`` (``bool``) keep only the nodes of the query's class."""
-    c, q_x, q_v, direction, q_class = args
+    c, q_x, q_v, direction, q_class, plane_direction = args
     valid = node_valid[c]
     one_sided = jnp.any(direction != 0.0, axis=1)
     same_side = jnp.einsum("qpk,qk->qp", node_v[c], direction) > 0.0
     if halfspace is not None:
         d = q_x.shape[1]
-        ahead = jnp.einsum("qpk,qk->qp", node_x[c] - q_x[:, None, :], direction[:, :d])
+        ahead = jnp.einsum("qpk,qk->qp", node_x[c] - q_x[:, None, :], plane_direction[:, :d])
         same_side = same_side & (ahead >= -halfspace)
     valid = valid & (same_side | ~one_sided[:, None])
     if node_class is not None:
@@ -439,6 +439,7 @@ def cell_query(
     q_class=None,
     halfspace=None,
     active=None,
+    plane_direction=None,
 ):
     """Field value at ``Q`` queries in cells ``q_c`` from per-cell node tables ``(C, P, .)``,
     at most ``chunk`` queries at a time (the per-query node gather is ``P x (D+3)``
@@ -446,7 +447,9 @@ def cell_query(
     ``gradients=True`` returns ``(value, grad_x, grad_v)`` instead; ``direction``
     ``f64[Q, 3]`` restricts a query's nodes to those with ``v . direction > 0`` (rows of
     zeros: no restriction) and, with ``halfspace``, to the nodes not more than that far
-    behind the query's plane normal to ``direction``.  A fifth table ``node_class`` (``bool[C, P]``) with ``q_class``
+    behind the query's plane normal to ``plane_direction`` (defaults to ``direction``).
+    The plane stays in position coordinates even with rotated velocities.
+    A fifth table ``node_class`` (``bool[C, P]``) with ``q_class``
     ``bool[Q]`` restricts them to the query's class -- the stratified fit of the shape
     adjoint (:func:`node_gradients`).  A node-value table with trailing columns
     ``(C, P, R)`` gives ``R`` columns per query (:func:`field_query`).
@@ -459,7 +462,7 @@ def cell_query(
     if active is not None:
         return _active_query(
             tables, q_c, q_x, q_v, scale, k, basis, chunk, gradients, direction, q_class,
-            halfspace, active,
+            halfspace, active, plane_direction,
         )  # fmt: skip
     node_x, node_v, node_valid, node_val, *rest = tables
     node_class = rest[0] if rest else None
@@ -488,12 +491,16 @@ def cell_query(
         gradients=gradients,
         halfspace=halfspace,
     )
-    out = lax.map(body, (c, x, v, d, qc))
+    plane = d if plane_direction is None else jnp.pad(
+        plane_direction, ((0, pad), (0, 0))
+    ).reshape(-1, chunk, 3)
+    out = lax.map(body, (c, x, v, d, qc, plane))
     return jax.tree.map(functools.partial(_unchunk, q=q), out)
 
 
 def _active_query(
-    tables, q_c, q_x, q_v, scale, k, basis, chunk, gradients, direction, q_class, halfspace, active
+    tables, q_c, q_x, q_v, scale, k, basis, chunk, gradients, direction, q_class, halfspace, active,
+    plane_direction,
 ):
     """:func:`cell_query` on the ``active`` queries only (zeros elsewhere)."""
     node_x, node_v, node_valid, node_val, *rest = tables
@@ -505,9 +512,11 @@ def _active_query(
         direction = jnp.zeros((q, 3))
     if q_class is None:
         q_class = jnp.zeros(q, dtype=bool)
+    if plane_direction is None:
+        plane_direction = direction
     chunks = tuple(
         jnp.pad(a[order], ((0, pad),) + ((0, 0),) * (a.ndim - 1)).reshape(-1, chunk, *a.shape[1:])
-        for a in (q_c, q_x, q_v, direction, q_class)
+        for a in (q_c, q_x, q_v, direction, q_class, plane_direction)
     )
     body = functools.partial(
         _chunk_query,

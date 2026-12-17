@@ -42,6 +42,8 @@ A fit is named by a ``basis`` string ``"cell:<poly>[:<option>]..."`` (static):
   correction. The default leaves the derivative test off.
 * ``ridge<e>``: the relative ridge on the non-intercept columns (default ``1e-8``, as
   :data:`ensemble_device.RIDGE_REL`);
+* ``weight_ridge``: guarded fits only. Scale the ridge by the sum of the
+  node weights instead of the mean diagonal of the normal matrix.
 * ``rb``: the virtual partners' four-term values are the field's EXPECTATION over the
   scattering angle instead of its value at one sampled angle (Rao-Blackwellised:
   :func:`ensemble_device._scatter_sigma`) -- exact for a field quadratic in ``v``;
@@ -104,6 +106,7 @@ class Spec(NamedTuple):
     both: bool = False
     guard: float = 0.0
     slope: float = 0.0
+    weight_ridge: bool = False
 
 
 # the orders a ``guard`` fit chose: None (off) or a dict ``{C: int64[C, G]}`` the evaluations
@@ -171,12 +174,8 @@ def parse(basis: str) -> Spec:
         numeric = next((n for n in NUMERIC_OPTIONS if o.startswith(n)), None)
         if numeric:
             spec = spec._replace(**{numeric: NUMERIC_OPTIONS[numeric](o[len(numeric) :])})
-        elif o == "loo":
-            spec = spec._replace(loo=True)
-        elif o == "rb":
-            spec = spec._replace(rb=True)
-        elif o == "own":
-            spec = spec._replace(own=True)
+        elif o in ("loo", "rb", "own", "weight_ridge"):
+            spec = spec._replace(**{o: True})
         elif o.startswith("align"):
             spec = spec._replace(align=float(o[5:]))
         elif o == "nofallback":
@@ -187,6 +186,8 @@ def parse(basis: str) -> Spec:
             raise ValueError(f"unknown per-cell fit option {o!r} in {basis!r}")
     if spec.guard and spec.loo:
         raise ValueError(f"guard and loo are exclusive: {basis!r}")
+    if spec.weight_ridge and not spec.guard:
+        raise ValueError(f"weight_ridge requires a guarded fit: {basis!r}")
     if spec.slope and (spec.guard <= 0 or not 0 < spec.slope < float("inf")):
         raise ValueError(f"slope requires a positive leverage guard and slope limit: {basis!r}")
     return spec
@@ -248,13 +249,20 @@ def _tricube(u):
     return jnp.where(u < 1.0, (1.0 - u**3) ** 3, 0.0)
 
 
-def _masked_normal(design, weights, keep, ridge):
+def _masked_normal(design, weights, keep, ridge, weight_ridge=False):
     """Weighted normal matrix ``(C, p, p)`` with the columns ``~keep`` (``(C, p)``) masked
     to an identity block (their coefficients come out 0) and the relative ridge."""
     d = jnp.where(keep[:, None, :], design, 0.0)
     m = jnp.einsum("cki,ck,ckj->cij", d, weights, d)
     p = design.shape[-1]
-    diag_scale = jnp.trace(m, axis1=1, axis2=2) / jnp.maximum(jnp.sum(keep, axis=1), 1)
+    # The coordinates are already nondimensional. Normalizing the loss by
+    # total weight keeps a broad velocity tail's sixth moment from setting
+    # the penalty on a spatial slope, including in lower-order prefixes.
+    diag_scale = (
+        jnp.sum(weights, axis=1)
+        if weight_ridge
+        else jnp.trace(m, axis1=1, axis2=2) / jnp.maximum(jnp.sum(keep, axis=1), 1)
+    )
     ridge_vec = jnp.full(p, ridge).at[0].set(0.0)
     m = m + ridge_vec[None] * diag_scale[:, None, None] * jnp.eye(p)
     m = m + jnp.eye(p)[None] * (~keep)[:, :, None].astype(m.dtype)
@@ -292,7 +300,7 @@ def _fit_guard(design, weights, vals, keep, order, spec, squeeze, centre):
     the leading block of ``W = L^-1`` whitens it: a query's leverage under order ``g`` is
     ``sum_{i < p_g} (W f)_i^2`` and that order's fit ``W_g^T (W F^T w y)_g`` -- one factorisation
     for every order (the ridge's scale is the full order's: < 1e-8 relative by default)."""
-    m, d = _masked_normal(design, weights, keep, spec.ridge)
+    m, d = _masked_normal(design, weights, keep, spec.ridge, spec.weight_ridge)
     eye = jnp.broadcast_to(jnp.eye(m.shape[-1]), m.shape)
     whiten = jax.scipy.linalg.solve_triangular(jnp.linalg.cholesky(m), eye, lower=True)
     u = jnp.einsum("cij,ckj,ck,ckr->cir", whiten, d, weights, vals)  # (C, p, R)

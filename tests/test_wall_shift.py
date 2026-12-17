@@ -264,3 +264,49 @@ def test_slope_guard_rejects_only_the_unresolved_cubic():
     expected = np.linalg.lstsq(design, y, rcond=None)[0][1:6]
     np.testing.assert_allclose(slope(basis)[0], -100, atol=1e-5)
     np.testing.assert_allclose(slope(basis + ":slope32"), expected, atol=1e-9)
+
+
+def test_diffuse_global_velocity_has_zero_position_slope():
+    # V=v_x is constant along a straight flight. At x=(r,0) the two
+    # derivatives of the frame contribute -w/r and +w/r. A frame-only
+    # velocity polynomial cannot express the first as a function of w.
+    rng = np.random.default_rng(12)
+    q = np.array([[0.25, 1.0, 0.0], [0.25, -1.0, 0.0], [1.0, 0.0, 0.0]])
+    p = np.array([3.01, 0.0])
+    x = np.vstack([np.tile(p, (3, 1)), p + rng.uniform([0.0, -0.48], [0.48, 0.48], (1536, 2))])
+    n = x / np.linalg.norm(x, axis=1, keepdims=True)
+    u = rng.rayleigh(size=len(x))
+    w, z = rng.normal(size=(2, len(x)))
+    v = np.column_stack([u[:, None] * n + w[:, None] * n[:, ::-1] * [-1, 1], z])
+    v[:3] = q
+    grid = GridSpec(lo=jnp.array([-5.0, -5.0]), hi=jnp.array([5.0, 5.0]), n=(10, 10))
+    mesh = SimpleNamespace(
+        kind="analytic", body=AnalyticBody(centre=jnp.zeros(2), radius=jnp.float64(3.0))
+    )
+    normal = jnp.asarray(np.column_stack([n, np.zeros(len(x))]))
+    pool, k, _, halfspace, basis, _ = shape.VARIANTS["cellwf_split_pool_plane"]
+    for poly in ("cubicv", "cubic:slope32"):
+        gx, _, lost = shape.frame_gradients(
+            jnp.asarray(x),
+            jnp.asarray(v),
+            jnp.ones(len(x), bool),
+            jnp.asarray(v[:, 0]),
+            grid,
+            mesh,
+            npc_max=1024,
+            scale=jnp.ones(5),
+            k=k,
+            basis=basis.replace("cubicv", poly),
+            chunk=3,
+            direction=normal,
+            pool=pool,
+            klass=None,
+            queries=jnp.arange(3),
+            halfspace=halfspace,
+        )
+        assert float(lost) == 0.0
+        g = shape.wall_split(gx[:3], jnp.asarray(q), normal[:3], jnp.zeros(3))
+        print("V=v_x", poly, np.asarray(g))
+        np.testing.assert_allclose((g * q[:, :2]).sum(1), 0.0, atol=1e-12)
+        if poly != "cubicv":
+            np.testing.assert_allclose(g, 0.0, atol=0.05)
