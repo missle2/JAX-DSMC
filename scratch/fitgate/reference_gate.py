@@ -15,7 +15,16 @@ import variant_gate as gates
 from circle_reference import build, cut_rate_mask
 from rate_patterns import directions
 from split_fd import volume_pattern
-from reference_report import FITS, MIXED, SLOPE_BATCHES, AUDIT_BATCH, totals
+from reference_report import (
+    FITS,
+    DIFFUSE_BATCH,
+    MIXED,
+    SLOPE_BATCHES,
+    AUDIT_BATCH,
+    PLANAR_BATCH,
+    PLANAR_CONTROLS,
+    totals,
+)
 from examples import ensemble_mesh as em
 from jax_dsmc import ensemble_backward, shape
 
@@ -51,7 +60,31 @@ def slope_variants():
         (*own, False, own[4] + ":weight_ridge"),
         (*own[:2], True, *own[3:], False, guarded + ":weight_ridge"),
     )
-    return dict(zip(sum(SLOPE_BATCHES, ()) + AUDIT_BATCH, variants + extra, strict=True))
+    # For diffuse reflection the sampled velocity is frozen and scored. There
+    # is no specular joint-rotation cancellation to preserve at the endpoint.
+    # Compare the two sources on the same framed basis and projection instead.
+    sources = (
+        (*wall, False, guarded + ":weight_ridge"),
+        (*own[:2], "wall", *own[3:], False, guarded + ":weight_ridge"),
+    )
+    return dict(
+        zip(
+            sum(SLOPE_BATCHES, ()) + AUDIT_BATCH + DIFFUSE_BATCH[1:],
+            variants + extra + sources,
+            strict=True,
+        )
+    )
+
+
+def planar_variants():
+    """Keep the same endpoint projection, source and value fit in each contrast."""
+    own = shape.VARIANTS[FITS[1]]
+    basis = own[4] + ":slope32:weight_ridge"
+    return {
+        **{name: (*own, True, basis.replace("cubicv", name[3:])) for name in PLANAR_BATCH},
+        "wf_transport": (*own, True, "cell:mean:pool1"),
+        "wf_endpoint_weight": (*own, True, basis.replace("cubicv", "cubic")),
+    }
 
 
 def main():
@@ -67,6 +100,7 @@ def main():
             "c10_spec_M032",
             "c10_spec_h1000",
             "c10_spec_dt2",
+            *gates.DIFFUSE_TRANSFERS,
         ),
     )
     p.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES[:5]))
@@ -79,6 +113,15 @@ def main():
     )
     p.add_argument(
         "--long", action="store_true", help="1000-step low Mach capture with the same end step"
+    )
+    p.add_argument(
+        "--planar", action="store_true", help="specular joint rotation and even v_z fits"
+    )
+    p.add_argument(
+        "--joint", action="store_true", help="joint rotation without symmetry constraints"
+    )
+    p.add_argument(
+        "--transfer", action="store_true", help="diffuse comparison of framed projections"
     )
     p.add_argument("--mixed", action="store_true")
     p.add_argument(
@@ -118,7 +161,37 @@ def main():
 
     if args.local and args.smoke:
         p.error("choose one reduced size")
-    cfg, parameter, _, start, _ = gates.gate_config(args.gate)
+    cfg, parameter, _, start, _ = gates.reference_config(args.gate)
+    if args.joint or args.transfer:
+        if (
+            args.joint == args.transfer
+            or args.planar
+            or args.audit_slopes
+            or args.long
+            or args.modes != ["mapped_flight"]
+        ):
+            p.error("select one comparison on mapped_flight")
+        if args.joint and cfg["acc"]:
+            p.error("joint rotation requires a specular disk")
+        if args.transfer and args.gate not in gates.DIFFUSE_TRANSFERS:
+            p.error("--transfer requires a diffuse transfer gate")
+        if args.transfer and not (
+            cfg["acc"] == 1
+            and cfg["backward_normals"]
+            and cfg["silhouette_band"] > 0
+            and cfg["t_wall"] > 0
+        ):
+            p.error(
+                "diffuse transfer requires full accommodation, wall temperature, sided fits and silhouette"
+            )
+        args.wall_slopes = True
+        if args.joint:
+            shape.VARIANTS.update({k: planar_variants()[k] for k in PLANAR_CONTROLS})
+    if args.planar:
+        if cfg["acc"] or args.modes != ["mapped_flight"] or args.audit_slopes or args.long:
+            p.error("--planar requires a short specular mapped_flight run without --audit-slopes")
+        args.wall_slopes = True
+        shape.VARIANTS.update(planar_variants())
     if args.long:
         if args.gate not in ("c10_spec_M032", "c10_spec_M3_kn02") or args.local or args.smoke:
             p.error("--long requires a full-size low Mach transfer")
@@ -139,7 +212,8 @@ def main():
         p.error("legacy planar map lacks diffuse silhouette support")
     # The lab-plane fix changes existing framed estimators. Never append to
     # a partial pre-fix file or treat its seeds as already completed.
-    args.out = args.out / "matched_plane"
+    folder = "joint" if args.joint else "matched_plane"
+    args.out = args.out / ("planar" if args.planar else folder)
     args.out.mkdir(exist_ok=True, parents=True)
     tag = args.gate + ("_smoke" if args.smoke else "") + ("_mixed" if args.mixed else "")
     if args.compare_edges:
@@ -151,6 +225,8 @@ def main():
     if args.wall_slopes:
         tag += "_slopes"
         shape.VARIANTS.update(slope_variants())
+    if args.transfer:
+        tag += "_transfer"
     if args.audit_slopes:
         tag += "_audit"
     if args.only_seeds:
@@ -245,6 +321,12 @@ def main():
                     # collision adjoint, wall quadrature keys and timing column.
                     if args.audit_slopes and mode == "mapped_flight":
                         batches = (*batches, AUDIT_BATCH)
+                    if args.planar:
+                        batches = (("wf_endpoint", *PLANAR_CONTROLS), PLANAR_BATCH)
+                    if args.joint:
+                        batches = (("wf_endpoint", *PLANAR_CONTROLS), AUDIT_BATCH)
+                    if args.transfer:
+                        batches = (DIFFUSE_BATCH, AUDIT_BATCH)
                     for i, batch in enumerate(batches):
                         extra = evaluate(
                             f"slopes_{i}",

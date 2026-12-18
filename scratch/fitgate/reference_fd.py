@@ -1,4 +1,4 @@
-"""Matched M25 switched FDs. Share the nominal warmup across controls and step sizes."""
+"""Matched switched FDs. Share the nominal warmup across controls and step sizes."""
 
 import argparse
 import dataclasses
@@ -42,6 +42,9 @@ def main():
     )
     probes = p.add_mutually_exclusive_group()
     probes.add_argument(
+        "--shape-only", action="store_true", help="radius and mode2, no rate probes"
+    )
+    probes.add_argument(
         "--frozen",
         action="store_true",
         help="small-step shape FD with and without changing collision volumes",
@@ -58,14 +61,21 @@ def main():
     )
     p.add_argument(
         "--gate",
-        choices=("c25_spec_m2", "c10_spec", "c10_diff", "c10_spec_M3_kn02", "c10_spec_M032"),
+        choices=(
+            "c25_spec_m2",
+            "c10_spec",
+            "c10_diff",
+            "c10_spec_M3_kn02",
+            "c10_spec_M032",
+            *gates.DIFFUSE_TRANSFERS,
+        ),
         default="c25_spec_m2",
     )
     args = p.parse_args()
     if args.local and args.smoke:
         p.error("choose one reduced size")
     gate = args.gate
-    cfg, nominal, _, start, _ = gates.gate_config(gate)
+    cfg, nominal, _, start, _ = gates.reference_config(gate)
     tag = gate
     if args.local:
         cfg.update(fnum_scale=8.0, warmup=360, steps=80, window=50, a_max=96)
@@ -74,6 +84,8 @@ def main():
         cfg.update(fnum_scale=32.0, warmup=190, steps=40, window=20)
         tag += "_smoke"
         args.seeds = [args.seeds[0], args.seeds[0] + 1]
+    if args.shape_only:
+        tag += "_shape"
     rates = args.weighted or args.validation
     if args.frozen:
         tag += "_frozen"
@@ -160,7 +172,7 @@ def main():
                     plus, minus = run(control, h, restart), run(control, -h, restart)
                     row["fd"][f"{control}_{h}"] = (plus - minus) / (2 * h)
                     print(control, h, plus, minus, flush=True)
-        if not rates and not args.frozen:
+        if not rates and not args.frozen and not args.shape_only:
             original = em.build
 
             def rate_objective(eps):

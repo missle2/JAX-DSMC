@@ -225,3 +225,54 @@ def test_mapped_flight_exactly_one_impulse_and_later_hit(diffuse):
         dist = jnp.array([0.0001])
         assert dev.hit_region(vel, normal, dist, dt)[0]
         assert not dev.mapped_crossing(pos, vel, normal, dist, dt, hit.circle)[0][0]
+
+
+@pytest.mark.parametrize("temperature", [273.15, 1000.0])
+def test_diffuse_score_cancels_direct_tally_for_momentum_continuation(temperature):
+    """A downstream value equal to emitted tangential momentum cancels
+    the negative outgoing part of the hit tally in expectation. At n=e_x,
+    differentiating E[b_y] along e_y gives the mean outgoing normal speed.
+    This is a score derivative even though the sampled b is frozen.
+    """
+    dim = 2
+    count = 131072
+    wall = WallParams.uniform(dim, temperature, acc=1.0, n_models=1)
+    mesh = SimpleNamespace(kind="levelset", body=SimpleNamespace(grazing=0.01), n_elements=1)
+    n = jnp.tile(jnp.array([1.0, 0.0, 0.0]), (count, 1))
+    incident = jnp.tile(jnp.array([-3000.0, 400.0, 0.0]), (count, 1))
+    mass = 6.63e-26
+    b = dev.virtual_hit(
+        jnp.zeros((count, 2)), n[:, :2], incident, jax.random.key(42), wall, mass, dim
+    )
+    events = SimpleNamespace(
+        face=jnp.full((1, count), 4),
+        diffuse=jnp.ones((1, count), bool),
+        normal=n[None],
+        v_out=b[None],
+    )
+    grad = shape.normal_score(events, b[None, :, 1], wall, mesh, mass, dim)
+    # The score floor clips very grazing samples. Allow its O(.01) bias
+    # as well as sampling error. A frozen continuation alone gives zero.
+    np.testing.assert_allclose(grad[0, :, 1].mean(), b[:, 0].mean(), rtol=0.04)
+
+
+def test_diffuse_sided_increment_can_jump_at_grazing():
+    """Two traces with different constants should retain their jump even
+    for arbitrarily small positive/negative normal query velocities."""
+    from jax_dsmc import ensemble_backward  # noqa: PLC0415
+
+    basis = ensemble_backward.CELL_BASIS
+    x = jnp.zeros((1, 16, 2))
+    v = jnp.tile(jnp.array([[1.0, 1.0, 0.0], [-1.0, 1.0, 0.0]]), (1, 8, 1))
+    ids = jnp.arange(16)[None]
+    valid = jnp.ones((1, 16), bool)
+    normal = jnp.tile(jnp.array([1.0, 0.0, 0.0]), (16, 1))
+    context = dev._split_context(normal, ids, valid, basis)
+    field = dev._field(
+        (x, v, valid, jnp.where(v[:, :, 0] > 0, 7.0, -3.0)), jnp.ones(5), basis, None, context
+    )
+    q = jnp.array([[1.0e-8, 1.0, 0.0], [-1.0e-8, 1.0, 0.0]])
+    traces = dev._query(
+        field, jnp.zeros(2, int), x[0, :2], q, normal[:2], jnp.ones(5), 0, basis, 16
+    )
+    np.testing.assert_allclose(traces, [7.0, -3.0], atol=1.0e-6)

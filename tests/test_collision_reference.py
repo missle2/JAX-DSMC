@@ -5,6 +5,7 @@ from typing import NamedTuple
 import jax
 import jax.numpy as jnp
 import numpy as np
+import pytest
 
 from jax_dsmc import ensemble_backward as host
 from jax_dsmc import ensemble_device as dev
@@ -121,7 +122,8 @@ def test_scatter_probability_fd_against_forward_circle():
     np.testing.assert_allclose(bracket, fd, atol=1e-8, rtol=1e-11)
 
 
-def test_flight_mean_at_normal_and_grazing_incidence():
+@pytest.mark.parametrize("temp", [273.15, 1000.0])
+def test_flight_mean_at_normal_and_grazing_incidence(temp):
     """The grazing jump survives thermal re-emission and vanishes for reflection."""
     x = jnp.array([[2.0, 5.0], [5.0, 8.0], [5.0, 8.0], [5.0, 8.0]])
     n = (x - 5.0) / 3.0
@@ -139,14 +141,14 @@ def test_flight_mean_at_normal_and_grazing_incidence():
             "window": 2,
             "timing_band": 1,
             "acc": acc,
-            "t_wall": 273.15,
+            "t_wall": temp,
             "mach": 10.0,
             "knudsen": 0.5,
         }
         ref = build(cfg, "flight", dt, dt * 2 / ARGON.mass)
         flight = jax.tree.map(lambda a: a[1], ref.flight)
         reward = flight(x, v)[:, 0]
-        wall = WallParams.uniform(2, 273.15, acc=acc, n_models=1)
+        wall = WallParams.uniform(2, temp, acc=acc, n_models=1)
         vx = dev.virtual_hit(
             *(jnp.repeat(a[:3], count, axis=0) for a in (x, n, v)),
             jax.random.key(69),

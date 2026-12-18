@@ -1924,6 +1924,58 @@ def _hitsel_jobs(gpus_per_node: int) -> dict[str, str]:
     return jobs
 
 
+# Validation of long memory, joint rotation and diffuse transfer. Each
+# tuple is (job tag, gate, adjoint count, FD count, seeds per FD job).
+_DIFFUSE_TRANSFER = (
+    ("hot", "c10_hot_m2", 8, 64, 8),
+    ("rare", "c10_diff_kn2", 8, 64, 8),
+    ("dense", "c10_diff_M3_kn02", 8, 64, 8),
+    ("slow", "c10_diff_M032", 8, 128, 8),
+    ("fast", "c25_diff_m2", 8, 32, 4),
+)
+_LOW_TRANSFER = (("dense", "c10_spec_M3_kn02"), ("slow", "c10_spec_M032"))
+
+
+def _wallnext_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Adjoints on 48 GB. The low-Mach long pilots already contain seed 0."""
+    del gpus_per_node
+    runs = {}
+
+    def add(tag, gate, opts, first=0, n=8, size=4):
+        for a in range(first, n, size):
+            runs[f"adj_{tag}_s{a}"] = (
+                f"python3 scratch/fitgate/reference_gate.py --gate {gate} "
+                f"--modes mapped_flight {opts} --seeds {a} {min(a + size, n)}"
+            )
+
+    for tag, gate in _LOW_TRANSFER:
+        add(f"long_{tag}", gate, "--long --audit-slopes", first=1)
+        add(f"joint_{tag}", gate, "--joint")
+    add("long_spec", "c10_spec_h1000", "--audit-slopes")
+    for tag, gate, count, _, _ in _DIFFUSE_TRANSFER:
+        add(f"diff_{tag}", gate, "--transfer", n=count, size=2 if tag == "fast" else 4)
+    return runs
+
+
+def _wallnextfd_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Forward-only on 24 GB. All long switched FD targets already exist."""
+    del gpus_per_node
+    runs = {
+        f"fd_joint_{tag}_s{a}": (
+            f"python3 scratch/fitgate/shift_fd.py --gate {gate} --route joint --seeds {a} {a + 16}"
+        )
+        for tag, gate in _LOW_TRANSFER
+        for a in range(0, 128, 16)
+    }
+    for tag, gate, _, count, size in _DIFFUSE_TRANSFER:
+        for a in range(0, count, size):
+            runs[f"fd_diff_{tag}_s{a}"] = (
+                f"python3 scratch/fitgate/reference_fd.py --gate {gate} "
+                f"--shape-only --seeds {a} {min(a + size, count)}"
+            )
+    return runs
+
+
 def _wallplane_jobs(gpus_per_node: int) -> dict[str, str]:
     """Matched wall fits on 48 GB. Limit unverified long captures to one seed each."""
     del gpus_per_node
@@ -2515,6 +2567,8 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "wallnext": _wallnext_jobs,
+    "wallnextfd": _wallnextfd_jobs,
     "wallplane": _wallplane_jobs,
     "wallprobe": _wallprobe_jobs,
     "wallref": _wallref_jobs,

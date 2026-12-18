@@ -66,7 +66,7 @@ def solve(p, mask, values, q):
     return jnp.stack(out), degree, field.top
 
 
-def sample(case, seed, count=1024):
+def sample(case, seed, count=1024, *, probe=None):
     if count <= 0 or count % 16:
         raise ValueError("count must be a positive multiple of 16")
     path = ROOT / f"{case}_s{seed}"
@@ -109,6 +109,8 @@ def sample(case, seed, count=1024):
         np.mean([np.any(m != o) for _, m, o in groups]),
         flush=True,
     )
+    if probe is not None:
+        return probe(x, vel, targets, q, groups, dx, dv, normal, len(hx))
     result = []
     degrees = []
     for start in range(0, count, 16):

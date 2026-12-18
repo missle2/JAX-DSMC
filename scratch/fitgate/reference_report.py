@@ -16,7 +16,15 @@ SLOPE_BATCHES = (
     ("wf_endpoint_cubic", "wf_endpoint_guarded", "wf_endpoint_guarded_wall"),
 )
 AUDIT_BATCH = ("wf_weight", "wf_weight_v", "wf_weight_along")
+DIFFUSE_BATCH = ("wf_guarded", "wf_weight_wall", "wf_weight_along_wall")
+PLANAR_BATCH = ("wf_even_v", "wf_even_shear", "wf_even_full")
+PLANAR_CONTROLS = ("wf_transport", "wf_endpoint_weight")
 SLOPE_PAIRS = {
+    "along_source_effect": ("wf_weight_along_wall", "wf_weight_along"),
+    "normal_source_effect": ("wf_weight_wall", "wf_weight"),
+    "parity_effect": ("wf_even_full", "wf_endpoint_weight"),
+    "curvature_effect": ("wf_even_full", "wf_even_shear"),
+    "shear_effect": ("wf_even_shear", "wf_even_v"),
     "ridge_effect": ("wf_weight", "wf_guarded"),
     "ridge_v_effect": ("wf_weight_v", FITS[1]),
     "projection_effect": ("wf_weight_along", "wf_weight"),
@@ -109,6 +117,30 @@ def archived_totals(folder, objectives, smoke):
     return result
 
 
+def horizon_changes(adj, fd, objectives):
+    """Pair the two horizons within each seed before comparing ensemble means."""
+    for (gate, c, fit, mode), long in list(adj.items()):
+        if not gate.endswith("_h1000") or fit not in AUDIT_BATCH or c not in ("radius", "mode2"):
+            continue
+        base = gate.removesuffix("_h1000")
+        short = adj.get((base, c, fit, mode), {})
+        for i in short.keys() & long.keys():
+            np.testing.assert_allclose(objectives[gate, i], objectives[base, i], rtol=1e-12)
+            a, b = long[i], short[i]
+            adj[gate, c + "_lag", fit, mode][i] = (
+                a[0] - b[0],
+                max(a[1], b[1]),
+                max(a[2], b[2]),
+                a[3] + b[3],
+                a[4] - b[4],
+            )
+    for (gate, c, h), long in list(fd.items()):
+        if gate.endswith("_h1000") and c in ("radius", "mode2"):
+            short = fd.get((gate.removesuffix("_h1000"), c, h), {})
+            for i in short.keys() & long.keys():
+                fd[gate, c + "_lag", h][i] = long[i] - short[i]
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", type=Path, default=Path("examples/mesh/results/fitgate"))
@@ -116,9 +148,13 @@ def main():
     args = p.parse_args()
     # Keep new adjoints separate from the old fits, but share FD targets
     # within one density and capture horizon.
-    archive = args.out.parent if args.out.name in ("matched", "matched_plane") else args.out
+    archive = (
+        args.out.parent
+        if args.out.name in ("matched", "matched_plane", "planar", "joint")
+        else args.out
+    )
     folders = [archive, args.out] if archive != args.out else [args.out]
-    if args.out.name == "matched_plane":
+    if args.out.name in ("matched_plane", "planar", "joint"):
         folders.append(archive / "matched")
     adj = defaultdict(dict)
     fd = defaultdict(dict)
@@ -162,6 +198,7 @@ def main():
                     part,
                 )
             values = totals(r, control)
+            transport = values.pop("wf_transport", None)
             if control in ("radius", "mode2"):
                 for name, total in values.items():
                     adj[g, control + "_frozen", name, r["mode"]][s] = (
@@ -171,10 +208,26 @@ def main():
                         r["stuck"],
                         0.0,
                     )
+            if control == "radius" and transport is not None:
+                for name in (*PLANAR_BATCH, "wf_endpoint_weight", "wf_endpoint", *AUDIT_BATCH):
+                    if name in values:
+                        adj[g, "joint", name, r["mode"]][s] = (
+                            values[name] - transport,
+                            r["lambda_p9999"],
+                            r["lambda_absmax"],
+                            r["stuck"],
+                            0.0,
+                        )
             for label, (new, old) in SLOPE_PAIRS.items():
                 if new in values and old in values:
                     values[label] = values[new] - values[old]
-            for batch in (*SLOPE_BATCHES, AUDIT_BATCH):
+            for batch in (
+                *SLOPE_BATCHES,
+                AUDIT_BATCH,
+                DIFFUSE_BATCH[1:],
+                PLANAR_BATCH,
+                PLANAR_CONTROLS,
+            ):
                 for fit in batch:
                     if fit not in values:
                         continue
@@ -182,6 +235,10 @@ def main():
                     parts = r["controls"][control]["terms"][fit]
                     for term in ("pathwise_x", "pathwise_v"):
                         values[f"{fit}.{term}"] = parts[term]
+            if r["diffuse"] and "wf_weight_along" in values:
+                # Diagnostic only. Keep separate incoming and outgoing order fits in totals.
+                parts = r["controls"][control]["terms"]["wf_weight_along"]
+                values["diffuse_order_effect"] = parts["order"] - parts["order_alt"]
             for fit in FITS:
                 parts = r["controls"][control]["terms"][fit]
                 for term in (
@@ -232,11 +289,20 @@ def main():
                 fd[g, control + "_" + name, part["h"]][s] = part["derivative"]
     if not args.smoke:
         for g in ("c10_spec", "c10_diff", "c10_spec_M032", "c10_spec_M3_kn02"):
+            for r in rows(archive, f"joint_{g}_s[0-9]*.jsonl", False):
+                if args.out.name == "joint" and (g, r["seed"]) in obj:
+                    np.testing.assert_allclose(
+                        obj[g, r["seed"]], r["objective"], rtol=1e-10, atol=1e-12
+                    )
+                for h in (0.0125, 0.00625):
+                    v = (r[f"j_joint_{h}"] - r[f"j_joint_{-h}"]) / (2 * h)
+                    np.testing.assert_allclose(fd[g, "joint", h].setdefault(r["seed"], v), v)
             for suffix in ("_h0.05", "_h0.025", "_m2_h0.05", "_m2", "_bn", "_bs", ""):
                 for r in rows(archive, f"splitsw_{g}{suffix}_s[0-9]*.jsonl", False):
                     fd[g, r["parameter"], r["h"]][r["seed"]] = r["fd_L300"]
                     if g != "c10_diff" and "fd_L1000" in r:
                         fd[g + "_h1000", r["parameter"], r["h"]][r["seed"]] = r["fd_L1000"]
+    horizon_changes(adj, fd, obj)
     prior = archived_totals(archive, obj, args.smoke)
     writer = csv.writer(sys.stdout)
     writer.writerow(
@@ -266,6 +332,7 @@ def main():
             or f in SLOPE_PAIRS
             or f
             in {
+                "diffuse_order_effect",
                 "wall_minus_own",
                 "old_wall_minus_own",
                 "wall_change",

@@ -68,6 +68,7 @@ import json
 import sys
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import jax
 import jax.numpy as jnp
@@ -117,6 +118,7 @@ ROUTES = {"shift": VARIANTS, "pre": PRE_VARIANTS, "vel": VEL_VARIANTS, "shift4":
           "shiftx": (*WIDE, ("radius", 0.2), ("radius", 0.1), ("nose", 0.2)),
           "vslip": VSLIP, "slipt": tuple(("slipt_radius", e) for e in SLIP_EPS), "shiftf": FINE,
           "loo": (), "sel": SEL, "selt": SELT}  # fmt: skip
+ROUTES["joint"] = tuple(("joint", e) for e in (0.0125, -0.0125, 0.00625, -0.00625))
 ROUTES["vonly"] = tuple(("vonly", e) for e in (0.0125, -0.0125, 0.00625, -0.00625))
 ROUTES["loo25"] = ()
 RADIUS = 3.0  # the circle's (fitlab lab.RADIUS)
@@ -162,6 +164,10 @@ def shifted_apply_faces(x_old, v, alive, grid, faces, wall, mass, dt, key, **kw)
     reach = jnp.linalg.norm(v_new[:, : x.shape[1]], axis=-1) * dt
     changed = jnp.any(v_new != v, axis=-1)
     hit = alive_new & changed & (phi <= 1.05 * reach + 1e-9)
+    if _PATCH["kind"] == "joint":
+        from velocity_route import joint_turn  # noqa: PLC0415
+
+        return (*joint_turn(x, v, v_new, hit, eps, jnp.asarray(CENTRE)), *out[2:])
     if _PATCH["kind"] == "vonly":
         from velocity_route import endpoint_turn  # noqa: PLC0415
 
@@ -412,6 +418,25 @@ def capture(state0, obj, key, cfg, scale):
     return float(t[cfg["steps"] - cfg["window"] :].sum() * scale)
 
 
+def joint_start(cfg, parameter, p0, key):
+    """Keep the nominal warmup as one scan, as in the reference adjoint."""
+    warm_up = EM._warm_up
+    saved = []
+
+    def remember(*args, **kwargs):
+        result = warm_up(*args, **kwargs)
+        saved.append(result[0])
+        return result
+
+    with patch.object(EM, "_warm_up", remember):
+        _, _, diag, _, tallies, setup = EM.forward(cfg, parameter, p0, key, False)
+    EM._check(diag)
+    (state,) = saved
+    params = setup["params"]
+    scale = float(params.fnum[0]) / (cfg["window"] * float(params.dt))
+    return state, EM.objective_value(cfg, tallies, setup["static"].D, scale)
+
+
 def run_job(gate, cfg, parameter, seed_start, seeds, out, variants=VARIANTS):
     p0 = float(EM.nominal(cfg, parameter))
     obj = P.objects(cfg, parameter, p0)
@@ -426,9 +451,13 @@ def run_job(gate, cfg, parameter, seed_start, seeds, out, variants=VARIANTS):
     jax.clear_caches()
     for seed in todo:
         key = jax.random.key(seed_start + seed)
-        states[seed] = P.initial(cfg, parameter, p0, key, cfg["warmup"])
-        rows[seed] = {"gate": gate, "seed": seed,
-                      "objective": capture(states[seed], obj, key, cfg, scale)}  # fmt: skip
+        if variants == ROUTES["joint"]:
+            states[seed], nominal = joint_start(cfg, parameter, p0, key)
+            np.testing.assert_allclose(capture(states[seed], obj, key, cfg, scale), nominal, rtol=1e-12)
+        else:
+            states[seed] = P.initial(cfg, parameter, p0, key, cfg["warmup"])
+            nominal = capture(states[seed], obj, key, cfg, scale)
+        rows[seed] = {"gate": gate, "seed": seed, "objective": nominal}
         print(f"  seed {seed}: start state + nominal ({time.time() - t0:.0f}s)", flush=True)
     for kind, eps in variants:
         _PATCH.update(eps=eps, kind=kind)
@@ -712,11 +741,11 @@ def main():
     args = ap.parse_args()
     if args.report and args.route == "loo25":
         return report_loo(args.gate, args.route)
-    if args.report and args.route == "vonly":
-        paths = VG.OUT_DIR.glob(f"vonly_{args.gate}_s*.jsonl")
+    if args.report and args.route in ("vonly", "joint"):
+        paths = VG.OUT_DIR.glob(f"{args.route}_{args.gate}_s*.jsonl")
         rows = [json.loads(line) for p in paths for line in p.read_text().splitlines()]
         for h in (0.0125, 0.00625):
-            x = np.array([(r[f"j_vonly_{h}"] - r[f"j_vonly_{-h}"]) / (2*h) for r in rows])
+            x = np.array([(r[f"j_{args.route}_{h}"] - r[f"j_{args.route}_{-h}"]) / (2*h) for r in rows])
             print(h, len(x), x.mean(), x.std(ddof=1) / np.sqrt(len(x)))
         return
     if args.report:
@@ -728,8 +757,9 @@ def main():
         cfg = {**cfg, "fnum_scale": 16.0 * cfg["fnum_scale"], "warmup": 150, "steps": 40,
                "window": 20}  # fmt: skip
         name = f"{args.gate}_smoke"
+    VG.OUT_DIR.mkdir(exist_ok=True, parents=True)
     out = VG.OUT_DIR / f"{args.route}_{name}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
-    if args.route in ("vonly", "loo25") and args.gate not in ("c10_spec_M3_kn02", "c10_spec_M032", "c10_spec"):
+    if args.route in ("vonly", "loo25", "joint") and args.gate not in ("c10_spec_M3_kn02", "c10_spec_M032", "c10_spec"):
         ap.error("use a specular disk radius gate")
     if args.route in ("loo", "loo25"):
         h = 0.025 if args.route == "loo25" else LOO_H

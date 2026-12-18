@@ -4,7 +4,10 @@ import csv
 import json
 import subprocess
 import sys
+from collections import defaultdict
 from pathlib import Path
+
+import pytest
 
 from examples.mesh.cluster.study import jobs
 from scratch.fitgate import reference_report as report
@@ -75,6 +78,46 @@ def test_collision_validation_submission(tmp_path):
 
     subprocess.run([*cmd[:2], "wallplane", "wallprobe"], env=env, cwd=root, check=True)
     _check_wall_requests(log.read_text().splitlines()[33:])
+    subprocess.run([*cmd[:2], "wallnext", "wallnextfd"], env=env, cwd=root, check=True)
+    _check_next_requests(log.read_text().splitlines()[81:])
+
+
+def _check_next_requests(requests):
+    expected = {
+        "c10_hot_m2": 64,
+        "c10_diff_kn2": 64,
+        "c10_diff_M3_kn02": 64,
+        "c10_diff_M032": 128,
+        "c25_diff_m2": 32,
+    }
+    low = ("c10_spec_M3_kn02", "c10_spec_M032")
+    assert len(requests) == 22 + 64
+    for group, gb in (("wallnext", "2g.48gb"), ("wallnextfd", "1g.24gb")):
+        adj = group == "wallnext"
+        seen = {}
+        for name, cmd in jobs(group).items():
+            (row,) = [r for r in requests if f"--job-name={group}_{name} " in r]
+            assert f"--gres=gpu:rtx_pro_6000_{gb}:1 " in row
+            assert f"CMD={cmd},GPU_KIND=rtx_{gb[3:5]}" in row
+            gate = cmd.split("--gate ")[1].split()[0]
+            a, b = map(int, cmd.split("--seeds ")[1].split())
+            assert ("reference_gate.py" in cmd) == adj and "--planar" not in cmd
+            if gate in expected:
+                assert ("--transfer" if adj else "--shape-only") in cmd
+                kind = "diff"
+            elif "--audit-slopes" in cmd:
+                assert adj and ("--long" in cmd) == (gate in low)
+                kind = "long"
+            else:
+                assert ("--joint" if adj else "--route joint") in cmd
+                kind = "joint"
+            seen.setdefault((gate, kind), []).extend(range(a, b))
+        want = {(g, "diff"): list(range(8 if adj else n)) for g, n in expected.items()}
+        want.update({(g, "joint"): list(range(8 if adj else 128)) for g in low})
+        if adj:
+            want.update({(g, "long"): list(range(1, 8)) for g in low})
+            want["c10_spec_h1000", "long"] = list(range(8))
+        assert seen == want
 
 
 def _check_wall_requests(requests):
@@ -207,6 +250,9 @@ def test_slope_replays_share_mode_weights_and_direction_controls(tmp_path, monke
         return dict.fromkeys(names, 1.0)
 
     def capture(cfg, key, unused, parameter, n, band, fits, reference):
+        if cfg["acc"] and cfg["map_wall_partners"]:
+            assert cfg["hit_map"] and cfg["circle_hit_map"]
+            assert cfg["backward_normals"] and cfg["silhouette_band"] > 0
         calls.append([])
         parts = driver.shape.gradient_variants(names=fits, tally_weight=7)
         params = SimpleNamespace(dt=cfg["dt"], fnum=[0.001 * cfg["fnum_scale"]])
@@ -274,6 +320,69 @@ def test_slope_replays_share_mode_weights_and_direction_controls(tmp_path, monke
     assert variants["wf_weight"][:7] == variants["wf_guarded"][:7]
     assert variants["wf_weight"][7] == variants["wf_guarded"][7] + ":weight_ridge"
     assert variants["wf_weight_along"][2] is True
+    for name, source in (("wf_weight", "split_wall"), ("wf_weight_along", "wall")):
+        own = variants[name]
+        assert variants[name + "_wall"] == (*own[:2], source, *own[3:])
+
+    _check_transfer_batches(driver, monkeypatch, tmp_path, calls)
+
+
+def _check_transfer_batches(driver, monkeypatch, tmp_path, calls):
+    calls.clear()
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gate",
+            "--gate",
+            "c10_spec_M032",
+            "--planar",
+            "--modes",
+            "mapped_flight",
+            "--seeds",
+            "0",
+            "1",
+            "--out",
+            str(tmp_path),
+        ],
+    )
+    driver.main()
+    assert calls == [
+        [
+            (names, 8)
+            for names in (
+                report.FITS,
+                ("wf_endpoint", *report.PLANAR_CONTROLS),
+                report.PLANAR_BATCH,
+            )
+        ]
+    ]
+    (path,) = (tmp_path / "planar").glob("reference_c10_spec_M032*")
+    assert "wf_transport" in json.loads(path.read_text())["controls"]["radius"]["terms"]
+    for gate, opt, batch in [
+        ("c10_spec_M3_kn02", "--joint", ("wf_endpoint", *report.PLANAR_CONTROLS)),
+        *((gate, "--transfer", report.DIFFUSE_BATCH) for gate in driver.gates.DIFFUSE_TRANSFERS),
+    ]:
+        calls.clear()
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "gate",
+                "--gate",
+                gate,
+                opt,
+                "--modes",
+                "mapped_flight",
+                "--seeds",
+                "0",
+                "1",
+                "--out",
+                str(tmp_path),
+            ],
+        )
+        driver.main()
+        assert calls == [[(names, 8) for names in (report.FITS, batch, report.AUDIT_BATCH)]]
 
 
 def test_report_pairs_frozen_shape_and_rate_by_seed(tmp_path, monkeypatch, capsys):
@@ -318,3 +427,112 @@ def test_report_pairs_frozen_shape_and_rate_by_seed(tmp_path, monkeypatch, capsy
         if row["control"] in ("radius_frozen", "radius_paired_rate"):
             assert float(row["gap"]) == 0 and float(row["gap_se"]) == 0
     assert {"radius_frozen", "radius_paired_rate"} <= {r["control"] for r in data}
+
+
+@pytest.mark.parametrize("folder,fit", [("planar", "wf_even_v"), ("joint", "wf_weight_along")])
+def test_joint_report_subtracts_transport(tmp_path, monkeypatch, capsys, folder, fit):
+    d = tmp_path / folder
+    d.mkdir()
+    gate = "c10_spec_M032"
+    with (
+        (d / f"reference_{gate}_s0-2.jsonl").open("w") as a,
+        (tmp_path / f"joint_{gate}_s0-2.jsonl").open("w") as b,
+    ):
+        for i in range(2):
+            terms = {k: {"pathwise_x": 5.0, "order": 10.0} for k in report.FITS}
+            terms["wf_transport"] = {"pathwise_x": 1.0, "order": 10.0}
+            terms[fit] = {"pathwise_x": 4.0, "pathwise_v": float(i), "order": 10.0}
+            row = {"gate": gate, "seed": i, "objective": 1.0}
+            print(
+                json.dumps(
+                    dict(
+                        row,
+                        mode="mapped_flight",
+                        diffuse=False,
+                        stuck=0,
+                        lambda_absmax=2.0,
+                        lambda_p9999=1.0,
+                        controls={"radius": {"volume": 3.0, "terms": terms}},
+                    )
+                ),
+                file=a,
+            )
+            for h in (0.0125, -0.0125, 0.00625, -0.00625):
+                row[f"j_joint_{h}"] = h * (3 + i)
+            print(json.dumps(row), file=b)
+    monkeypatch.setattr(sys, "argv", ["report", "--out", str(d)])
+    report.main()
+    rows = list(csv.DictReader(capsys.readouterr().out.splitlines()))
+    joint = [r for r in rows if r["control"] == "joint"]
+    assert len(joint) == 2
+    assert all(float(r["adj"]) == 3.5 and abs(float(r["gap"])) < 1.0e-12 for r in joint)
+    assert all(r["fit"] != "wf_transport" for r in rows)
+
+
+def test_diffuse_fd_shared_restart_and_controls(tmp_path, monkeypatch):
+    import importlib  # noqa: PLC0415
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scratch/fitgate"))
+    driver = importlib.import_module("reference_fd")
+    calls = []
+    state = object()
+    setup = {"params": SimpleNamespace(fnum=[1.0], dt=1.0), "static": SimpleNamespace(D=2)}
+
+    def forward(cfg, control, value, key, capture, restart=None):
+        assert cfg["acc"] == 1 and not capture
+        calls.append(restart)
+        if restart is None:
+            driver.em._warm_up()
+        return None, None, None, None, value * (1 if control == "radius" else 2), setup
+
+    monkeypatch.setattr(driver.em, "forward", forward)
+    monkeypatch.setattr(driver.em, "_warm_up", lambda: (state,))
+    monkeypatch.setattr(driver.em, "_check", lambda diag: None)
+    monkeypatch.setattr(driver.em, "objective_value", lambda cfg, tally, dim, scale: tally)
+    for gate in driver.gates.DIFFUSE_TRANSFERS:
+        calls.clear()
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["fd", "--gate", gate, "--seeds", "0", "1", "--out", str(tmp_path), "--shape-only"],
+        )
+        driver.main()
+        assert calls == [None] + [state] * 9
+        path = tmp_path / "matched" / f"reffd_{gate}_shape_s0-1.jsonl"
+
+        assert json.loads(path.read_text())["fd"] == pytest.approx(
+            {
+                "radius_0.05": 1,
+                "radius_0.1": 1,
+                "mode2_0.05": 2,
+                "mode2_0.1": 2,
+            }
+        )
+
+
+def test_horizon_change_pairs_only_common_ids():
+    a, f = defaultdict(dict), defaultdict(dict)
+    fit = "wf_weight_along"
+    mode = "mapped_flight"
+    g, h = "disk", "disk_h1000"
+    a[g, "radius", fit, mode] = {i: (v, 1.0, 2.0, 0, 3.0) for i, v in [(1, 4.0), (2, 20.0)]}
+    a[h, "radius", fit, mode] = {i: (v, 2.0, 1.0, 0, 4.0) for i, v in [(2, 23.0), (3, 11.0)]}
+    f[g, "radius", 0.05] = {1: 1.0, 2: 2.0}
+    f[h, "radius", 0.05] = {2: 4.0, 3: 6.0}
+    report.horizon_changes(a, f, {(g, 2): 1.0, (h, 2): 1.0})
+    assert a[h, "radius_lag", fit, mode] == {2: (3.0, 2.0, 2.0, 0, 1.0)}
+    assert f[h, "radius_lag", 0.05] == {2: 2.0}
+    with pytest.raises(AssertionError):
+        report.horizon_changes(a, f, {(g, 2): 1.0, (h, 2): 1.1})
+
+
+def test_diffuse_totals_select_sided_order_even_with_wall_source():
+    terms = {
+        name: {"order": 40.0, "order_alt": 2.0, "pathwise_x": 3.0, "score": 5.0, "silhouette": 7.0}
+        for name in (*report.FITS, *report.DIFFUSE_BATCH, *report.AUDIT_BATCH)
+    }
+    row = {"controls": {"radius": {"terms": terms, "volume": 1.0}}, "diffuse": True}
+    assert set(report.totals(row, "radius").values()) == {18.0}
+    row["diffuse"] = False
+    assert report.totals(row, "radius")["wf_weight_along"] == 56.0

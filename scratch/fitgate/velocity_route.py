@@ -3,8 +3,8 @@
 import jax.numpy as jnp
 
 
-def endpoint_turn(v_in, v_out, hit, eps, radius=3.0, grazing=0.01):
-    """Rotate v_out in the plane without moving the endpoint or changing the tally.
+def turn_angle(v_in, v_out, hit, eps, radius=3.0, grazing=0.01):
+    """Return the angle for the velocity or joint perturbation.
 
     b-a = 2u n and b' = -2w/(Ru) Jb. Reconstruct the impact frame from
     the impulse so even near-tangent rays use the actual wall normal.
@@ -16,9 +16,26 @@ def endpoint_turn(v_in, v_out, hit, eps, radius=3.0, grazing=0.01):
     w = n[:, 0] * b[:, 1] - n[:, 1] * b[:, 0]
     u = jnp.maximum(norm / 2, grazing * jnp.linalg.norm(a, axis=1))
     omega = -2 * w / (radius * jnp.where(u > 0, u, 1.0))
-    angle = jnp.where(hit & (norm > 0), eps * omega, 0.0)
+    return jnp.where(hit & (norm > 0), eps * omega, 0.0)
+
+
+def rotate(b, angle):
     jb = jnp.stack([-b[:, 1], b[:, 0]], axis=1)
-    return v_out.at[:, :2].set(jnp.cos(angle)[:, None] * b + jnp.sin(angle)[:, None] * jb)
+    return jnp.cos(angle)[:, None] * b + jnp.sin(angle)[:, None] * jb
+
+
+def endpoint_turn(v_in, v_out, hit, eps, radius=3.0, grazing=0.01):
+    angle = turn_angle(v_in, v_out, hit, eps, radius, grazing)
+    return v_out.at[:, :2].set(rotate(v_out[:, :2], angle))
+
+
+def joint_turn(x, v_in, v_out, hit, eps, centre):
+    """Rotate the disk endpoint and velocity together at fixed radial distance."""
+    angle = turn_angle(v_in, v_out, hit, eps)
+    moved = centre + rotate(x - centre, angle)
+    return jnp.where((angle != 0)[:, None], moved, x), v_out.at[:, :2].set(
+        rotate(v_out[:, :2], angle)
+    )
 
 
 def audit(gate="c10_spec_M3_kn02"):

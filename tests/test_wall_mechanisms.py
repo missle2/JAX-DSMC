@@ -4,8 +4,8 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from jax_dsmc import ensemble_device, shape
-from scratch.fitgate.velocity_route import endpoint_turn
+from jax_dsmc import cell_fit, ensemble_device, shape
+from scratch.fitgate.velocity_route import endpoint_turn, joint_turn
 from scratch.fitgate.wall_toys import ballistic, return_probe, thin_cell, turn_probe
 
 
@@ -171,3 +171,58 @@ def test_rounded_sliver_rate_conditioning():
         np.testing.assert_allclose(fd.mean(axis=1), weak, atol=1.0e-12)
         np.testing.assert_allclose(fd.mean(), -mean * p)
         assert fd.var() / np.var(weak) > 300.0
+
+
+def test_joint_turn_is_radius_jvp_minus_transport():
+    a = jnp.array([[-1.0, 2.0, 3.0], [-0.25, -1.0, 0.0], [1.0, 1.0, 0.0]])
+    b = a.at[:2, 0].multiply(-1)
+    hit = jnp.array([True, True, False])
+    centre = jnp.array([5.0, 5.0])
+    x = centre + jnp.array([3.0, 0.0]) + 0.07 * b[:, :2]
+
+    def joint(h):
+        return joint_turn(x, a, b, hit, h, centre)
+
+    h = 1.0e-6
+    xp, vp = joint(h)
+    xm, vm = joint(-h)
+    np.testing.assert_allclose(
+        jnp.linalg.norm(xp - centre, axis=1), jnp.linalg.norm(x - centre, axis=1), atol=1e-12
+    )
+    np.testing.assert_array_equal(xp[2], x[2])
+    np.testing.assert_array_equal(vp[2], b[2])
+    dx = (xp - xm) / (2 * h)
+    dv = (vp - vm) / (2 * h)
+    np.testing.assert_allclose(
+        dx[:2] + 2 * b[:2, :2] / b[:2, :1], jnp.array([2.0, 0.0]) + 0.07 * dv[:2, :2], atol=1.0e-8
+    )
+
+
+@pytest.mark.parametrize("poly", ["even_v", "even_shear", "even_full"])
+def test_even_fits_invariant_to_independent_z_flips(poly):
+    rng = np.random.default_rng(12)
+    x = jnp.asarray(rng.normal(size=(1, 180, 2)) * 0.35)
+    v = jnp.asarray(rng.normal(size=(1, 180, 3)) + np.array([1.0, 0.0, 1.0]))
+    y = jnp.sin(v[:, :, 0] + x[:, :, 1]) + 0.1 * v[:, :, 2] ** 2
+    signs = jnp.asarray(rng.choice([-1.0, 1.0], size=(1, 180)))
+
+    def fit(vel, z):
+        return ensemble_device._polynomial_query(
+            x,
+            vel,
+            jnp.ones(y.shape, bool),
+            y,
+            jnp.zeros((1, 2)),
+            jnp.array([[0.5, 0.3, z]]),
+            jnp.ones(5),
+            f"cell:{poly}:adapt1.5:guard32:pool1:slope32:weight_ridge",
+        )
+
+    val, gx, gv = fit(v, 0.7)
+    val2, gx2, gv2 = fit(v.at[:, :, 2].multiply(signs), -0.7)
+    np.testing.assert_allclose(val, val2, atol=1.0e-12)
+    np.testing.assert_allclose(gx, gx2, atol=1.0e-12)
+    np.testing.assert_allclose(gv, gv2 * jnp.array([1.0, 1.0, -1.0]), atol=1.0e-12)
+    assert abs(float(gv[0, 2])) > 0.01
+    with pytest.raises(ValueError, match="planar"):
+        cell_fit.monomials(poly, 3)

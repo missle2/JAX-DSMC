@@ -90,7 +90,11 @@ import numpy as np
 
 jax.config.update("jax_enable_x64", True)
 
-POLYS = ("mean", "lin", "quad", "quadfull", "cubicv", "cubic")
+# For planar problems symmetric under v_z -> -v_z only. The three bases
+# retain all even quadratics and velocity cubics. Bound the spatial degree
+# of cubic terms to avoid estimating normal curvature on a thin layer.
+EVEN_SPATIAL = {"even_v": 0, "even_shear": 1, "even_full": 3}
+POLYS = ("mean", "lin", "quad", "quadfull", "cubicv", "cubic", *EVEN_SPATIAL)
 
 
 class Spec(NamedTuple):
@@ -197,6 +201,15 @@ def parse(basis: str) -> Spec:
 def monomials(poly: str, dim: int) -> tuple[tuple[int, ...], ...]:
     """The monomials of ``poly`` over ``dim + 3`` variables (positions first), each a
     sorted tuple of variable indices (``()`` the intercept), in order of degree."""
+    if poly in EVEN_SPATIAL:
+        if dim != 2:
+            raise ValueError("even velocity fits require a planar domain")
+        return tuple(
+            t
+            for t in monomials("cubic", dim)
+            if t.count(dim + 2) % 2 == 0
+            and (len(t) < 3 or sum(i < dim for i in t) <= EVEN_SPATIAL[poly])
+        )
     nvar = dim + 3
     vel = tuple(range(dim, nvar))
     terms = [()]
@@ -328,6 +341,15 @@ def _prefix_sizes(poly, dim):
     return tuple(sum(1 for x in o if x <= g) for g in range(max(o) + 1))
 
 
+def _fit_centre(weights, pts, spec):
+    total = jnp.maximum(jnp.sum(weights, axis=1, keepdims=True), 1e-300)
+    centre = jnp.sum(weights[..., None] * pts, axis=1) / total
+    if spec.poly in EVEN_SPATIAL:
+        # Even powers about a sample mean would still contain odd powers of v_z.
+        centre = centre.at[:, -1].set(0.0)
+    return centre
+
+
 def fit(node_x, node_v, node_valid, node_val, scale, basis, own_x=None, own_valid=None, adapt=0.0):
     """:class:`CellField` of the node tables ``(C, P, .)`` (``node_val`` ``(C, P)`` or
     ``(C, P, R)``).  A pooled fit passes the widened tables
@@ -345,8 +367,7 @@ def fit(node_x, node_v, node_valid, node_val, scale, basis, own_x=None, own_vali
         anchor = jnp.sum(jnp.where(own_valid[..., None], own, 0.0), axis=1) / n_own
         u = jnp.abs(pts[..., :dim] - anchor[:, None, :]) / (spec.pool + 1.0)
         weights = weights * jnp.prod(_tricube(u), axis=-1)
-    total = jnp.maximum(jnp.sum(weights, axis=1, keepdims=True), 1e-300)
-    centre = jnp.sum(weights[..., None] * pts, axis=1) / total
+    centre = _fit_centre(weights, pts, spec)
     design = features(pts - centre[:, None, :], spec.poly)
     vals = jnp.where(node_valid[..., None], vals, 0.0)
     order = jnp.asarray(orders(spec.poly, dim))
@@ -529,7 +550,13 @@ def evaluate(
         f = features(o.astype(jnp.float32), spec.poly)
         valid = jnp.ones(c.shape, bool) if q_valid is None else q_valid
         level = _guard_level(
-            field, c, f, spec.guard, valid, _prefix_sizes(spec.poly, q_x.shape[-1]), layout,
+            field,
+            c,
+            f,
+            spec.guard,
+            valid,
+            _prefix_sizes(spec.poly, q_x.shape[-1]),
+            layout,
             **({"jac": jac, "slope": spec.slope} if spec.slope else {}),
         )
         # only the chosen order's coefficients: (C, G, ...) flattened to (C G, ...)

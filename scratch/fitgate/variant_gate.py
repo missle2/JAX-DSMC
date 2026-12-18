@@ -217,6 +217,11 @@ NEW_GATES = {
                      "radius", [0.1, 0.05]),
     "c10_diff_h600_f16": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "warmup": 2500, "steps": 600,
                            "fnum_scale": 16.0, "no_fd": True}, "radius", [0.1, 0.05]),
+    # Diffuse partners with the specular transfer gates' dt and tally horizon.
+    "c10_diff_M032": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "mach": 0.32, "dt": 2.5e-4},
+                      "radius", [0.1, 0.05]),
+    "c10_diff_M3_kn02": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "mach": 3.0, "dt": 2.5e-4 / 3,
+                          "knudsen": 0.2}, "radius", [0.1, 0.05]),
     # machsw2: subsonic, the squash gate's M 0.32 -- dt as at M 1 (2.5e-4: thermal flight
     # ~0.1 m per step; dt ~ 1 / M would put 0.35 m)
     "c10_spec_M032": ({**CIRCLE_M10, **COMMON, "mach": 0.32, "dt": 2.5e-4, "no_fd": True},
@@ -463,6 +468,19 @@ def split_x_variants():
         for mode in ("free", "perp"):
             out[f"{name}_{mode}"] = (*e[:2], mode, *e[3:])
     return out
+
+
+DIFFUSE_TRANSFERS = ("c25_diff_m2", "c10_hot_m2", "c10_diff_kn2",
+                     "c10_diff_M032", "c10_diff_M3_kn02")
+
+
+def reference_config(gate):
+    """Same static attempt bound for the adjoint and FD including restarts."""
+    cfg, parameter, steps, start, data = gate_config(gate)
+    if gate == "c25_diff_m2":
+        # Old captures peaked near 1500. Avoid retrying a clipped warmup.
+        cfg["a_max"] = 2200
+    return cfg, parameter, steps, start, data
 
 
 def gate_config(gate):
