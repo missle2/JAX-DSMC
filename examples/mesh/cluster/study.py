@@ -1936,6 +1936,36 @@ _DIFFUSE_TRANSFER = (
 _LOW_TRANSFER = (("dense", "c10_spec_M3_kn02"), ("slow", "c10_spec_M032"))
 
 
+def _wallsignedfd_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Independent shape FDs with common random numbers across widths and controls."""
+    del gpus_per_node
+    return {
+        f"{name}_s{a}": (
+            f"python3 scratch/fitgate/reference_fd.py --gate {gate} "
+            f"--signed-ladder --seeds {a} {a + size}"
+        )
+        for name, gate, count, size in (
+            ("diff3", "c10_diff_M3_kn02", 128, 8),
+            ("hot10", "c10_hot_m2", 64, 8),
+            ("diff25", "c25_diff_m2", 32, 4),
+            ("spec3", "c10_spec_M3_kn02", 64, 8),
+            ("spec10", "c10_spec", 64, 8),
+            ("long10", "c10_spec_h1000", 64, 4),
+            ("spec25", "c25_spec_m2", 32, 4),
+        )
+        for a in range(512, 512 + count, size)
+    }
+
+
+def _wallpulsefd_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Reuse the old M0.32 seed IDs for the segmented interaction check."""
+    del gpus_per_node
+    return {
+        f"slow_s{a}": f"python3 scratch/fitgate/wallfocus_fd.py --gate c10_spec_M032 --factorial --seeds {a} {a+8}"
+        for a in range(0, 128, 8)
+    }
+
+
 def _wallscale_jobs(gpus_per_node: int) -> dict[str, str]:
     from examples.mesh.cluster.scale_cases import CASES, N_ADJ  # noqa: PLC0415
 
@@ -2631,6 +2661,8 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "wallsignedfd": _wallsignedfd_jobs,
+    "wallpulsefd": _wallpulsefd_jobs,
     "wallscale": _wallscale_jobs,
     "wallscalefd": _wallscalefd_jobs,
     "wallfocus": _wallfocus_jobs,

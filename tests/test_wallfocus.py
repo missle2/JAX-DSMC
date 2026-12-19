@@ -127,3 +127,81 @@ def test_trace_preserves_order_jump(focus, monkeypatch, tmp_path):
         np.testing.assert_allclose(
             (data["part"][:, 0, 0] - data["part"][:, 1, 0]) / 10, expected[:2], atol=1e-8
         )
+
+
+def test_signed_conventions_and_interaction(focus):
+    from signed_report import interaction, signed  # noqa: PLC0415
+
+    # J(x)=7+3x+2x², J(+/-0.5)=9 and 6.
+    np.testing.assert_allclose(signed(7, (9, 6), 0.5), [3, 4, 2])
+    f = {"early_0.05": 2, "late_0.05": -3, "both_0.05": -1}
+    assert interaction({"fd": f}, 0.05) == 0
+    f["both_0.05"] += 0.125
+    assert interaction({"fd": f}, 0.05) == 0.125
+
+
+def test_signed_spread_preserves_shared_ids(focus):
+    from diffuse_signed import spread  # noqa: PLC0415
+
+    # Different directions can have arbitrarily different means. Each
+    # solver has identical seed noise within each direction here.
+    a = np.arange(16).reshape(8, 2)
+    f = np.broadcast_to(a[:, :, None, None], (8, 2, 2, 3)).copy()
+    f[:, 0, 1, 2] += 3
+    np.testing.assert_allclose(spread(a, f, range(8), reps=100), [3, 3])
+
+
+def test_segment_boundary_can_change_cpu_collision_partner(focus, monkeypatch):
+    """The same integer pair draw addresses different slots after dropping sort carry."""
+    from jax_dsmc import sort  # noqa: PLC0415
+    from jax_dsmc.state import SortCarry  # noqa: PLC0415
+
+    # Slot zero just moved into a cell whose other members stayed.
+    initial = jnp.array([1] + [0] * 15, dtype=jnp.int32)
+    now = jnp.zeros_like(initial)
+    order, key = sort.stable_cell_order(initial, 3)
+    monkeypatch.setattr(sort, "num_cells", lambda grid: 2)
+    monkeypatch.setattr(sort, "table_cells", lambda state, grid: now)
+    _, continuous = sort.update_table(None, None, SortCarry(order=order, key=key))
+    restart = sort.initial_carry(None, None)
+    np.testing.assert_array_equal(continuous.key, restart.key)
+    np.testing.assert_array_equal(continuous.order[:2], [1, 2])
+    np.testing.assert_array_equal(restart.order[:2], [0, 1])
+
+
+def test_five_point_and_one_sided_ladder(focus):
+    from fd_study import richardson, signed  # noqa: PLC0415
+
+    def objective(x):
+        return 2 + 4 * x - 3 * x**2 + 7 * x**3 - x**4
+
+    widths = np.array([0.1, 0.05, 0.025, 0.0125])
+    c, f, b = signed(objective(0), (objective(widths), objective(-widths)), widths)
+    np.testing.assert_allclose(c, (f + b) / 2)
+    np.testing.assert_allclose(richardson(c), 4, atol=1e-12)
+    np.testing.assert_allclose(f - b, -6 * widths - 2 * widths**3)
+
+
+def test_signed_driver_plot_inputs(focus, monkeypatch, tmp_path):
+    import fd_study as study  # noqa: PLC0415
+
+    gate = "c10_spec_h1000"
+    data = []
+    for i in range(512, 516):
+        row = {"gate": gate, "seed": i, "objective": 0.0, "endpoints": {}, "fd": {}}
+        for c in study.FULL:
+            for h in (0.1, 0.05, 0.025, 0.0125):
+                row["endpoints"][f"{c}_{h}"] = [h * i, -h * i]
+                row["fd"][f"{c}_{h}"] = i
+        data.append(row)
+    monkeypatch.setattr(
+        study, "rows", lambda folder, pattern, smoke: data if gate in pattern else []
+    )
+    monkeypatch.setattr(study, "replay", lambda g: {"raw": np.ones((8, 5))})
+    plots = []
+    monkeypatch.setattr(study, "plot", lambda panels, title, path: plots.append(panels))
+    study.ladder(tmp_path)
+    assert len(plots) == 1
+    controls = plots[0][0][1]
+    assert len(controls) == 5
+    assert controls[0][2].shape == (4, 4, 3)

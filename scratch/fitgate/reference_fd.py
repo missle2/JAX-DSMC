@@ -65,6 +65,7 @@ def main():
         choices=(
             "c25_spec_m2",
             "c10_spec",
+            "c10_spec_h1000",
             "c10_diff",
             "c10_spec_M3_kn02",
             "c10_spec_M032",
@@ -73,7 +74,16 @@ def main():
         default="c25_spec_m2",
     )
     p.add_argument("--scale-case", choices=scale_cases.CASES)
+    p.add_argument(
+        "--signed-ladder",
+        action="store_true",
+        help="Five full shape controls with signed endpoints at four widths",
+    )
     args = p.parse_args()
+    if args.signed_ladder and (args.scale_case or args.frozen or args.weighted or args.validation):
+        p.error("--signed-ladder is a standalone shape check")
+    if args.signed_ladder:
+        args.shape_only = True
     if args.local and args.smoke:
         p.error("choose one reduced size")
     gate = args.gate
@@ -93,6 +103,8 @@ def main():
         args.seeds = [args.seeds[0], args.seeds[0] + 1]
     if args.shape_only:
         tag += "_shape"
+    if args.signed_ladder:
+        tag += "_ladder"
     rates = args.weighted or args.validation
     if args.frozen:
         tag += "_frozen"
@@ -179,6 +191,12 @@ def main():
                     settings={k: cfg[k] for k in scale_cases.CASES[args.scale_case].overrides()},
                     endpoints={},
                 )
+            if args.signed_ladder:
+                steps = dict.fromkeys(
+                    ("radius", "mode2", "mode2s", "bump_nose", "bump_side"),
+                    (0.1, 0.05, 0.025, 0.0125),
+                )
+                row.update(endpoints={}, seed_start=start)
             for control, widths in steps.items():
                 for h in widths:
                     if args.frozen:
@@ -189,7 +207,7 @@ def main():
                         row["fd"][f"{control}_frozen_{h}"] = (results[0] - results[1]) / (2 * h)
                     plus, minus = run(control, h, restart), run(control, -h, restart)
                     row["fd"][f"{control}_{h}"] = (plus - minus) / (2 * h)
-                    if args.scale_case:
+                    if args.scale_case or args.signed_ladder:
                         row["endpoints"][f"{control}_{h}"] = [float(plus), float(minus)]
                     print(control, h, plus, minus, flush=True)
         if not rates and not args.frozen and not args.shape_only:

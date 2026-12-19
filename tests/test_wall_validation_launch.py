@@ -109,6 +109,22 @@ def _check_focus_and_scale(log, cmd, env, root):
             assert f"--gres=gpu:rtx_pro_6000_{gb}:1 " in request
             assert f"CMD={command}," in request
 
+    start = len(log.read_text().splitlines())
+    subprocess.run([*cmd[:2], "wallsignedfd", "wallpulsefd"], env=env, cwd=root, check=True)
+    batch = log.read_text().splitlines()[start:]
+    assert len(batch) == 88
+    for group, total in [("wallsignedfd", 448), ("wallpulsefd", 128)]:
+        pairs = set()
+        for name, command in jobs(group).items():
+            (request,) = [r for r in batch if f"--job-name={group}_{name} " in r]
+            assert "--gres=gpu:rtx_pro_6000_1g.24gb:1 " in request
+            assert f"CMD={command}," in request
+            gate = command.split("--gate ")[1].split()[0]
+            lo, hi = map(int, command.split("--seeds ")[1].split())
+            assert ("--signed-ladder" in command) == (group == "wallsignedfd")
+            pairs.update((gate, i) for i in range(lo, hi))
+        assert len(pairs) == total
+
 
 def _check_next_requests(requests):
     expected = {

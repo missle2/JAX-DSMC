@@ -14,7 +14,7 @@ CONTROLS = tuple(STEPS)
 SUFFIX = ("", "_m2", "_bn", "_bs")
 
 
-def read_case(root, name):
+def read_case(root, name, position=None):
     case = CASES[name]
     path = root / "scale" / name
     if case.archived:
@@ -37,6 +37,8 @@ def read_case(root, name):
         assert r["stuck"] == 0 and r["mode"] == "mapped_flight" and not r["diffuse"]
         key = r["seed"] + (32 if case.archived else 1032)
         assert key not in a
+        if position is not None:
+            position[key] = [r["controls"][c]["terms"][FIT]["pathwise_x"] for c in CONTROLS]
         a[key] = [totals(r, c)[FIT] for c in CONTROLS]
     if case.archived:
         for c, suffix in zip(CONTROLS, SUFFIX, strict=True):
@@ -106,7 +108,7 @@ def bound(r):
     return peak, peak + np.quantile(np.max(abs(r[1:] - r[0]), axis=1), 0.95)
 
 
-def report(name, a, f, reps=5000, step=0.05, family=None):
+def report(name, a, f, reps=5000, step=0.05, family=None, signed=None):
     print(f"\n{name} adj {len(a)}/{N_ADJ}", end=" ")
     if len(a) < 2:
         print("waiting")
@@ -119,6 +121,7 @@ def report(name, a, f, reps=5000, step=0.05, family=None):
     aa = next(boot)
     estimates = {}
     gaps = {}
+    residuals = []
     ratios = {}
     print("adj, FD, gap ± bootstrap SE, endpoint SD, |step*gap|/SD, one-seed RMS/SD")
     for (c, h), pairs in zip(keys, boot, strict=True):
@@ -134,6 +137,7 @@ def report(name, a, f, reps=5000, step=0.05, family=None):
             error = values.mean(1)[:, None] * np.array([h, -h]) - (
                 pairs[:, :, :2] - pairs[:, :, 2:]
             ).mean(1)
+            residuals.append(error / sd[:, None])
             print(
                 "    signed Taylor errors (+,-) / SD",
                 np.round(error[0] / sd[0], 3),
@@ -163,6 +167,8 @@ def report(name, a, f, reps=5000, step=0.05, family=None):
             )
             if family is not None and complete and not CASES[name].archived:
                 family.append(r)
+                if signed is not None and len(residuals) == len(CONTROLS):
+                    signed.append(np.column_stack(residuals))
             status = "partial" if not complete else ("below noise" if upper < 1 else "unresolved")
             print(f"  max ratio {peak:.3f}, simultaneous bootstrap upper {upper:.3f} ({status})")
     for c in CONTROLS:
@@ -180,13 +186,20 @@ if __name__ == "__main__":
     if args.step <= 0:
         p.error("step must be positive")
     family = []
-    cases = {
-        name: report(name, *read_case(args.root, name), step=args.step, family=family)
-        for name in CASES
-    }
+    signed = []
+    cases, components = {}, {}
+    for name in CASES:
+        position = {}
+        a, f = read_case(args.root, name, position)
+        cases[name] = report(name, a, f, step=args.step, family=family, signed=signed)
+        if len(a) == N_ADJ:
+            components[name] = {k: np.column_stack((position[k], a[k])) for k in a}
     if len(family) == sum(not case.archived for case in CASES.values()):
         peak, upper = bound(np.column_stack(family))
         print(f"All new cases, max ratio {peak:.3f}, simultaneous upper {upper:.3f}")
+        if len(signed) == len(family):
+            peak, upper = bound(np.column_stack(signed))
+            print(f"All new cases, one-sided max {peak:.3f}, simultaneous upper {upper:.3f}")
     for low, high in [
         ("s_sparse", "s_base"),
         ("s_base", "s_dense"),
@@ -206,4 +219,18 @@ if __name__ == "__main__":
                 delta = cases[high][k] - cases[low][k]
                 print(
                     f"{high} minus {low} {c} change in signed gap {delta[0]:+.5f} ± {delta[1:].std():.5f}"
+                )
+
+        if ("mode2", 0.1) in cases[high] and ("mode2", 0.1) in cases[low]:
+            delta = cases[high]["mode2", 0.1] - cases[low]["mode2", 0.1]
+            print(
+                f"{high} minus {low} mode2 h=.10 gap change {delta[0]:+.5f} ± {delta[1:].std():.5f}"
+            )
+        if high.endswith("_grid") and high in components and low in components:
+            x, y = bootstrap([components[high], components[low]], 5000)
+            change = (x - y).mean(1)
+            for i, c in enumerate(CONTROLS):
+                pos, total = change[:, i].T
+                print(
+                    f"{high} minus {low} {c} pathwise_x {pos[0]:+.5f} ± {pos[1:].std():.5f}, total adjoint {total[0]:+.5f} ± {total[1:].std():.5f}"
                 )

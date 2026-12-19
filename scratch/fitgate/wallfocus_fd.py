@@ -124,7 +124,7 @@ def velocity_run(control):
     return jax.jit(trial, static_argnames=("faces", "static", "capacity", "capture"))
 
 
-def setup(gate, smoke):
+def setup(gate, smoke, factorial=False):
     cfg, _, _, start, _ = gates.reference_config(gate)
     early = not cfg["acc"]
     if early:
@@ -143,7 +143,10 @@ def setup(gate, smoke):
     p0 = em.nominal(cfg, control)
     base = pulse.objects(cfg, control, p0)
     variants = {}
-    if early:
+    if factorial:
+        for h in (0.05, -0.05, 0.025, -0.025, 0.0125, -0.0125):
+            variants["whole", h] = pulse.objects(cfg, control, p0 + h)
+    elif early:
         for h in (0.05, -0.05, 0.025, -0.025):
             moved = pulse.objects(cfg, control, p0 + h)
             variants["whole", h] = moved
@@ -168,7 +171,8 @@ def setup(gate, smoke):
 
 def run(args):
     g = args.gate
-    cfg, start, control, p0, base, variants = setup(g, args.smoke)
+    factorial = getattr(args, "factorial", False)
+    cfg, start, control, p0, base, variants = setup(g, args.smoke, factorial)
     early = not cfg["acc"]
     tail = (8 if args.smoke else 300) if early else 0
     switch = cfg["warmup"]
@@ -177,6 +181,8 @@ def run(args):
     velocity = velocity_run(control)
     args.out.mkdir(exist_ok=True, parents=True)
     tag = g + ("_offset" if args.offset else "") + ("_smoke" if args.smoke else "")
+    if factorial:
+        tag += "_factorial"
     path = args.out / f"focus_{tag}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
     done = (
         {json.loads(line)["seed"] for line in path.read_text().splitlines()}
@@ -219,13 +225,68 @@ def run(args):
             return float(tally[-cfg["window"] :].sum() * scale)
 
         replay = evaluate("base", 0.0, base)
-        np.testing.assert_allclose(replay, objective, rtol=1e-10, atol=1e-12)
-        if early and seed == args.seeds[0]:
+        if not factorial:
+            np.testing.assert_allclose(replay, objective, rtol=1e-10, atol=1e-12)
+        if early and not factorial and seed == args.seeds[0]:
             np.testing.assert_allclose(
                 evaluate("velocity", 0.0, base), replay, rtol=1e-10, atol=1e-12
             )
         row = dict(seed=seed, gate=g, objective=objective, offset=args.offset, fd={}, values={})
+        if factorial:
+            # All four branches have identical segment boundaries, absolute keys and pushes.
+            def first(obj):
+                return pulse.segment(state, obj, key, switch, duration)[0]
+
+            def finish(mid, obj):
+                _, tally = pulse.segment(mid, obj, key, switch + duration, tail)
+                return float(tally[-cfg["window"] :].sum() * scale)
+
+            # Reproduce the segmented nominal independently. Record the
+            # unsegmented path as a separate control, never as J0 for signed FDs.
+            nominal_mid, t1 = pulse.segment(state, base, key, switch, duration)
+            _, t2 = pulse.segment(nominal_mid, base, key, switch + duration, tail)
+            nominal = np.concatenate([t1, t2])
+            original = np.asarray(tallies.momentum[:, 2 * model["static"].D :, 0].sum(axis=1))
+            mismatch = np.flatnonzero(~np.isclose(original, nominal, rtol=1e-10, atol=0))
+            row["first_tally_difference"] = int(mismatch[0]) if len(mismatch) else None
+            row["unsegmented"] = objective
+            row["objective"] = float(t2[-cfg["window"] :].sum() * scale)
+            print(
+                "segmented diagnostic",
+                seed,
+                row["first_tally_difference"],
+                objective,
+                row["objective"],
+                flush=True,
+            )
+            np.testing.assert_allclose(row["objective"], replay, rtol=1e-10, atol=1e-12)
+            row["covered"] = {}
+
+            def covered(mid, obj):
+                return int(
+                    jnp.sum(mid[0].alive & pulse.levelset_mod.inside(obj[0][7].body, mid[0].x))
+                )
+
+            row["nominal_covered"] = [covered(state, base), covered(nominal_mid, base)]
         for (route, h), obj in variants.items():
+            if factorial:
+                moved_mid = first(obj)
+                row["covered"][str(h)] = [
+                    covered(state, obj),
+                    covered(moved_mid, base),
+                    covered(nominal_mid, obj),
+                ]
+                for label, mid, last in (
+                    ("early", moved_mid, base),
+                    ("late", nominal_mid, obj),
+                    ("both", moved_mid, obj),
+                ):
+                    row["values"][f"{label}_{h}"] = finish(mid, last)
+                    if h < 0:
+                        row["fd"][f"{label}_{-h}"] = (
+                            row["values"][f"{label}_{-h}"] - row["values"][f"{label}_{h}"]
+                        ) / (-2 * h)
+                continue
             j = evaluate(route, h, obj)
             row["values"][f"{route}_{h}"] = j
             if h < 0:
@@ -254,7 +315,12 @@ if __name__ == "__main__":
     p.add_argument("--seeds", type=int, nargs=2, required=True)
     p.add_argument("--smoke", action="store_true")
     p.add_argument("--out", type=Path, default=gates.OUT_DIR / "focus")
+    p.add_argument(
+        "--factorial", action="store_true", help="Common-segment early, late and both pulses"
+    )
     args = p.parse_args()
+    if args.factorial and args.gate not in ("c10_spec_M032", "c10_spec"):
+        p.error("--factorial requires a specular early case")
     if args.smoke:
         args.seeds[1] = args.seeds[0] + 1
     if args.offset:
