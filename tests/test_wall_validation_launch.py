@@ -80,6 +80,19 @@ def test_collision_validation_submission(tmp_path):
     _check_wall_requests(log.read_text().splitlines()[33:])
     subprocess.run([*cmd[:2], "wallnext", "wallnextfd"], env=env, cwd=root, check=True)
     _check_next_requests(log.read_text().splitlines()[81:])
+    start = len(log.read_text().splitlines())
+    subprocess.run([*cmd[:2], "wallfocus", "wallfocusfd"], env=env, cwd=root, check=True)
+    focused = log.read_text().splitlines()[start:]
+    assert len(focused) == 84
+    for group, gb, total in (("wallfocus", "2g.48gb", 24), ("wallfocusfd", "1g.24gb", 672)):
+        count = 0
+        for name, command in jobs(group).items():
+            (request,) = [r for r in focused if f"--job-name={group}_{name} " in r]
+            assert f"--gres=gpu:rtx_pro_6000_{gb}:1 " in request
+            assert ("--order-probe" in command) == (group == "wallfocus")
+            a, b = map(int, command.split("--seeds ")[1].split())
+            count += b - a
+        assert count == total
 
 
 def _check_next_requests(requests):
@@ -467,6 +480,18 @@ def test_joint_report_subtracts_transport(tmp_path, monkeypatch, capsys, folder,
     assert len(joint) == 2
     assert all(float(r["adj"]) == 3.5 and abs(float(r["gap"])) < 1.0e-12 for r in joint)
     assert all(r["fit"] != "wf_transport" for r in rows)
+    if folder == "joint":
+        path = tmp_path / f"joint_{gate}_s0-2.jsonl"
+        path.write_text(path.read_text().replace('"objective": 1.0', '"objective": 1.1'))
+        with pytest.raises(ValueError, match="Nominal mismatch"):
+            report.main()
+        monkeypatch.setattr(sys, "argv", ["report", "--out", str(d), "--ensemble"])
+        report.main()
+        captured = capsys.readouterr()
+        assert captured.err.count("Nominal mismatch") == 2
+        data = csv.DictReader(captured.out.splitlines())
+        independent = [float(r["gap_se"]) for r in data if r["control"] == "joint"]
+        assert independent == pytest.approx([0.5**0.5] * 2)
 
 
 def test_diffuse_fd_shared_restart_and_controls(tmp_path, monkeypatch):

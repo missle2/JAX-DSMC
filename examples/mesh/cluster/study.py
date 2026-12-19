@@ -1936,6 +1936,43 @@ _DIFFUSE_TRANSFER = (
 _LOW_TRANSFER = (("dense", "c10_spec_M3_kn02"), ("slow", "c10_spec_M032"))
 
 
+def _wallfocus_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Full-population replay. Keep one compact diagnostic file per seed."""
+    del gpus_per_node
+    return {
+        f"order_{tag}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/reference_gate.py --gate {gate} "
+            f"--modes mapped_flight --transfer --order-probe --seeds {a} {a+size}"
+        )
+        for tag, gate, _, _, _ in _DIFFUSE_TRANSFER
+        if gate in ("c10_diff_M3_kn02", "c25_diff_m2", "c10_hot_m2")
+        for size in (2 if gate == "c25_diff_m2" else 4,)
+        for a in range(0, 8, size)
+    }
+
+
+def _wallfocusfd_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Switched early perturbations, direct flank FD, and grid alignment checks."""
+    del gpus_per_node
+    runs = {}
+    for tag, gate, n, size, offset in (
+        ("early_spec", "c10_spec", 128, 8, False),
+        ("early_slow", "c10_spec_M032", 128, 8, False),
+        ("flank_dense", "c10_diff_M3_kn02", 128, 16, False),
+        ("flank_hot", "c10_hot_m2", 64, 8, False),
+        ("flank_rare", "c10_diff_kn2", 64, 8, False),
+        ("flank_fast", "c25_diff_m2", 32, 4, False),
+        ("offset_dense", "c10_diff_M3_kn02", 64, 16, True),
+        ("offset_rare", "c10_diff_kn2", 64, 8, True),
+    ):
+        for a in range(0, n, size):
+            runs[f"{tag}_s{a}"] = (
+                f"python3 scratch/fitgate/wallfocus_fd.py --gate {gate} "
+                f"{'--offset ' if offset else ''}--seeds {a} {a+size}"
+            )
+    return runs
+
+
 def _wallnext_jobs(gpus_per_node: int) -> dict[str, str]:
     """Adjoints on 48 GB. The low-Mach long pilots already contain seed 0."""
     del gpus_per_node
@@ -2567,6 +2604,8 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "wallfocus": _wallfocus_jobs,
+    "wallfocusfd": _wallfocusfd_jobs,
     "wallnext": _wallnext_jobs,
     "wallnextfd": _wallnextfd_jobs,
     "wallplane": _wallplane_jobs,

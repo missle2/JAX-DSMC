@@ -152,7 +152,17 @@ def main():
         action="store_true",
         help="also replay the old wall fit and same-step weights for reference modes",
     )
+    p.add_argument(
+        "--order-probe", action="store_true", help="save compact per-hit diffuse order diagnostics"
+    )
     args = p.parse_args()
+    if args.order_probe:
+        if not args.transfer:
+            p.error("--order-probe requires --transfer")
+        import order_probe  # noqa: PLC0415
+
+        args.out = args.out / "focus"
+
     if args.wall_slopes and "mapped_flight" not in args.modes:
         p.error("--wall-slopes requires mapped_flight")
     bins = None
@@ -227,6 +237,8 @@ def main():
         shape.VARIANTS.update(slope_variants())
     if args.transfer:
         tag += "_transfer"
+    if args.order_probe:
+        tag += "_order"
     if args.audit_slopes:
         tag += "_audit"
     if args.only_seeds:
@@ -307,7 +319,12 @@ def main():
                 if mode != "legacy":
                     weight = shape.next_move_weights(weight)
                 label = "legacy" if mode == "legacy" else "matched"
-                corrected = evaluate(label, wall_tally_weight=weight)
+                if args.order_probe:
+                    order_probe.RECORDS.clear()
+                    with patch.object(shape, "order_jump", order_probe.observe):
+                        corrected = evaluate(label, wall_tally_weight=weight)
+                else:
+                    corrected = evaluate(label, wall_tally_weight=weight)
                 if args.wall_slopes:
                     # Repeat the first batch on the previous best backward
                     # and on edges to measure basis-by-backward interactions.
@@ -387,6 +404,14 @@ def main():
                     np.testing.assert_allclose(
                         sum(rate["volume_parts"][control].values()), volume, atol=1e-10, rtol=1e-9
                     )
+            if args.order_probe:
+                truth = [
+                    controls[c]["terms"][FITS[0]]["order_alt"]
+                    for c in ("radius", "mode2", "mode2s")
+                ]
+                trace = args.out / tag
+                trace.mkdir(exist_ok=True)
+                order_probe.finish(trace / f"s{seed}.npz", cfg, truth)
             row = dict(
                 gate=args.gate,
                 seed=seed,

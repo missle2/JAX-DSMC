@@ -145,7 +145,20 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", type=Path, default=Path("examples/mesh/results/fitgate"))
     p.add_argument("--smoke", action="store_true")
+    p.add_argument(
+        "--ensemble",
+        action="store_true",
+        help="Report unmatched nominal objectives and use independent adjoint/FD SEs throughout",
+    )
     args = p.parse_args()
+
+    def check_nominal(gate, seed, value):
+        if (gate, seed) in obj and not np.isclose(obj[gate, seed], value, rtol=1e-10, atol=1e-12):
+            message = f"Nominal mismatch on {gate} seed {seed}"
+            if not args.ensemble:
+                raise ValueError(message)
+            print(message, file=sys.stderr)
+
     # Keep new adjoints separate from the old fits, but share FD targets
     # within one density and capture horizon.
     archive = (
@@ -272,8 +285,7 @@ def main():
                 np.testing.assert_allclose(group.setdefault(s, sample), sample, rtol=1e-10)
     for r in chain.from_iterable(rows(d, "reffd_*_s*-*.jsonl", args.smoke) for d in folders):
         g, s = r["gate"], r["seed"]
-        if (g, s) in obj and not np.isclose(obj[g, s], r["objective"], rtol=1e-9):
-            raise ValueError(f"Nominal mismatch on {g} seed {s}")
+        check_nominal(g, s, r["objective"])
         for k, v in r["fd"].items():
             control, h = k.rsplit("_", 1)
             np.testing.assert_allclose(fd[g, control, float(h)].setdefault(s, v), v, rtol=1e-10)
@@ -291,9 +303,7 @@ def main():
         for g in ("c10_spec", "c10_diff", "c10_spec_M032", "c10_spec_M3_kn02"):
             for r in rows(archive, f"joint_{g}_s[0-9]*.jsonl", False):
                 if args.out.name == "joint" and (g, r["seed"]) in obj:
-                    np.testing.assert_allclose(
-                        obj[g, r["seed"]], r["objective"], rtol=1e-10, atol=1e-12
-                    )
+                    check_nominal(g, r["seed"], r["objective"])
                 for h in (0.0125, 0.00625):
                     v = (r[f"j_joint_{h}"] - r[f"j_joint_{-h}"]) / (2 * h)
                     np.testing.assert_allclose(fd[g, "joint", h].setdefault(r["seed"], v), v)
@@ -346,6 +356,8 @@ def main():
         if contrast or component:
             targets = []
         for h, b in targets or [("", {})]:
+            if args.ensemble and b:
+                b = {("fd", i): v for i, v in b.items()}
             diff = gap(
                 a, dict.fromkeys(a, 0.0) if contrast or (c == "mode2s" and not component) else b
             )
