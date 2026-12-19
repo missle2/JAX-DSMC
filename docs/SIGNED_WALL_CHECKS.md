@@ -118,3 +118,29 @@ Leaving out one M3 adjoint at a time, the .05 mean error ranges from 13.76–84.
 For central secant C(h), compute the five-point derivative [4 C(h) − C(2h)] / 3 per seed. For a smooth expectation this cancels the quadratic term in h. The central formula can have a first-order error at a nonsmooth switch. Check separately for one-sided convergence, central changes shrinking by a factor near four when resolvable, and stability of successive extrapolates. Use paired differences. If the reference is noise-limited, report it as unresolved. Across ten archived global diffuse derivatives, extrapolation multiplies SE by 1.30–1.35 relative to C(.05). Keep central as primary.
 
 The [specular plot](../scratch/fitgate/figures/specular_steps.pdf) uses all 32, 128 and 256 radius seeds at .10, .05 and .025, with stratified bootstrap preserving partial overlap. At 1000 steps the two five-point estimates differ by −.00357 ± .01653, compared with −.00458 ± .01144 between the two finest central estimates. Neither difference identifies a convergence rate.
+
+## Companion 48 GB adjoints
+
+After syncing the new code including `scratch/fitgate/signed_order.py`, submit only this additional group if the forward jobs are already running.
+
+```bash
+bash examples/mesh/cluster/submit_curc.sh wallsigned
+```
+
+These jobs have no dependency on the forward jobs. All 52 shards use 48 GB slices. Each uses the existing mapped-flight reference calculation and seed IDs starting at 512, overlapping the signed FD ensemble. The scheduler test checks every shard against the corresponding FD range. Neither the new output directory nor these seed IDs overlap the earlier adjoint pilot.
+
+| Gate | New adjoints | Jobs |
+|---|---:|---:|
+| M3 Kn .2 diffuse | 64 | 16 |
+| Hot M10 diffuse | 32 | 8 |
+| M25 diffuse | 32 | 16 |
+| M3 Kn .2 specular | 8 | 2 |
+| M10 specular 300 steps | 16 | 4 |
+| M10 specular 1000 steps | 16 | 4 |
+| M25 specular | 8 | 2 |
+
+M3 gets the largest ensemble to resolve the nose contribution and the large observed guard improvement. Hot M10 and M25 test transfer. M25 ran much more slowly in the pilot, so each shard has only two seeds. The paired M10 horizons measure the early contribution while the M3 and M25 specular groups provide independent checks of the selected estimator. No M0.32 adjoints are included because the uncertainty in the competing FD constructions dominates its delayed-response comparison.
+
+For diffuse walls each seed saves the raw result plus direct1 and kinetic2 shifts obtained from the observed incoming and outgoing order stencils. These are paired readout changes. The recursive backward and the production solver are unchanged. Use direct1 as the primary guarded estimate and kinetic2 as a sensitivity comparison. Only integrated shifts and projection residuals are stored, so these jobs cannot be reused to design arbitrary new guards. On the 24 archived order replays, the compact aggregation reproduced the previous five-direction estimates within 1.4e−12. The analytic disk projection of the unguarded order term agreed with the solver's level-set projection within 1.31e−7. The report flags residuals exceeding 1e−5.
+
+Pull `examples/mesh/results/fitgate/signed_adj/matched_plane` along with the forward outputs. The same fd_study.py and signed_report.py commands above automatically select the fresh cohort when available. Check counts for partial returns. If a gate has no fresh results, the reporter labels the pilot fallback. The --archive command always uses historical data. Nominal matches are reported separately because overlapping random keys do not guarantee identical trajectories. The bootstrap preserves shared key labels. The M10 delayed comparison takes long minus short within each common key before bootstrapping. Use only complete fresh cohorts for confirmation.

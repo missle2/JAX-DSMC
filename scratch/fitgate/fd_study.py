@@ -7,6 +7,7 @@ from diffuse_signed import CASES, FULL, recover, replay, signed, stat
 from reference_report import rows
 from wallnext_checks import root
 from wallscale_report import bootstrap
+from signed_order import study_replay
 
 LABELS = ["Radius", "Cosine", "Sine", "Nose bump", "Side bump"]
 GATES = dict(
@@ -35,12 +36,17 @@ def richardson(central):
     return (4 * central[..., 1:] - central[..., :-1]) / 3
 
 
-def compare(f, estimates, ids):
+def compare(f, estimates, ids, adj_ids=None):
     # Reuse exactly the same bootstrap draw in every guard comparison.
     base = estimates["raw"][:, :2]
+    if adj_ids is None:
+        adj_ids = range(len(base))
     d = dict(zip(ids, f[:, :2, :, 0], strict=True))
     for name, v in estimates.items():
-        a, b, c = bootstrap([dict(enumerate(v[:, :2])), dict(enumerate(base)), d], 3000)
+        a, b, c = bootstrap(
+            [dict(zip(adj_ids, v[:, :2], strict=True)), dict(zip(adj_ids, base, strict=True)), d],
+            3000,
+        )
         ref = c.mean(1)
 
         def err(t):
@@ -290,7 +296,31 @@ def archive(out):
     specular_archive(out)
 
 
+def delayed_response(short, long):
+    """Subtract *within* seed, then resample matched and unmatched keys together."""
+    adj0, fd0 = short
+    adj1, fd1 = long
+    ak = sorted(adj0.keys() & adj1.keys())
+    fk = sorted(fd0.keys() & fd1.keys())
+    if min(len(ak), len(fk)) < 2:
+        return
+    print("M10 specular 1000 minus 300, paired adjoint and FD counts", len(ak), len(fk))
+    a, f = bootstrap([{k: adj1[k] - adj0[k] for k in ak}, {k: fd1[k] - fd0[k] for k in fk}], 2000)
+    gap = a.mean(1)[:, :, None] - f.mean(1)
+    for i, label in enumerate(LABELS):
+        print(
+            label,
+            "delayed adjoint",
+            stat(a[0, :, i]),
+            "central FD gaps .10 to .0125",
+            gap[0, i],
+            "SE",
+            gap[1:, i].std(0),
+        )
+
+
 def ladder(out):
+    paired = {}
     for gate, title in GATES.items():
         data = list(rows(root / "matched", f"reffd_{gate}_shape_ladder_s*.jsonl", False))
         if len(data) < 2:
@@ -307,9 +337,14 @@ def ladder(out):
         np.testing.assert_allclose(
             f[:, :, :, 0], [[[r["fd"][f"{c}_{w}"] for w in h] for c in FULL] for r in data]
         )
-        a = replay(gate)
+        adj_ids, a = study_replay(gate, data)
         print(gate, len(data))
-        compare(f, a, ids)
+        compare(f, a, ids, adj_ids)
+        if gate in ("c10_spec", "c10_spec_h1000"):
+            paired[gate] = (
+                dict(zip(adj_ids, a["raw"], strict=True)),
+                dict(zip(ids, f[..., 0], strict=True)),
+            )
         diagnostics(f)
         plot(
             [
@@ -329,6 +364,9 @@ def ladder(out):
             "Signed shape derivatives",
             out / gate,
         )
+
+    if len(paired) == 2:
+        delayed_response(paired["c10_spec"], paired["c10_spec_h1000"])
 
 
 if __name__ == "__main__":

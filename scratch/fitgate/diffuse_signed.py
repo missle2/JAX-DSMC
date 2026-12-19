@@ -72,14 +72,18 @@ def stat(x):
     return f"{x.mean():+.6g}±{x.std(ddof=1) / len(x) ** 0.5:.3g}"
 
 
-def spread(adj_values, fd_values, ids, reps=5000):
+def spread(adj_values, fd_values, ids, reps=5000, adj_ids=None):
     """Uniform bound on all pairwise differences within controls, in derivative units.
 
     The array axes are seed, direction, width, stencil. Use all controls
     jointly but never subtract different controls. Seed IDs are relative to
     the gate default. Preserve shared keys across widths, signs and solvers.
     """
-    a = dict(enumerate(adj_values))
+    a = (
+        dict(enumerate(adj_values))
+        if adj_ids is None
+        else dict(zip(adj_ids, adj_values, strict=True))
+    )
     f = dict(zip(ids, fd_values, strict=True))
     if len(f) != len(ids):
         raise ValueError("duplicate seed")

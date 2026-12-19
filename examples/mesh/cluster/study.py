@@ -1936,6 +1936,28 @@ _DIFFUSE_TRANSFER = (
 _LOW_TRANSFER = (("dense", "c10_spec_M3_kn02"), ("slow", "c10_spec_M032"))
 
 
+def _wallsigned_jobs(gpus_per_node: int) -> dict[str, str]:
+    """New 48 GB adjoints matched to the first signed FD keys, separate from pilot data."""
+    del gpus_per_node
+    runs = {}
+    for name, gate, count, size in (
+        ("diff3", "c10_diff_M3_kn02", 64, 4),
+        ("hot10", "c10_hot_m2", 32, 4),
+        ("diff25", "c25_diff_m2", 32, 2),
+        ("spec3", "c10_spec_M3_kn02", 8, 4),
+        ("spec10", "c10_spec", 16, 4),
+        ("long10", "c10_spec_h1000", 16, 4),
+        ("spec25", "c25_spec_m2", 8, 4),
+    ):
+        opts = "--transfer --order-probe" if name.startswith(("diff", "hot")) else "--audit-slopes"
+        for a in range(512, 512 + count, size):
+            runs[f"{name}_s{a}"] = (
+                f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/reference_gate.py --gate {gate} "
+                f"--modes mapped_flight --signed-study {opts} --seeds {a} {a + size}"
+            )
+    return runs
+
+
 def _wallsignedfd_jobs(gpus_per_node: int) -> dict[str, str]:
     """Independent shape FDs with common random numbers across widths and controls."""
     del gpus_per_node
@@ -2661,6 +2683,7 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "wallsigned": _wallsigned_jobs,
     "wallsignedfd": _wallsignedfd_jobs,
     "wallpulsefd": _wallpulsefd_jobs,
     "wallscale": _wallscale_jobs,

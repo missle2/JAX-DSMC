@@ -125,6 +125,32 @@ def _check_focus_and_scale(log, cmd, env, root):
             pairs.update((gate, i) for i in range(lo, hi))
         assert len(pairs) == total
 
+    _check_signed_adjoint(log, cmd, env, root)
+
+
+def _check_signed_adjoint(log, cmd, env, root):
+    start = len(log.read_text().splitlines())
+    subprocess.run([*cmd[:2], "wallsigned"], env=env, cwd=root, check=True)
+    launched = log.read_text().splitlines()[start:]
+    assert len(launched) == 52
+    pairs = set()
+    signed_fd = jobs("wallsignedfd")
+    for name, command in jobs("wallsigned").items():
+        (request,) = [r for r in launched if f"--job-name=wallsigned_{name} " in r]
+        assert "--gres=gpu:rtx_pro_6000_2g.48gb:1 " in request
+        assert f"CMD={command}," in request
+        assert "--signed-study" in command
+        gate = command.split("--gate ")[1].split()[0]
+        lo, hi = map(int, command.split("--seeds ")[1].split())
+        assert ("--order-probe" in command) == ("diff" in gate or "hot" in gate)
+        assert any(
+            f"--gate {gate} " in v
+            and set(range(lo, hi)) <= set(range(*map(int, v.split("--seeds ")[1].split())))
+            for v in signed_fd.values()
+        )
+        pairs.update((gate, i) for i in range(lo, hi))
+    assert len(pairs) == 176
+
 
 def _check_next_requests(requests):
     expected = {

@@ -6,7 +6,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 from jax_dsmc import ensemble_device as dev, shape
-from diffuse_order_replay import fit
+from diffuse_order_replay import fit, kinetic_weights, limit
+from signed_order import summarize
 from order_nose import guard
 
 FIELD = dev.field_query
@@ -87,10 +88,18 @@ def finish(path, cfg, truth):
             d = obs[:, 2:].reshape(len(n), 32, 7)
             live = np.arange(32) < obs[:, 1:2]
             a = fit(d[:, :, :5], live)
-            alt = guard(d[:, :, :5], live)
-            a = np.concatenate([a, alt[:, 3:]], 1)
+            if path is None:
+                direct = limit(a[:, 0], a[:, 2], 1)
+                kinetic = kinetic_weights(d[:, :, :5], live, a)[1]
+                a = np.stack([a[:, 0], direct, kinetic], axis=1)
+            else:
+                alt = guard(d[:, :, :5], live)
+                a = np.concatenate([a, alt[:, 3:]], 1)
             vals = np.einsum("ijk,ik->ij", a, d[:, :, 5])
             np.testing.assert_allclose(vals[:, 0], obs[:, 0], rtol=1e-4, atol=1e-11)
+            if path is None:
+                columns.append(w[:, None] * vals)
+                continue
             gain = np.linalg.norm(a[:, 0], axis=1)
             # Total signed coefficients for all hits that reuse this slot at this step.
             ids = d[:, :, 6].astype(int)
@@ -106,8 +115,12 @@ def finish(path, cfg, truth):
     if not blocks:
         if any(truth):
             raise RuntimeError("missing order data")
+        if path is None:
+            return summarize(np.zeros((0, 3)), np.zeros((0, 2, 3)), truth)
         return
     n, x, w, batch, table = map(np.concatenate, zip(*blocks))
+    if path is None:
+        return summarize(n, table, truth)
     # Analytic disk displacement used only to summarize the diagnostic alternatives.
     np.savez_compressed(
         path,

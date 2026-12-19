@@ -4,7 +4,8 @@ import argparse
 import json
 from pathlib import Path
 import numpy as np
-from diffuse_signed import FULL, replay, signed, stat, spread
+from diffuse_signed import FULL, signed, stat, spread
+from signed_order import study_replay
 
 
 def interaction(r, h):
@@ -37,7 +38,7 @@ def report(data):
                 stat(np.array([interaction(r, h) for r in data])),
             )
         return
-    a = replay(g)
+    adj_ids, a = study_replay(g, data)
     fine = []
     for i, c in enumerate(FULL):
         print(c, "adjoint", *[(name, stat(v[:, i])) for name, v in a.items()])
@@ -61,7 +62,7 @@ def report(data):
         print(
             k,
             "finest two widths max spread and bootstrap upper",
-            spread(v, np.stack(fine, axis=1), ids),
+            spread(v, np.stack(fine, axis=1), ids, adj_ids=adj_ids),
         )
 
 

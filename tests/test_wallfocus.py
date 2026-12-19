@@ -120,10 +120,22 @@ def test_trace_preserves_order_jump(focus, monkeypatch, tmp_path):
     actual = jax.jit(lambda z: call(probe.observe, z))(y)
     np.testing.assert_allclose(actual, expected, atol=1e-9)
     path = tmp_path / "s0.npz"
+    records = probe.RECORDS.copy()
     probe.finish(path, {"dt": 0.1, "grazing": 0.01, "steps": 1}, [0.0, 0.0])
     with np.load(path) as data:
         assert data["gain"].shape == (2, 2)
         assert data["part"].shape == (2, 2, 13)
+        probe.RECORDS.extend(records)
+        summary = probe.finish(None, {"dt": 0.1, "grazing": 0.01, "steps": 1}, [0.0] * 5)
+        from signed_order import summarize  # noqa: PLC0415
+
+        check = summarize(data["n"], data["part"][:, :, [0, 7, 12]], [0.0] * 5)
+        for name in ("direct1", "kinetic2"):
+            np.testing.assert_allclose(
+                list(summary["shifts"][name].values()),
+                list(check["shifts"][name].values()),
+                atol=1e-10,
+            )
         np.testing.assert_allclose(
             (data["part"][:, 0, 0] - data["part"][:, 1, 0]) / 10, expected[:2], atol=1e-8
         )
@@ -197,7 +209,9 @@ def test_signed_driver_plot_inputs(focus, monkeypatch, tmp_path):
     monkeypatch.setattr(
         study, "rows", lambda folder, pattern, smoke: data if gate in pattern else []
     )
-    monkeypatch.setattr(study, "replay", lambda g: {"raw": np.ones((8, 5))})
+    monkeypatch.setattr(
+        study, "study_replay", lambda g, data: (list(range(8)), {"raw": np.ones((8, 5))})
+    )
     plots = []
     monkeypatch.setattr(study, "plot", lambda panels, title, path: plots.append(panels))
     study.ladder(tmp_path)
@@ -205,3 +219,45 @@ def test_signed_driver_plot_inputs(focus, monkeypatch, tmp_path):
     controls = plots[0][0][1]
     assert len(controls) == 5
     assert controls[0][2].shape == (4, 4, 3)
+
+
+def test_signed_study_fresh_keys(focus, monkeypatch, tmp_path):
+    import json  # noqa: PLC0415
+
+    import wallnext_checks as checks  # noqa: PLC0415
+    from signed_order import CONTROLS, study_replay  # noqa: PLC0415
+
+    monkeypatch.setattr(checks, "root", tmp_path)
+    folder = tmp_path / "signed_adj" / "matched_plane"
+    folder.mkdir(parents=True)
+    path = folder / "reference_c10_diff_M3_kn02_slopes_transfer_order_mapped_flight_s512-514.jsonl"
+    data = []
+    for i in (513, 512):
+        data.append(
+            {
+                "seed": i,
+                "gate": "c10_diff_M3_kn02",
+                "objective": 0.0,
+                "stuck": 0,
+                "mode": "mapped_flight",
+                "diffuse": True,
+                "steps": 300,
+                "seed_start": 32,
+                "controls": {
+                    key: {"volume": 1.0, "terms": {checks.fit: {"order_alt": i, "order": -1}}}
+                    for key in CONTROLS
+                },
+                "order_summary": {
+                    "projection_error": dict.fromkeys(CONTROLS, 0.0),
+                    "shifts": {
+                        "direct1": dict.fromkeys(CONTROLS, 1.0),
+                        "kinetic2": dict.fromkeys(CONTROLS, -1.0),
+                    },
+                },
+            }
+        )
+    path.write_text("".join(json.dumps(r) + "\n" for r in data))
+    ids, v = study_replay("c10_diff_M3_kn02", data)
+    assert ids == [512, 513]
+    np.testing.assert_array_equal(v["direct1"][:, 0], [514, 515])
+    np.testing.assert_array_equal(v["kinetic2"][:, 0], [512, 513])

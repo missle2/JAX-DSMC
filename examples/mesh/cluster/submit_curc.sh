@@ -45,21 +45,21 @@
 # (GRES_TYPE=a100-80gb, ...); the partition's GPUs per node cap the GPUs of an opt job.
 set -euo pipefail
 GROUPS_TO_RUN=("$@")
-[ ${#GROUPS_TO_RUN[@]} -eq 0 ] && { echo "usage: $0 wallsignedfd|wallpulsefd|wallscale|wallscalefd|wallfocus|wallfocusfd|wallnext|wallnextfd|wallplane|wallprobe|wallref|wallrate|sphere|mode2|opt|optc|squash|squashkn|biasgate|cellgate|gapgate|thingate|guardgate|shapeprof|speedprof|boxcheck|opt3dcheck|optrules3|adjbias|adjfix|adjm10|stepfd|optrc|ldopt|sph3d|lsfilter|lsfilter3d|ld3dwide|optrules|optrules2|optrules1seed|optax1seed|optcm|optct|optckn|optc2|optab|optm|squashkn2|all|check|preflight <group>..."; exit 1; }
+[ ${#GROUPS_TO_RUN[@]} -eq 0 ] && { echo "usage: $0 wallsigned|wallsignedfd|wallpulsefd|wallscale|wallscalefd|wallfocus|wallfocusfd|wallnext|wallnextfd|wallplane|wallprobe|wallref|wallrate|sphere|mode2|opt|optc|squash|squashkn|biasgate|cellgate|gapgate|thingate|guardgate|shapeprof|speedprof|boxcheck|opt3dcheck|optrules3|adjbias|adjfix|adjm10|stepfd|optrc|ldopt|sph3d|lsfilter|lsfilter3d|ld3dwide|optrules|optrules2|optrules1seed|optax1seed|optcm|optct|optckn|optc2|optab|optm|squashkn2|all|check|preflight <group>..."; exit 1; }
 [ "${GROUPS_TO_RUN[0]}" = "all" ] && GROUPS_TO_RUN=(sphere mode2 opt)
 [ ${#GROUPS_TO_RUN[@]} -eq 1 ] && [ "${GROUPS_TO_RUN[0]}" = "check" ] && CHECK_ONLY=1
 [ "${GROUPS_TO_RUN[0]}" = "preflight" ] && PREFLIGHT_GROUPS=("${GROUPS_TO_RUN[@]:1}")
 # bash examples/mesh/cluster/submit_curc.sh wallref wallrate
 # Pin the wall validation groups even when a login shell exports GPU_KIND or GRES_TYPE.
 # Keep the ordinary group resource selection independent of these overrides.
-if [[ "${GROUPS_TO_RUN[0]}" != preflight && " ${GROUPS_TO_RUN[*]} " =~ [[:space:]](wallsignedfd|wallpulsefd|wallscale|wallscalefd|wallfocus|wallfocusfd|wallnext|wallnextfd|wallplane|wallprobe|wallref|wallrate)[[:space:]] ]]; then
+if [[ "${GROUPS_TO_RUN[0]}" != preflight && " ${GROUPS_TO_RUN[*]} " =~ [[:space:]](wallsigned|wallsignedfd|wallpulsefd|wallscale|wallscalefd|wallfocus|wallfocusfd|wallnext|wallnextfd|wallplane|wallprobe|wallref|wallrate)[[:space:]] ]]; then
   if (( ${#GROUPS_TO_RUN[@]} > 1 )); then
     for group in "${GROUPS_TO_RUN[@]}"; do bash "$0" "$group"; done
     exit 0
   fi
   unset AFTER GRES_TYPE
   PART=artxpro6000
-  if [[ "$1" == wallref || "$1" == wallplane || "$1" == wallnext || "$1" == wallfocus || "$1" == wallscale ]]; then GPU_KIND=rtx_48; else GPU_KIND=rtx_24; fi
+  if [[ "$1" == wallsigned || "$1" == wallref || "$1" == wallplane || "$1" == wallnext || "$1" == wallfocus || "$1" == wallscale ]]; then GPU_KIND=rtx_48; else GPU_KIND=rtx_24; fi
 fi
 QOS_ARG=()
 if [ -n "${QOS:-}" ]; then QOS_ARG=(--qos="${QOS}"); fi
@@ -164,7 +164,7 @@ DEFERRED=()
 for group in "${GROUPS_TO_RUN[@]}"; do
   case "${group}" in
     sphere) HOURS=8 ;;
-    wallsignedfd|wallpulsefd|wallscale|wallscalefd|wallfocus|wallfocusfd|wallnext|wallnextfd|wallplane|wallprobe|wallref|wallrate) HOURS=24 ;;
+    wallsigned|wallsignedfd|wallpulsefd|wallscale|wallscalefd|wallfocus|wallfocusfd|wallnext|wallnextfd|wallplane|wallprobe|wallref|wallrate) HOURS=24 ;;
     mode2) HOURS=4 ;;
     opt|optc) HOURS=24 ;;
     squash|squashkn|squashkn2|optckn|optc2|optab|optm|optrules|optrules2|optrules1seed|optax1seed|optcm|optct|optrules3|adjfix|optrc|ldopt|sph3d|lsfilter|lsfilter3d|ld3dwide|dlh3d|fitgate|diffchk|m2chk|m2split|silfix|termchk|termvol|bumpchk|dlhe|dlhp|fitlab|fitlab2|fitlab3|fitlab4|shiftfd|knntune|speclab|speclab2|knnlong|wallframe|wfmem|diffsw|hitsel|splitfd|splitlin|splitsw|pulse|volh|bumpsw|routefd|velfd|shiftw|swh|volh2|specsil|vslip|slipt|roff|roffsw|machsw|volo|machsw2) HOURS=24 ;;

@@ -164,6 +164,11 @@ def main():
     p.add_argument(
         "--order-probe", action="store_true", help="save compact per-hit diffuse order diagnostics"
     )
+    p.add_argument(
+        "--signed-study",
+        action="store_true",
+        help="Fresh signed study adjoints with compact order summaries",
+    )
     p.add_argument("--scale-case", choices=scale_cases.CASES)
     args = p.parse_args()
     if args.order_probe:
@@ -171,7 +176,12 @@ def main():
             p.error("--order-probe requires --transfer")
         import order_probe  # noqa: PLC0415
 
-        args.out = args.out / "focus"
+        if not args.signed_study:
+            args.out = args.out / "focus"
+    if args.signed_study:
+        if args.scale_case or args.modes != ["mapped_flight"] or args.local or args.long:
+            p.error("signed study requires the original gate and mapped_flight")
+        args.out = args.out / "signed_adj"
 
     if args.wall_slopes and "mapped_flight" not in args.modes:
         p.error("--wall-slopes requires mapped_flight")
@@ -182,6 +192,11 @@ def main():
     if args.local and args.smoke:
         p.error("choose one reduced size")
     cfg, parameter, _, start, _ = gates.reference_config(args.gate)
+    if args.signed_study:
+        if cfg["acc"] and not args.order_probe:
+            p.error("signed diffuse study needs --transfer --order-probe")
+        if not cfg["acc"] and not args.audit_slopes:
+            p.error("signed specular study needs --audit-slopes")
     if args.scale_case:
         if (
             args.gate != "c10_spec"
@@ -451,9 +466,13 @@ def main():
                     controls[c]["terms"][FITS[0]]["order_alt"]
                     for c in ("radius", "mode2", "mode2s")
                 ]
-                trace = args.out / tag
-                trace.mkdir(exist_ok=True)
-                order_probe.finish(trace / f"s{seed}.npz", cfg, truth)
+                if args.signed_study:
+                    truth = [controls[c]["terms"]["wf_weight_along"]["order_alt"] for c in CONTROLS]
+                    order_summary = order_probe.finish(None, cfg, truth)
+                else:
+                    trace = args.out / tag
+                    trace.mkdir(exist_ok=True)
+                    order_probe.finish(trace / f"s{seed}.npz", cfg, truth)
             row = dict(
                 gate=args.gate,
                 seed=seed,
@@ -464,6 +483,10 @@ def main():
                 **info,
                 **rate,
             )
+            if args.signed_study:
+                row.update(seed_start=start, steps=cfg["steps"], warmup=cfg["warmup"])
+                if args.order_probe:
+                    row["order_summary"] = order_summary
             if args.scale_case:
                 row.update(
                     scale_case=args.scale_case,
