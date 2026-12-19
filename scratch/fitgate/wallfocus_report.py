@@ -71,11 +71,16 @@ def early(g, ff, report):
 def compare(g, offset=False):
     path = g + ("_offset" if offset else "")
     data = list(rows(OUT, f"focus_{path}_s*.jsonl", False))
-    if not data:
+    tag = f"{g}_slopes_transfer_order"
+    folder = OUT / "matched_plane"
+    probe = list(rows(folder, f"reference_{tag}_mapped_flight_s*.jsonl", False))
+    if not offset and g in ("c10_diff_M3_kn02", "c10_hot_m2", "c25_diff_m2"):
+        print(g, "order probes", len(probe), "of 8")
+    if not data and (offset or not probe):
         return
     assert len({r["seed"] for r in data}) == len(data)
     print(path)
-    ff = {k: np.array([r["fd"][k] for r in data]) for k in data[0]["fd"]}
+    ff = {k: np.array([r["fd"][k] for r in data]) for k in data[0]["fd"]} if data else {}
     previous = adj(g)
     by_seed = {r["seed"]: r for r in previous}
     if not offset:
@@ -90,6 +95,16 @@ def compare(g, offset=False):
         compare_samples, adj_ids=[r["seed"] for r in previous], fd_ids=[r["seed"] for r in data]
     )
     if "spec" in g:
+        suffix = "_m2" if g == "c10_spec" else ""
+        lag = {
+            r["seed"]: r["fd_L1000"] - r["fd_L300"]
+            for r in rows(root, f"splitsw_{g}{suffix}_h0.05_s*.jsonl", False)
+        }
+        pair = [(r["fd"]["whole_0.05"], lag[r["seed"]]) for r in data if r["seed"] in lag]
+        if len(pair) > 1:
+            pulse, prior = np.array(pair).T
+            print("matched prior lag, pulse minus lag", len(pair), stat(prior), stat(pulse - prior))
+        print("pulse .05 minus .025", stat(ff["whole_0.05"] - ff["whole_0.025"]))
         early(g, ff, report)
         return
 
@@ -104,9 +119,6 @@ def compare(g, offset=False):
             report(k, base[:, 0] - base[:, 1], v)
     if offset:
         return
-    tag = f"{g}_slopes_transfer_order"
-    folder = OUT / "matched_plane"
-    probe = list(rows(folder, f"reference_{tag}_mapped_flight_s*.jsonl", False))
     if not probe:
         return
     assert len({r["seed"] for r in probe}) == len(probe)

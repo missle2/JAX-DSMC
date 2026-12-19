@@ -6,8 +6,16 @@ import functools
 import json
 import os
 from pathlib import Path
+import sys
 import time
 from unittest.mock import patch
+
+# env.sh pins CUDA alone. Ordered probe callbacks need a local CPU backend too.
+# Do this before JAX import, keeping the accelerator first. A comma in the job
+# command itself would split Slurm's --export=ALL,CMD=... argument.
+if "--order-probe" in sys.argv and os.environ.get("JAX_PLATFORMS"):
+    if "cpu" not in os.environ["JAX_PLATFORMS"].split(","):
+        os.environ["JAX_PLATFORMS"] += ",cpu"
 
 import jax
 import numpy as np

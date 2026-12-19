@@ -89,3 +89,11 @@ for path in examples/mesh/results/fitgate/focus/matched_plane/*_transfer_order; 
   python scratch/fitgate/order_evidence.py "$path"
 done
 ```
+
+## First pull, 18 December
+
+All eight order jobs (37982827–37982834) stopped in the first gradient callback before recording any seed. The cluster environment pins CUDA alone. The probe now adds CPU before JAX import, keeping CUDA first. The GPU callback regression passed starting from that environment. Sync scratch/fitgate/reference_gate.py and submit only `bash examples/mesh/cluster/submit_curc.sh wallfocus`. No diffuse forward rows were present yet.
+
+The early M10 cosine pulse across 128 seeds gives .08410 ± .00599 at .05 and .08268 ± .01182 at .025. Adjoint lag .06793 ± .00267 is low by .01617 ± .00656 at .05. Pulse minus the previous switched lag on shared IDs is −.00834 ± .00948. The two FD constructions are consistent at this precision. Velocity at .0125 gives .07477 ± .02474 vs .06000 adjoint, position .00751 ± .02714 vs .00889. Sliver-rate SE .02979 dominates the volume uncertainty. None isolates the missing response. Prioritize a lower-variance paired velocity test before altering the fit.
+
+M0.32 radius has 42/128 rows. Pulse −.000300 ± .000232 at .05 vs adjoint +.000075 ± .000029 and earlier switched lag +.000260 ± .000234 on those IDs. Wait for the full set. All 42 nominal objectives reproduce the prior joint FD run but zero of eight match the adjoint. Treat the ensembles separately until capture and forward-only replay agree. Uncertainties are one seed SE.
