@@ -1936,6 +1936,33 @@ _DIFFUSE_TRANSFER = (
 _LOW_TRANSFER = (("dense", "c10_spec_M3_kn02"), ("slow", "c10_spec_M032"))
 
 
+def _wallscale_jobs(gpus_per_node: int) -> dict[str, str]:
+    from examples.mesh.cluster.scale_cases import CASES, N_ADJ  # noqa: PLC0415
+
+    return {
+        f"{name}_s{a}": (
+            f"python3 scratch/fitgate/reference_gate.py --gate c10_spec --scale-case {name} "
+            f"--modes mapped_flight --seeds {a} {a + 2}"
+        )
+        for name, case in CASES.items()
+        if not case.archived
+        for a in range(0, N_ADJ, 2)
+    }
+
+
+def _wallscalefd_jobs(gpus_per_node: int) -> dict[str, str]:
+    from examples.mesh.cluster.scale_cases import CASES, N_FD  # noqa: PLC0415
+
+    return {
+        f"{name}_s{a}": (
+            f"python3 scratch/fitgate/reference_fd.py --gate c10_spec --scale-case {name} "
+            f"--shape-only --seeds {a} {a + 8}"
+        )
+        for name in CASES
+        for a in range(0, N_FD, 8)
+    }
+
+
 def _wallfocus_jobs(gpus_per_node: int) -> dict[str, str]:
     """Full-population replay. Keep one compact diagnostic file per seed."""
     del gpus_per_node
@@ -2604,6 +2631,8 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "wallscale": _wallscale_jobs,
+    "wallscalefd": _wallscalefd_jobs,
     "wallfocus": _wallfocus_jobs,
     "wallfocusfd": _wallfocusfd_jobs,
     "wallnext": _wallnext_jobs,

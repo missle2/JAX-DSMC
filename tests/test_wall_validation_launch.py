@@ -80,6 +80,10 @@ def test_collision_validation_submission(tmp_path):
     _check_wall_requests(log.read_text().splitlines()[33:])
     subprocess.run([*cmd[:2], "wallnext", "wallnextfd"], env=env, cwd=root, check=True)
     _check_next_requests(log.read_text().splitlines()[81:])
+    _check_focus_and_scale(log, cmd, env, root)
+
+
+def _check_focus_and_scale(log, cmd, env, root):
     start = len(log.read_text().splitlines())
     subprocess.run([*cmd[:2], "wallfocus", "wallfocusfd"], env=env, cwd=root, check=True)
     focused = log.read_text().splitlines()[start:]
@@ -93,6 +97,17 @@ def test_collision_validation_submission(tmp_path):
             a, b = map(int, command.split("--seeds ")[1].split())
             count += b - a
         assert count == total
+
+    start = len(log.read_text().splitlines())
+    subprocess.run([*cmd[:2], "wallscale", "wallscalefd"], env=env, cwd=root, check=True)
+    scale = log.read_text().splitlines()[start:]
+    assert len(scale) == 80
+    for group, gb, count in [("wallscale", "2g.48gb", 36), ("wallscalefd", "1g.24gb", 44)]:
+        assert len(jobs(group)) == count
+        for name, command in jobs(group).items():
+            (request,) = [r for r in scale if f"--job-name={group}_{name} " in r]
+            assert f"--gres=gpu:rtx_pro_6000_{gb}:1 " in request
+            assert f"CMD={command}," in request
 
 
 def _check_next_requests(requests):

@@ -12,6 +12,7 @@ import jax.numpy as jnp
 from rate_patterns import weighted_fd
 import split_fd as fd
 import variant_gate as gates
+from examples.mesh.cluster import scale_cases
 from examples import ensemble_mesh as em
 from circle_reference import cut_rate_mask
 
@@ -71,12 +72,18 @@ def main():
         ),
         default="c25_spec_m2",
     )
+    p.add_argument("--scale-case", choices=scale_cases.CASES)
     args = p.parse_args()
     if args.local and args.smoke:
         p.error("choose one reduced size")
     gate = args.gate
     cfg, nominal, _, start, _ = gates.reference_config(gate)
     tag = gate
+    if args.scale_case:
+        if gate != "c10_spec" or not args.shape_only or args.local:
+            p.error("--scale-case requires c10_spec --shape-only")
+        start = scale_cases.configure(cfg, args.scale_case, True)
+        args.out = args.out / "scale" / args.scale_case
     if args.local:
         cfg.update(fnum_scale=8.0, warmup=360, steps=80, window=50, a_max=96)
         args.out = args.out / "local80"
@@ -161,8 +168,19 @@ def main():
 
             row["fd"], row["parts"] = weighted_fd(rate_run, patterns)
         if not args.weighted:
-            for control in ("radius", "mode2"):
-                for h in (0.025, 0.0125) if args.frozen else (0.05, 0.1):
+            steps = dict.fromkeys(
+                ("radius", "mode2"), (0.025, 0.0125) if args.frozen else (0.05, 0.1)
+            )
+            if args.scale_case:
+                steps = scale_cases.CASES[args.scale_case].fd_steps
+                row.update(
+                    scale_case=args.scale_case,
+                    seed_start=start,
+                    settings={k: cfg[k] for k in scale_cases.CASES[args.scale_case].overrides()},
+                    endpoints={},
+                )
+            for control, widths in steps.items():
+                for h in widths:
                     if args.frozen:
                         results = []
                         for off in (h, -h):
@@ -171,6 +189,8 @@ def main():
                         row["fd"][f"{control}_frozen_{h}"] = (results[0] - results[1]) / (2 * h)
                     plus, minus = run(control, h, restart), run(control, -h, restart)
                     row["fd"][f"{control}_{h}"] = (plus - minus) / (2 * h)
+                    if args.scale_case:
+                        row["endpoints"][f"{control}_{h}"] = [float(plus), float(minus)]
                     print(control, h, plus, minus, flush=True)
         if not rates and not args.frozen and not args.shape_only:
             original = em.build

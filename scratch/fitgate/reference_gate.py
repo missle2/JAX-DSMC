@@ -20,6 +20,7 @@ if "--order-probe" in sys.argv and os.environ.get("JAX_PLATFORMS"):
 import jax
 import numpy as np
 import variant_gate as gates
+from examples.mesh.cluster import scale_cases
 from circle_reference import build, cut_rate_mask
 from rate_patterns import directions
 from split_fd import volume_pattern
@@ -163,6 +164,7 @@ def main():
     p.add_argument(
         "--order-probe", action="store_true", help="save compact per-hit diffuse order diagnostics"
     )
+    p.add_argument("--scale-case", choices=scale_cases.CASES)
     args = p.parse_args()
     if args.order_probe:
         if not args.transfer:
@@ -180,6 +182,29 @@ def main():
     if args.local and args.smoke:
         p.error("choose one reduced size")
     cfg, parameter, _, start, _ = gates.reference_config(args.gate)
+    if args.scale_case:
+        if (
+            args.gate != "c10_spec"
+            or args.modes != ["mapped_flight"]
+            or any(
+                (
+                    args.local,
+                    args.long,
+                    args.joint,
+                    args.transfer,
+                    args.planar,
+                    args.mixed,
+                    args.audit_slopes,
+                    args.wall_slopes,
+                    args.wall_bins,
+                    args.compare_plain,
+                    args.compare_edges,
+                )
+            )
+        ):
+            p.error("--scale-case requires only c10_spec --modes mapped_flight")
+        start = scale_cases.configure(cfg, args.scale_case, False)
+        args.out = args.out / "scale" / args.scale_case
     if args.joint or args.transfer:
         if (
             args.joint == args.transfer
@@ -255,6 +280,10 @@ def main():
         args.out / f"reference_{tag}_{'-'.join(args.modes)}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
     )
     fits = FITS
+    if args.scale_case:
+        # Run only the same final batch as wallnext, with matched next-move weights.
+        shape.VARIANTS.update(slope_variants())
+        fits = AUDIT_BATCH
     if args.mixed:
         spec = list(shape.VARIANTS[FITS[1]])
         spec[4] = spec[4].replace("cubicv", "cubic")
@@ -286,7 +315,12 @@ def main():
             cfg["hit_map"] = mode in ("map", "edges", "legacy", "mapped_flight")
             cfg["circle_hit_map"] = bool(cfg["acc"] and cfg["hit_map"])
             dt = cfg["dt"]
-            fnum = 0.001 * cfg["fnum_scale"] * em.knudsen_density(cfg)
+            fnum = (
+                em.F.CASES[cfg["case"]]["fnum"]
+                * cfg["fnum_scale"]
+                * em.knudsen_density(cfg)
+                / cfg["grid_scale"] ** 2
+            )
             cfg["map_wall_partners"] = mode in ("edges", "mapped_flight")
             ref_mode = "base" if cfg["hit_map"] else mode
             ref = build(cfg, "flight" if mode == "mapped_flight" else ref_mode, dt, fnum)
@@ -430,6 +464,15 @@ def main():
                 **info,
                 **rate,
             )
+            if args.scale_case:
+                row.update(
+                    scale_case=args.scale_case,
+                    seed_start=start,
+                    settings={k: cfg[k] for k in scale_cases.CASES[args.scale_case].overrides()},
+                    fnum=fnum,
+                    slots=int(setup["static"].N),
+                    ncell=list(map(int, setup["grid"].n)),
+                )
             if diagnostics:
                 row["diagnostics"] = diagnostics
             for label, other in previous.items():

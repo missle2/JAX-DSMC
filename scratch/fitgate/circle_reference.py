@@ -128,11 +128,14 @@ def build(cfg, mode, dt, fnum):
         raise ValueError(mode)
     if (
         cfg["case"] != "circle_long"
-        or cfg["grid_scale"] != 1
+        or (
+            cfg["grid_scale"] != 1
+            and not (mode == "flight" and cfg["grid_scale"] == 2 and not cfg["acc"])
+        )
         or cfg["objective"] != "drag"
         or cfg.get("heat_patch")
     ):
-        raise ValueError("only nominal circle_long drag at grid_scale=1")
+        raise ValueError("only nominal circle_long drag, refined grid only for specular flight")
     if cfg.get("hit_map") and (mode != "flight" or (cfg["acc"] and not cfg.get("circle_hit_map"))):
         raise ValueError("mapped flight requires the circle map for diffuse reflection")
     steps = cfg["steps"]
@@ -162,5 +165,6 @@ def build(cfg, mode, dt, fnum):
 
 
 def cut_rate_mask(grid):
-    """Multiply NTC intensity only in partly open cells on this half-metre grid."""
-    return (grid.volume > 0) & (grid.volume < 0.25 - 1e-10)
+    """Multiply NTC intensity only in partly open cells at the current grid spacing."""
+    full = jnp.prod((grid.hi - grid.lo) / jnp.asarray(grid.n))
+    return (grid.volume > 0) & (grid.volume < full - 1e-10)
