@@ -151,6 +151,12 @@ def default_config():
             "smooth": 2.0,
             "band": 1.0,
             "variant": "along_pool_plane",
+            # Opt-in wall reconstruction for transfer tests. No analytic disk reference.
+            "compact_frame": False,
+            "order_form": "fit",
+            "map_wall_partners": False,
+            "level_map": False,
+            "level_flight": False,
             "neighbors": 32,
             # the window-edge timing term's band, in whole steps per edge (ensemble_mesh
             # .timing_band_setting): a 0.2-step band is far noisier for the same mean

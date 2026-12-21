@@ -169,9 +169,14 @@ def main():
         action="store_true",
         help="Fresh signed study adjoints with compact order summaries",
     )
+    p.add_argument("--trace-source", action="store_true", help="Separate stayers and crossings")
     p.add_argument("--departure", action="store_true", help="Paired outgoing source probes")
     p.add_argument("--scale-case", choices=scale_cases.CASES)
     args = p.parse_args()
+    if args.trace_source:
+        if args.departure:
+            p.error("use one source experiment")
+        args.departure = True
     if args.departure:
         if (
             not (args.signed_study and args.order_probe and args.transfer)
@@ -183,7 +188,7 @@ def main():
             args.smoke and args.gate == "c25_diff_m2"
         ):
             p.error("departure is limited to M3 diffuse, hot M10 and the M25 smoke control")
-        args.out = args.out / "departure"
+        args.out = args.out / ("trace_source" if args.trace_source else "departure")
     if args.order_probe:
         if not args.transfer:
             p.error("--order-probe requires --transfer")
@@ -314,7 +319,7 @@ def main():
     if args.departure:
         base = "wf_weight_along"
         own = shape.VARIANTS[base]
-        probes = ("departure", "departure_full", "departure_replace")
+        probes = shape.TRACE_SOURCES if args.trace_source else ("departure", "departure_full", "departure_replace")
         for name in probes:
             shape.VARIANTS[name] = (*own[:2], name, *own[3:])
         fits = (base, *probes)

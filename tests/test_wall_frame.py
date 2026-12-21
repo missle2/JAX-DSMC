@@ -326,3 +326,31 @@ def test_halfspace_uses_position_coordinates(active):
         active=jnp.array([True]) if active else None,
     )
     np.testing.assert_allclose(value, [4.0])
+
+
+def test_weighted_along_sparse_3d():
+    """Non-axisymmetric field, mixed position/velocity term and empty hit lanes."""
+    grid, mesh, x, v, live, _, q, common = _fit_case(n=6000, n_query=12)
+    n = x / jnp.linalg.norm(x, axis=1, keepdims=True)
+    un = (n * v).sum(1) / V_SCALE
+    lam = x[:, 1] * un + 0.1 * x[:, 2] ** 2
+    common.update(
+        basis=shape.WEIGHTED_ALONG[-1],
+        chunk=8,
+        queries=jnp.full(32, -1, jnp.int32).at[::3].set(q[:11]),
+    )
+    a = shape.frame_gradients(x, v, live, lam, grid, mesh, **common)
+    b = shape.frame_gradients(x, v, live, lam, grid, mesh, compact=True, **common)
+    assert float(a[2]) == float(b[2]) == 0
+    for u, w in zip(a[:2], b[:2], strict=True):
+        np.testing.assert_allclose(u, w, atol=1e-10, rtol=1e-8)
+    expected = jax.vmap(
+        jax.grad(
+            lambda p, u: p[1] * jnp.dot(p, u) / (V_SCALE * jnp.linalg.norm(p)) + 0.1 * p[2] ** 2,
+            argnums=(0, 1),
+        )
+    )(x[q[:11]], v[q[:11]])
+    for grad, truth in zip(b[:2], expected, strict=True):
+        err = np.linalg.norm(grad[q[:11]] - truth) / np.linalg.norm(truth)
+        print("weighted relative error", err)
+        assert err < 0.01

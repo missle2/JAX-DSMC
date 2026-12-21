@@ -624,8 +624,13 @@ def _framed_velocity(x, v, ref, grid, mesh):
     return min_rotate(_frame_normal(x, grid, mesh), ref, v)
 
 
+def _frame_chunk(chunk, dim, width):
+    """Bound the cubic design independently of the nearest-neighbour pair budget."""
+    return min(chunk, 64 if dim == 3 else 256, max(1, (1 << 18) // width))
+
+
 def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chunk, direction,
-                    pool, klass, queries, halfspace):  # fmt: skip
+                    pool, klass, queries, halfspace, *, compact=False):  # fmt: skip
     """``(grad_x f64[N, D], grad_v f64[N, 3], lost f64)``: :func:`node_gradients`' pooled query
     fits (``pool``, ``queries``) in WALL-FRAME velocity coordinates (2026-12-04).
 
@@ -685,9 +690,14 @@ def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chun
     ref_q = ref[row]
     vq = min_rotate(nrm[qs], ref_q, v[qs])
     dq = None if direction is None else min_rotate(nrm[qs], ref_q, direction[qs])
+    # Padded lanes can greatly outnumber actual hits. Bound the full cubic
+    # design separately from FIT_PAIRS (which budgets a nearest-neighbour fit).
     _, gx_w, gv_w = ensemble_device.cell_query(
-        wide, row, x[qs], vq, scale, k, basis, chunk, gradients=True, direction=dq,
+        wide, row, x[qs], vq, scale, k, basis,
+        _frame_chunk(chunk, x.shape[1], wide[2].shape[1]) if compact else chunk,
+        gradients=True, direction=dq,
         plane_direction=None if direction is None else direction[qs],
+        active=used if compact else None,
         q_class=None if klass is None else klass[qs],
         halfspace=ensemble_device._halfspace_length(halfspace, grid),
     )  # fmt: skip
@@ -1061,14 +1071,20 @@ def _step_field(rec_k, lam_k, setup, scale):
         )
         valid = valid & ~region[ids]
     tables = (rec_k.x[ids], rec_k.v[ids], valid, lam_k[ids])
+    reference = setup.get("wall_reference")
+    if isinstance(reference, ensemble_device.flight.Index):
+        reference = reference.bind(setup["wall_hit_circle"])
     # The same residual fit must price the partner before and after scattering.
     # wall_value handles the immediate hit separately at the outgoing velocity.
     field = ensemble_device._field(
-        tables, scale, basis, grid, context, reference=setup.get("wall_reference")
+        tables, scale, basis, grid, context, reference=reference
     )
     n_att = attempts_per_cell(rec_k.pairs, rec_k.x.shape[0])
     per_particle = jnp.where(count > 0, 2.0 * n_att / jnp.maximum(count, 1), 0.0)
     return field, basis, normals, (ids, cell, rank, count), per_particle / rec_k.sigma
+
+
+TRACE_SOURCES = ("trace_stay", "trace_local", "trace_arrival")
 
 
 def departure_weight(volume, dx, transverse, sigma_dt):
@@ -1136,12 +1152,12 @@ def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with t
             raise ValueError("departure needs a mapped 2D cut-cell run")
         origin = collision_cell(x_w, grid)
         cross = origin != c
-        if probe == "impact":
+        if probe in ("impact", "impact_all"):
             c = origin
     weight = jnp.where(count[c] >= 2, rate[c], 0.0)
     k_j, k_chi, k_eps, k_in, k_out = jax.random.split(key, 5)
     n_q, p = q.shape[0], ORDER_PARTNERS
-    other = cross if probe == "impact" else jnp.zeros_like(c, dtype=bool)
+    other = cross if probe in ("impact", "impact_all") else jnp.zeros_like(c, dtype=bool)
     j = _partner_ids(ids, c, count, rank[q], other, k_j, p)
     c_r = jnp.repeat(c, p)
     on = functools.partial(_field_value, field, basis, scale, chunk)
@@ -1174,7 +1190,7 @@ def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with t
                 basis,
                 chunk,
                 None,
-                dist[j].astype(jnp.float64),
+                (dist if dist.shape[0] == 1 else dist[j]).astype(jnp.float64),
                 hit,
                 jax.random.fold_in(key, 731),
             )
@@ -1215,7 +1231,7 @@ def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with t
             source = inc(
                 head.v_out[0][q], k_out, x_w=rec_k.x[q], n=normals[q], tagged_value=endpoint
             )
-        elif probe == "impact":
+        elif probe in ("impact", "impact_all"):
             source = inc(head.v_out[0][q], k_out)
         else:
             raise ValueError(probe)
@@ -1228,7 +1244,7 @@ def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with t
         )
         valid = (
             used
-            & cross
+            & (cross | (probe == "impact_all"))
             & (count[origin] >= 2)
             & (count[cell[q]] >= 2)
             & (model["wall"].acc[2 * dim] == 1.0)
@@ -1239,6 +1255,10 @@ def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with t
         def scatter(y):
             return jnp.zeros(n_slots).at[target].set(y, mode="drop")
 
+        # A stayer is in its own impact population. For that subset the
+        # virtual wall source and the impact source use identical draws.
+        if probe == "impact_all":
+            return scatter(source), scatter(gate), scatter(jnp.where(cross, 0., gate))
         return scatter(source), scatter(gate), scatter(jnp.ones_like(gate))
     c_in = inc(head.v_in[0][q], k_in)
     c_out = inc(head.v_out[0][q], k_out)
@@ -1359,7 +1379,8 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
             jax.random.fold_in(key, 0x0DE5),
         )  # fmt: skip
     depart = any(f["along"] in ("departure", "departure_full", "departure_replace") for f in fits)
-    if depart:
+    trace_wall = any(f["along"] in TRACE_SOURCES for f in fits)
+    if depart or trace_wall:
         if not wall_order:
             raise ValueError("departure needs wall order")
 
@@ -1378,8 +1399,11 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
                 probe=which,
             )
 
-        impact, gate, active = probe("impact")
-        endpoint, _, _ = probe("endpoint")
+        if depart:
+            impact, gate, active = probe("impact")
+            endpoint, _, _ = probe("endpoint")
+        if trace_wall:
+            local, thin, stay = probe("impact_all")
     cotangents = []
     projection = direction
     if any(fit["endpoint"] for fit in fits):
@@ -1394,6 +1418,7 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
             gx, gv, lost_f = frame_gradients(
                 rec_k.x, rec_k.v, rec_k.alive, lam_k, setup["map"]["grid"],
                 with_geometry(setup["map"]["mesh"], jax.lax.stop_gradient(geom)),
+                compact=setup.get("compact_frame", False),
                 direction=direction, klass=klass_k, queries=queries, **settings,
             )  # fmt: skip
             err = jnp.maximum(err, lost_f)
@@ -1423,6 +1448,10 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
                 factor = active if fit["along"] == "departure_full" else gate
                 delta = jnp.where(factor > 0, factor * (impact - ref_source), 0.0)
                 t_k += delta / setup["map"]["dt"]
+            elif fit["along"] in TRACE_SOURCES:
+                source = c_hit_w if fit["along"] == "trace_arrival" else local
+                factor = stay if fit["along"] == "trace_stay" else thin
+                t_k += jnp.where(factor > 0, factor * (source - coll_k), 0.) / setup["map"]["dt"]
             elif fit["along"] == "wall":
                 # the hit slots' L* V from the wall form's field (order_jump_wall's c_out)
                 if not wall_order:
@@ -1716,6 +1745,7 @@ def next_move_weights(weights):
         "batch",
         "membership_band",
         "order_form",
+        "compact_frame",
     ),
 )
 def _gradient(
@@ -1758,6 +1788,7 @@ def _gradient(
     wall_tally_weight=None,
     wall_hit_dist=None,
     wall_hit_circle=None,
+    compact_frame=False,
 ):
     """:func:`gradient` for several ``grad lambda`` estimators ``(pool, k, along)`` at once
     (a tuple of :class:`ShapeTerms`, one per estimator): one wall-map replay and one
@@ -1774,6 +1805,7 @@ def _gradient(
         base_key, grid, faces, wall, mass, dt, mesh, epsilon, acc_delta, static, reward_weight
     )
     setup["wall_hit_circle"] = wall_hit_circle
+    setup["compact_frame"] = compact_frame
     geom = geometry(mesh)
     fits = tuple(
         {"npc_max": npc_max, "scale": scale, "k": k_e,
@@ -2045,6 +2077,13 @@ VARIANTS = {
     },
 }
 
+# Explicit requests only. Preserve the historical all-variants sweep and its
+# order, including fitgate's dynamically registered diagnostics.
+WEIGHTED_ALONG = (
+    1, 0, True, 0.25, "cell:cubicv:adapt1.5:guard32:pool1", True, False,
+    "cell:cubic:adapt1.5:guard32:pool1:slope32:weight_ridge",
+)  # fmt: skip
+
 REVIEW_VARIANTS = (
     "one", "one_pool", "along", "along_pool", "one_pool_plane", "along_pool_plane",
 )  # fmt: skip
@@ -2081,8 +2120,11 @@ def gradient_variants(lam_timing, names=None, collision=None, **kwargs):
     pass the same stacked ``wall_hit_dist`` and optional analytic
     ``wall_hit_circle`` as the collision backward."""
     _warn_value_class(kwargs.get("value_class", "none"))
-    chosen = [name for name in VARIANTS if names is None or name in names]
-    estimators = tuple(VARIANTS[name] for name in chosen)
+    variants = VARIANTS
+    if names is not None and "wf_weight_along" in names:
+        variants = {**VARIANTS, "wf_weight_along": WEIGHTED_ALONG}
+    chosen = [name for name in variants if names is None or name in names]
+    estimators = tuple(variants[name] for name in chosen)
     along = any(e[2] for e in estimators)
     for name in ("pool", "k", "lam_timing"):
         kwargs.pop(name, None)

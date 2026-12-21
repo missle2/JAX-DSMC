@@ -44,7 +44,7 @@ from jax_dsmc.collide.ntc import CompactPairs, attempts_per_cell, step_pairs, st
 from jax_dsmc.collide.vss import collision_rate, scatter
 from jax_dsmc.grid import cell_neighbourhood as grid_neighbourhood
 from jax_dsmc.grid import collision_cell, spacing
-from jax_dsmc.mesh import analytic
+from jax_dsmc.mesh import analytic, flight
 from jax_dsmc.state import ParticleState
 
 jax.config.update("jax_enable_x64", True)
@@ -839,7 +839,8 @@ def _field(tables, scale, basis, grid, split=None, fallback=0, reference=None):
         # Restore at the actual query (including mapped and boundary velocities).
         x, v, valid, value = tables
         ref = reference.fit(tables, scale, split)
-        residual = value - ref(x, v)
+        predicted = ref.nodes(x, v, valid) if isinstance(ref, flight.Flight) else ref(x, v)
+        residual = value - predicted
         return _ResidualField(
             _field((x, v, valid, residual), scale, basis, grid, split, fallback),
             ref,
@@ -938,7 +939,7 @@ class HitMap(NamedTuple):
     wall: object
     mass: float
     timing_after: float | None = None
-    # Optional analytic circle for the diffuse drag experiment.
+    # Optional analytic circle or a level-set flight.Surface (historical field name).
     circle: object = None
 
 
@@ -972,6 +973,8 @@ def hit_region(v, normals, dist, dt):
 
 def mapped_crossing(x, v, normal, dist, dt, circle=None):
     """Common node exclusion and query geometry. A tangent miss has no impulse."""
+    if isinstance(circle, flight.Surface):
+        return circle.crossing(x, v, normal)
     if circle is None:
         region = hit_region(v, normal, dist, dt)
         un = jnp.sum(v * normal, axis=-1)
@@ -994,7 +997,9 @@ def mapped_query(field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout
     start lies behind the surface by at most a flight -- the leaving side's cell polynomial
     evaluated there (the order term's wall value :func:`jax_dsmc.shape.wall_value` is the
     ``d -> 0`` limit)."""
-    base = _query(field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout)
+    physical = isinstance(field, _ResidualField) and isinstance(field.reference, flight.Flight)
+    base_field = field.field if physical else field
+    base = _query(base_field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout)
     if hit is None:
         return base
     d = q_x.shape[1]
@@ -1007,7 +1012,7 @@ def mapped_query(field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout
     # earlier crossing. After the real hit there is no second ballistic hit
     # on a convex wall. Query just the outgoing residual in this case.
     continuation = field
-    if isinstance(field, _ResidualField) and field.zero_after_hit:
+    if physical or (isinstance(field, _ResidualField) and field.zero_after_hit):
         continuation = field.field
     mapped = _query(continuation, cell, x_s, v_re, at_wall, scale, k, basis, chunk, layout)
     reward = hit.mass * jnp.matmul(q_v - v_re, hit.cot)
@@ -1015,7 +1020,14 @@ def mapped_query(field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout
         timing = jnp.where(tau > hit.timing_after, reward[:, 1], 0.0)
         reward = reward.at[:, 1].set(timing)
     mask = region.reshape(region.shape + (1,) * (base.ndim - 1))
-    return jnp.where(mask, mapped + reward, base)
+    result = jnp.where(mask, mapped + reward, base)
+    if physical:
+        # For retained nodes and queries alike, a first-move miss starts the
+        # remaining flight at the endpoint. A hit can see a different sheet.
+        start = jnp.where(region[:,None], x_w, q_x + hit.dt * q_v[:,:d])
+        elapsed = jnp.where(region, tau, hit.dt)
+        result += field.reference.value(start, v_re, elapsed, cell < _n_cells(field.field))
+    return result
 
 
 def _pair_kernel(vi, vj, u_chi, u_eps, sp):
@@ -1071,7 +1083,7 @@ def _partner_pass(
         vi_pts, vj_pts = (vi_n,), (vj_n,)
     # j shares i's cell (the sentinel for a dead i, whose increment is dropped)
     normal_j = None if normals is None else normals[j]
-    dist_j = None if dist is None else dist[j]
+    dist_j = None if dist is None else (dist if dist.shape[0] == 1 else dist[j])
     query = functools.partial(
         mapped_query, field, scale=scale, k=k, basis=basis, chunk=chunk, layout=(ids, rank),
         hit=hit,
@@ -1294,6 +1306,8 @@ def _step_pullback_virtual(
             raise ValueError("the hit map needs the slots' surface normals")
         dist_k = hit_k[0].astype(jnp.float64)
         hit = hit_map._replace(dist=None, cot=hit_k[1])
+        if isinstance(reference, flight.Index):
+            reference = reference.bind(hit.circle)
         normals_k = normals_k.astype(jnp.float64)
     mu = _add_step_reward(mu, rec_k, phi_k)
     key, step_key = jax.random.split(key)

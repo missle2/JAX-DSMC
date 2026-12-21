@@ -1,6 +1,6 @@
 # Testing the outgoing collision source in thin cells
 
-Submit from the cluster checkout after syncing the changes, including the fitgate scripts.
+Completed. See the [results and follow-up group](DEPARTURE_RESULTS.md). The original submission command was
 
 ```bash
 bash examples/mesh/cluster/submit_curc.sh walldepart walldepartfd

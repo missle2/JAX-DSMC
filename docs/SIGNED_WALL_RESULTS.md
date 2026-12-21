@@ -1,8 +1,10 @@
 # Completed signed wall derivative study
 
-[Eleven-page plot book](../scratch/fitgate/figures/signed_study.pdf) · [All 35 sensitivities](../scratch/fitgate/figures/sensitivity_table.md) · [Signed estimates and uncertainty by width](../scratch/fitgate/figures/signed_comparisons.csv) · [Diffuse alternatives](../scratch/fitgate/figures/wall_sources.csv) · [Subsonic pulse table](../scratch/fitgate/figures/subsonic.csv)
+[Updated plot book](../scratch/fitgate/figures/signed_study.pdf) · [All 35 sensitivities](../scratch/fitgate/figures/sensitivity_table.md) · [Signed estimates and uncertainty by width](../scratch/fitgate/figures/signed_comparisons.csv) · [Diffuse alternatives](../scratch/fitgate/figures/wall_sources.csv) · [Subsonic pulse table](../scratch/fitgate/figures/subsonic.csv)
 
-The full pull contains 448 signed FD seeds, 176 companion adjoints and 128 common-segment M0.32 seeds. All seven ensembles have the scheduled IDs. Each signed FD seed has five shape perturbations at four widths and both signs. The FD target is the expected switched drag response over the specified capture, with the nominal warm state and push-out at the switch. A stationary sensitivity after re-equilibration is a different question. The comparison uses mapped flight, weight-scaled cubic slopes, the slot source and direct1 for diffuse order. No solver changes were made for this analysis.
+See the [new diffuse results](DEPARTURE_RESULTS.md) on pages 12–15. The tables below describe the original cohort.
+
+The original pull contains 448 signed FD seeds, 176 companion adjoints and 128 common-segment M0.32 seeds. All seven ensembles have the scheduled IDs. Each signed FD seed has five shape perturbations at four widths and both signs. The FD target is the expected switched drag response over the specified capture, with the nominal warm state and push-out at the switch. A stationary sensitivity after re-equilibration is a different question. The comparison uses mapped flight, weight-scaled cubic slopes, the slot source and direct1 for diffuse order. No solver changes were made for this analysis.
 
 ## What the steps resolve
 

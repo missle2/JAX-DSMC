@@ -56,7 +56,7 @@ from jax_dsmc import ensemble_backward, ensemble_device, initialize, sample, sha
 from jax_dsmc import species_data as sd
 from jax_dsmc.constants import K_BOLTZ
 from jax_dsmc.grid import n_cartesian, num_cells
-from jax_dsmc.mesh import cut
+from jax_dsmc.mesh import cut, flight
 from jax_dsmc.mesh import levelset as levelset_mod
 from jax_dsmc.mesh.types import AnalyticBody
 from jax_dsmc.state import FlowParams, lane_capacity
@@ -868,6 +868,16 @@ def _backwards(
     return tuple(_column(dev, r) for r in range(2))
 
 
+def _flight_reference(cfg, m, reference):
+    if cfg.get("level_flight"):
+        if not cfg.get("level_map") or reference is not None:
+            raise ValueError("level_flight requires level_map and supplies its own reference")
+        reference = flight.Index(jnp.arange(m, dtype=jnp.int32))
+    if cfg.get("level_map") and not (cfg.get("hit_map") and cfg.get("map_wall_partners")):
+        raise ValueError("level_map needs hit_map and map_wall_partners")
+    return reference
+
+
 def _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim):
     """The :class:`ensemble_device.HitMap` of the drag backward (``hit_map: true``): each
     slot's body distance (:func:`shape.local_distances`) and per value column the reward of
@@ -885,7 +895,7 @@ def _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim
             raise ValueError("circle_hit_map requires nominal fully diffuse circle_long")
         c = F.CASES[cfg["case"]]
         circle = AnalyticBody(jnp.asarray(c["centre"]), jnp.float64(c["radius"]))
-    if cfg.get("silhouette_band", 0.0) and circle is None:
+    if cfg.get("silhouette_band", 0.0) and circle is None and not cfg.get("level_map"):
         # (the membership term reads the collision increments only: valid under the map)
         raise ValueError("hit_map is not wired for the silhouette term")
     body_row = tally_cot.momentum[2 * dim]
@@ -900,7 +910,33 @@ def _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim
         timing = -shape.next_move_weights(jump)[:, None] * body_row[None, :] / (band * dt)
         threshold = (1.0 - band) * float(dt)
     cot = jnp.stack((cot, timing), axis=-1)
-    dist = shape.local_distances(rec, grid, *sided)
+    if cfg.get("level_map"):
+        mesh = sided[0]
+        if mesh.kind != "levelset" or circle is not None or threshold is None:
+            raise ValueError("level_map requires level-set geometry and next-move timing")
+        if cfg["acc"] not in (0.0, 1.0) or cfg.get("boundary") != "free":
+            raise ValueError("level_map supports free boxes with specular or fully diffuse walls")
+        temp = wall.temp if wall.temp.ndim == 1 else wall.temp[:, 0]
+        mean = None if not cfg["acc"] else jnp.sqrt(jnp.pi * K_BOLTZ * temp[2 * dim] / (2 * mass))
+        radius = jnp.minimum(
+            mesh.body.reach, 2 * jnp.min((grid.hi - grid.lo) / jnp.asarray(grid.n))
+        )
+        circle = flight.Surface(
+            mesh.body,
+            levelset_mod.free_path(mesh.body),
+            grid.lo,
+            grid.hi,
+            dt,
+            cot,
+            mass,
+            threshold,
+            radius,
+            mean,
+        )
+        # The exact map uses the coefficient bounds instead of slot distances.
+        dist = jnp.zeros((len(steps), 1), jnp.float32)
+    else:
+        dist = shape.local_distances(rec, grid, *sided)
     return ensemble_device.HitMap(dist, cot, float(dt), wall, float(mass), threshold, circle)
 
 
@@ -1105,6 +1141,8 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
     objective's own terms from the one forward and ONE multi-column backward
     (:func:`_objective_shape_terms`): ``all_terms`` and ``setup["volume"]`` become dicts
     by objective name, ``info["objective_values"]`` their windowed values."""
+    if objectives and (cfg.get("level_map") or cfg.get("level_flight")):
+        raise ValueError("level-set hit mapping requires a single momentum objective")
     if reference is not None and objectives:
         raise ValueError("reference requires a single objective")
     value0 = nominal(cfg, parameter)
@@ -1185,6 +1223,7 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
     # values): lam jumps across v . n = 0 there (about to hit / just left)
     sided = (mesh, s["faces"]) if cfg.get("backward_normals", False) else None
     hit_map = None
+    reference = _flight_reference(cfg, m, reference)
     if cfg.get("hit_map", False):
         hit_map = _hit_map(
             {**cfg, "timing_band": band_setting},
@@ -1249,6 +1288,7 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
         # epsilon = 0 above: only the slots with a body hit have a geometry-dependent
         # post-move state, so the grad-lambda fits run there only (shape.gradient)
         hit_fits=True,
+        compact_frame=cfg.get("compact_frame", False),
         batch=int(cfg.get("shape_batch", 1)),
         reward_weight=weight,
     )
@@ -1386,6 +1426,7 @@ def _objective_shape_terms(
             membership_band=float(cfg.get("membership_band", 0.0)),
             order_form=cfg.get("order_form", "fit"), species=sp,
             value_class=cfg.get("value_class", "none"), hit_fits=True,
+            compact_frame=cfg.get("compact_frame", False),
             batch=int(cfg.get("shape_batch", 1)), reward_weight=weight,
         )  # fmt: skip
         volumes[name] = _volume_term(dev, rec, grid, mesh)

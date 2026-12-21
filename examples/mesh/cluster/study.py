@@ -1936,6 +1936,48 @@ _DIFFUSE_TRANSFER = (
 _LOW_TRANSFER = (("dense", "c10_spec_M3_kn02"), ("slow", "c10_spec_M032"))
 
 
+def _walltrace_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Use fresh adjoint labels within the existing departure FD ensemble."""
+    del gpus_per_node
+    return {
+        f"{gate}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/reference_gate.py --gate {gate} "
+            f"--modes mapped_flight --signed-study --transfer --order-probe --trace-source "
+            f"--seeds {a} {a + 4}"
+        )
+        for gate, first, size in (("c10_diff_M3_kn02", 1088, 64), ("c10_hot_m2", 1056, 32))
+        for a in range(first, first + size, 4)
+    }
+
+
+def _walllevel_jobs(gpus_per_node: int, *, fd=False) -> dict[str, str]:
+    """Compare geometry and flight on the same three frozen 3D surfaces."""
+    del gpus_per_node
+    modes, n, size = (("fd",), 24, 4) if fd else (("plane", "surface", "flight"), 4, 2)
+    return {
+        f"{label}_{mode}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py {label} {mode} "
+            f"--seeds {a} {a + size}"
+        )
+        for label in ("sphere", "drag", "ldfl")
+        for mode in modes
+        for a in range(2560, 2560 + n, size)
+    }
+
+
+def _wallswitch_jobs(gpus_per_node: int, *, fd=False) -> dict[str, str]:
+    """Independent subsonic disk histories with common segmentation."""
+    del gpus_per_node
+    kind, n, size = ("fd", 384, 8) if fd else ("adj", 32, 2)
+    return {
+        f"slow_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/slow_switch.py {kind} "
+            f"--seeds {a} {a + size}"
+        )
+        for a in range(2048, 2048 + n, size)
+    }
+
+
 def _walldepart_jobs(gpus_per_node: int, *, fd=False) -> dict[str, str]:
     """Independent seeds with paired slot, departure and replacement estimates."""
     del gpus_per_node
@@ -2706,6 +2748,11 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "walltrace": _walltrace_jobs,
+    "walllevel": _walllevel_jobs,
+    "walllevelfd": lambda n: _walllevel_jobs(n, fd=True),
+    "wallswitch": _wallswitch_jobs,
+    "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),
     "walldepart": _walldepart_jobs,
     "walldepartfd": lambda n: _walldepart_jobs(n, fd=True),
     "wallsigned": _wallsigned_jobs,

@@ -103,12 +103,12 @@ def pushed(state, body):
     return dataclasses.replace(state, x=x, alive=state.alive & ~inside)
 
 
-def segment(carry, obj, key, step0, steps):
+def segment(carry, obj, key, step0, steps, *, remap=None):
     """``steps`` steps from absolute step ``step0``: ``(state, cstate)`` and the per-step
     momentum tallies on the body, ``f64[steps, D]``."""
     common, static, capacity = obj
     common = (*common[:3], key, *common[4:])
-    state = pushed(carry[0], common[7].body)
+    state = (pushed if remap is None else remap)(carry[0], common[7].body)
     run = dataclasses.replace(static, n_steps=steps)
     (state, cstate), aux, run = EM._run_grown(state, carry[1], common, run, capacity, step0, False)
     EM._check(aux[1])

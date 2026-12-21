@@ -127,6 +127,46 @@ def _check_focus_and_scale(log, cmd, env, root):
 
     _check_signed_adjoint(log, cmd, env, root)
     _check_departure(log, cmd, env, root)
+    _check_switch(log, cmd, env, root)
+    _check_transfer_jobs(log, cmd, env, root)
+
+
+def _check_transfer_jobs(log, cmd, env, root):
+    start = len(log.read_text().splitlines())
+    groups = ("walltrace", "walllevel", "walllevelfd")
+    subprocess.run([*cmd[:2], *groups], env=env, cwd=root, check=True)
+    batch = log.read_text().splitlines()[start:]
+    assert len(batch) == 60
+    for group in groups:
+        for name, command in jobs(group).items():
+            (req,) = [r for r in batch if f"--job-name={group}_{name} " in r]
+            assert f"CMD={command}," in req
+            gb = "1g.24gb" if group == "walllevelfd" else "2g.48gb"
+            assert f"--gres=gpu:rtx_pro_6000_{gb}:1 " in req
+            if group == "walltrace":
+                assert "--trace-source" in command and "--order-probe" in command
+                a, b = map(int, command.split("--seeds ")[1].split())
+                n = 64 if "M3_kn02" in command else 32
+                assert 1024 + n <= a < b <= 1024 + 2 * n
+
+
+def _check_switch(log, cmd, env, root):
+    start = len(log.read_text().splitlines())
+    subprocess.run([*cmd[:2], "wallswitch", "wallswitchfd"], env=env, cwd=root, check=True)
+    batch = log.read_text().splitlines()[start:]
+    assert len(batch) == 64
+    for group, gb, arm, n in [
+        ("wallswitch", "2g.48gb", "adj", 32),
+        ("wallswitchfd", "1g.24gb", "fd", 384),
+    ]:
+        ids = []
+        for name, command in jobs(group).items():
+            (request,) = [r for r in batch if f"--job-name={group}_{name} " in r]
+            assert f"--gres=gpu:rtx_pro_6000_{gb}:1 " in request
+            assert f"CMD={command}," in request
+            assert f"slow_switch.py {arm} --seeds" in command
+            ids.extend(range(*map(int, command.split("--seeds ")[1].split())))
+        assert sorted(ids) == list(range(2048, 2048 + n))
 
 
 def _check_departure(log, cmd, env, root):
@@ -331,7 +371,7 @@ def test_slope_replays_share_mode_weights_and_direction_controls(tmp_path, monke
     monkeypatch.setattr(
         driver.gates,
         "terms_row",
-        lambda cfg, c, t, s: ({k: {"pathwise_x": v} for k, v in t.items()}, 0.0),
+        lambda cfg, c, t, s: ({k: {"pathwise_x": v, "order_alt": 0.0} for k, v in t.items()}, 0.0),
     )
     calls = []
 
@@ -407,9 +447,9 @@ def test_slope_replays_share_mode_weights_and_direction_controls(tmp_path, monke
     (path,) = (tmp_path / "matched_plane").glob("reference_c10_spec_M032_h1000*")
     assert json.loads(path.read_text())["gate"] == "c10_spec_M032_h1000"
     variants = driver.slope_variants()
+    assert variants["wf_weight_along"] == driver.shape.WEIGHTED_ALONG
     assert variants["wf_weight"][:7] == variants["wf_guarded"][:7]
     assert variants["wf_weight"][7] == variants["wf_guarded"][7] + ":weight_ridge"
-    assert variants["wf_weight_along"][2] is True
     for name, source in (("wf_weight", "split_wall"), ("wf_weight_along", "wall")):
         own = variants[name]
         assert variants[name + "_wall"] == (*own[:2], source, *own[3:])
@@ -417,7 +457,38 @@ def test_slope_replays_share_mode_weights_and_direction_controls(tmp_path, monke
     _check_transfer_batches(driver, monkeypatch, tmp_path, calls)
 
 
+def _check_trace_source(driver, monkeypatch, tmp_path, calls):
+    import importlib  # noqa: PLC0415
+
+    calls.clear()
+    monkeypatch.setattr(importlib.import_module("order_probe"), "finish", lambda *a: {})
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "gate",
+            "--gate",
+            "c10_diff_M3_kn02",
+            "--transfer",
+            "--modes",
+            "mapped_flight",
+            "--seeds",
+            "1088",
+            "1089",
+            "--signed-study",
+            "--order-probe",
+            "--trace-source",
+            "--out",
+            str(tmp_path),
+        ],
+    )
+    driver.main()
+    assert calls == [[(("wf_weight_along", *driver.shape.TRACE_SOURCES), 8)]]
+    assert len(list((tmp_path / "trace_source/signed_adj/matched_plane").glob("*.jsonl"))) == 1
+
+
 def _check_transfer_batches(driver, monkeypatch, tmp_path, calls):
+    _check_trace_source(driver, monkeypatch, tmp_path, calls)
     calls.clear()
     monkeypatch.setattr(
         sys,
@@ -638,3 +709,18 @@ def test_diffuse_totals_select_sided_order_even_with_wall_source():
     assert set(report.totals(row, "radius").values()) == {18.0}
     row["diffuse"] = False
     assert report.totals(row, "radius")["wf_weight_along"] == 56.0
+
+
+def test_weighted_profile_selection(monkeypatch):
+    from jax_dsmc import shape  # noqa: PLC0415
+
+    def trace(**kw):
+        assert kw["estimators"] == (shape.WEIGHTED_ALONG,)
+        assert kw["compact_frame"] and kw["lam_timing"] == 7
+        return (11,)
+
+    monkeypatch.setattr(shape, "_gradient", trace)
+    monkeypatch.delitem(shape.VARIANTS, "wf_weight_along", raising=False)
+    result = shape.gradient_variants(7, names=("wf_weight_along",), compact_frame=True)
+    assert result == {"wf_weight_along": 11}
+    assert "wf_weight_along" not in shape.VARIANTS

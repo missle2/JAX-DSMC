@@ -1,0 +1,201 @@
+"""Frozen 3D geometry checks with matched nominal captures and switched FDs."""
+
+import argparse
+import dataclasses
+import json
+from pathlib import Path
+import time
+from unittest.mock import patch
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+from examples import ensemble_mesh as em
+from examples.mesh import optimize
+from jax_dsmc import ensemble_backward
+from jax_dsmc.mesh import levelset as ls
+from pulse_fd import pushed
+
+OUT = Path("examples/mesh/results/fitgate/level")
+FILES = Path(__file__).with_name("level_bodies.npz")
+MODES = ("plane", "surface", "flight")
+CASES = ("sphere", "drag", "ldfl")
+
+
+def configure(label, mode, smoke):
+    with np.load(FILES) as data:
+        coef = data[label]
+        cfg = {**em.default_config(), **json.loads(str(data["config"]))}
+    cfg.update(
+        objective="lift_drag" if label == "ldfl" else "drag",
+        fnum_scale=2.0,
+        restart_steps=0,
+        hit_map=True,
+        map_wall_partners=True,
+        order_form="wall",
+        compact_frame=True,
+        level_map=mode != "plane",
+        level_flight=mode == "flight",
+        shape_batch=1,
+    )
+    origin, shape = ls.grid_for_box([-5.0, -2.0, -2.0], [5.0, 2.0, 2.0], 0.1)
+    assert coef.shape == shape
+    body = ls.LevelSet(jnp.asarray(coef), jnp.asarray(origin), 0.1, n_sample=16)
+    if smoke:
+        em.F.CASES[cfg["case"]] = {**em.F.CASES[cfg["case"]], "n": (20, 8, 8)}
+        cfg.update(warmup=185, steps=8, window=5, timing_band=2.0, fnum_scale=32.0, a_max=64)
+    return cfg, body
+
+
+def directions(body):
+    x = ls.knots(body).reshape((*body.coef.shape, 3))
+    return {
+        "expand": -jnp.ones_like(body.coef),
+        "stretch": (x[..., 1] ** 2 + x[..., 2] ** 2 - 2 * x[..., 0] ** 2) / (1 + (x * x).sum(-1)),
+        "bend": jnp.tanh(x[..., 1] * 2) * jnp.tanh(x[..., 0] * 2),
+    }
+
+
+def adj(cfg, body, key):
+    terms, info, setup = em.shape_terms(
+        cfg, key, body, "radius", 32, cfg["timing_band"], ("wf_weight_along",)
+    )
+    t = terms["wf_weight_along"]
+    grad = optimize.seed_gradient(t, setup["volume"])
+    assert np.isfinite(grad).all() and not info["stuck"]
+    weights = directions(body)
+    values = {k: float(jnp.sum(grad * w)) for k, w in weights.items()}
+    parts = {
+        k: {
+            n: float(jnp.sum(w * a))
+            for n, a in (
+                ("x", t.pathwise_x),
+                ("v", t.pathwise_v),
+                ("order", t.order),
+                ("volume", setup["volume"]),
+            )
+        }
+        for k, w in weights.items()
+    }
+    return dict(**info, values=values, parts=parts), np.asarray(grad)
+
+
+def remap_majorants(old, new, state):
+    """Transfer NTC bounds by Cartesian parent when split regions change."""
+    assert tuple(old.n) == tuple(new.n)
+    if not old.n_sub and not new.n_sub:
+        return state
+    if np.array_equal(old.split_of, new.split_of) and np.array_equal(
+        old.split_table, new.split_table
+    ):
+        return state
+    if np.any(np.asarray(state.remainder)):
+        raise ValueError("split-cell transfer requires stochastic rounding")
+    n = int(np.prod(old.n))
+    parent = state.vremax[:n]
+    if old.n_sub:
+        extra = jnp.where(old.volume[n:, None, None] > 0, state.vremax[n:], 0)
+        parent = parent.at[old.sub_parent].max(extra)
+    bound = jnp.concatenate((parent, parent[new.sub_parent])) if new.n_sub else parent
+    return dataclasses.replace(state, vremax=bound, remainder=jnp.zeros_like(bound))
+
+
+def fd(cfg, body, key):
+    # A single nominal warmup. Preserve the Cartesian collision state and push
+    # newly covered particles onto the perturbed surface at the capture boundary.
+    initial = []
+    original = em._warm_up
+    layouts = []
+
+    def save(*args):
+        out = original(*args)
+        initial.append(out[0])
+        layouts.append(args[3][0])
+        return out
+
+    def objective(b):
+        _, _, diag, _, t, setup = em.forward(cfg, "radius", 1.0, key, False, b)
+        em._check(diag)
+        assert int(diag.surface_stuck.sum()) == 0
+        scale = float(setup["params"].fnum[0]) / (cfg["window"] * cfg["dt"])
+        return em.objective_value(cfg, t, 3, scale)
+
+    with patch.object(em, "_warm_up", save):
+        nominal = objective(body)
+    ((state, cstate),) = initial
+
+    def restart(cfg, fresh, collision, common, static, *args):
+        mesh = common[-1]
+        new = pushed(state, mesh.body)
+        # Continue Newton only if the first two steps left particles covered.
+        for _ in range(2):
+            if int(new.alive.sum()) == int(state.alive.sum()):
+                break
+            new = pushed(dataclasses.replace(new, alive=state.alive), mesh.body)
+        assert int(new.alive.sum()) == int(state.alive.sum())
+        assert bool((~new.alive | jnp.isfinite(new.x).all(axis=1)).all())
+        layouts.append(common[0])
+        adapted = remap_majorants(layouts[0], common[0], cstate)
+        assert adapted.vremax.shape == collision.vremax.shape
+        return (new, adapted), static, []
+
+    values = {}
+    endpoints = {}
+    with patch.object(em, "_warm_up", restart):
+        for name, w in directions(body).items():
+            for h in (0.02, 0.01):
+                pair = [
+                    objective(dataclasses.replace(body, coef=body.coef + d * w)) for d in (h, -h)
+                ]
+                values[f"{name}_{h}"] = (pair[0] - pair[1]) / (2 * h)
+                endpoints[f"{name}_{h}"] = pair
+                print(name, h, pair, flush=True)
+    return dict(
+        objective=nominal,
+        values=values,
+        endpoints=endpoints,
+        split_cells=[int(grid.split_table.shape[0]) for grid in layouts],
+    )
+
+
+def run(args):
+    cfg, body = configure(args.case, args.mode, args.smoke)
+    ensemble_backward.configure("virtual", 4, 8, "staged", ensemble_backward.CELL_BASIS)
+    prefix = f"{args.case}_{args.mode}"
+    dest = args.out / ("smoke" if args.smoke else "study")
+    dest.mkdir(parents=True, exist_ok=True)
+    for seed in range(*args.seeds):
+        path = dest / f"{prefix}_{seed}.json"
+        if path.exists():
+            continue
+        key = jax.random.key(seed + 32)
+        start = time.perf_counter()
+        if args.mode == "fd":
+            row = fd(cfg, body, key)
+        else:
+            row, g = adj(cfg, body, key)
+            np.save(path.with_suffix(".npy"), g)
+        stats = jax.devices()[0].memory_stats() or {}
+        row.update(
+            seed=seed,
+            case=args.case,
+            mode=args.mode,
+            seconds=time.perf_counter() - start,
+            peak_bytes=stats.get("peak_bytes_in_use"),
+            steps=cfg["steps"],
+            fnum_scale=cfg["fnum_scale"],
+        )
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(row, allow_nan=False, indent=2))
+        tmp.replace(path)
+        print(prefix, seed, row["objective"], row["values"], row["seconds"], flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("case", choices=CASES)
+    parser.add_argument("mode", choices=(*MODES, "fd"))
+    parser.add_argument("--seeds", type=int, nargs=2, required=True)
+    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--smoke", action="store_true")
+    run(parser.parse_args())

@@ -21,12 +21,12 @@ def indexed(records):
     return result
 
 
-def estimates(adj, c):
-    result = {k: {} for k in NAMES}
+def estimates(adj, c, names=NAMES):
+    result = {k: {} for k in names}
     for seed, r in adj.items():
         base = r["controls"][c]["terms"][fit]
         t = totals(r, c)
-        for k in NAMES:
+        for k in names:
             z = r["controls"][c]["terms"][k]
             for key in base:
                 if key != "pathwise_x":
@@ -36,10 +36,12 @@ def estimates(adj, c):
     return result
 
 
-def read(folder, g, smoke):
+def read(folder, g, smoke, trace=False):
+    names = (fit, "trace_stay", "trace_local", "trace_arrival") if trace else NAMES
+    data = folder / ("trace_source" if trace else "departure")
     path = folder / "departure"
     a = indexed(
-        rows(path / "signed_adj" / "matched_plane", f"reference_{g}*_mapped_flight_s*.jsonl", smoke)
+        rows(data / "signed_adj" / "matched_plane", f"reference_{g}*_mapped_flight_s*.jsonl", smoke)
     )
     f = indexed(rows(path / "matched", f"reffd_{g}*ladder_s*.jsonl", smoke))
     assert all(r["gate"] == g and r["stuck"] == 0 for r in a.values())
@@ -48,7 +50,7 @@ def read(folder, g, smoke):
         if not a:
             raise ValueError(f"missing smoke data for {g}")
         for c in CONTROLS:
-            v = estimates(a, c)
+            v = estimates(a, c, names)
             for i in a:
                 print(
                     g,
@@ -57,18 +59,30 @@ def read(folder, g, smoke):
                     "baseline",
                     v[fit][i],
                     "changes",
-                    [v[k][i] - v[fit][i] for k in NAMES[1:]],
+                    [v[k][i] - v[fit][i] for k in names[1:]],
                 )
                 if g == "c25_diff_m2":
-                    assert v["departure"][i] == v["departure_replace"][i] == v[fit][i]
+                    assert all(v[k][i] == v[fit][i] for k in names[1:] if k != "departure_full")
         return
     n, m, old_count = CASES[g]
     old = indexed(rows(folder / "matched", f"reffd_{g}_shape_ladder_s*.jsonl", False))
-    for records, start, size in [(a, 1024, n), (f, 1024, m), (old, 512, old_count)]:
+    for records, start, size in [
+        (a, 1024 + (n if trace else 0), n),
+        (f, 1024, m),
+        (old, 512, old_count),
+    ]:
         if set(records) != set(range(start, start + size)):
             raise ValueError(f"{g} expected {size} seeds from {start}, found {len(records)}")
     for c in CONTROLS:
-        v = estimates(a, c)
+        v = estimates(a, c, names)
+        if trace:
+            for label, left, right in [
+                ("stayers", "trace_stay", fit),
+                ("crossings", "trace_local", "trace_stay"),
+                ("arrival minus impact", "trace_arrival", "trace_local"),
+            ]:
+                delta, se = gap(v[left], v[right])
+                print(g, c, label, "shift, paired SE", round(delta, 6), round(se, 6))
         for h in (0.05, 0.025):
             field = f"{c}_{h}"
             targeted = c in ("radius", "mode2", "bump_nose")
@@ -105,16 +119,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=root)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--trace-source", action="store_true")
     args = parser.parse_args()
     cases = [*CASES, "c25_diff_m2"] if args.smoke else CASES
-    table = [r for g in cases for r in read(args.root, g, args.smoke)]
+    table = [r for g in cases for r in read(args.root, g, args.smoke, args.trace_source)]
     if table:
-        with (args.root / "departure" / "comparison.csv").open("w") as fp:
+        folder = "trace_source" if args.trace_source else "departure"
+        with (args.root / folder / "comparison.csv").open("w") as fp:
             writer = csv.DictWriter(fp, fieldnames=table[0])
             writer.writeheader()
             writer.writerows(table)
         for r in table:
-            if r["variant"] == "departure_replace" and r["source"] != "pooled":
+            if (
+                r["variant"] == ("trace_local" if args.trace_source else "departure_replace")
+                and r["source"] != "pooled"
+            ):
                 print(
                     r["gate"],
                     r["control"],
