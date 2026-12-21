@@ -73,7 +73,7 @@ from jax_dsmc.mesh import levelset as levelset_mod
 from jax_dsmc.mesh import surface as surface_mod
 from jax_dsmc.mesh.types import Mesh
 from jax_dsmc.rng import STAGE_MOVE, key_for
-from jax_dsmc.sampling import log_diffuse_density
+from jax_dsmc.sampling import log_diffuse_density, thermal_speed
 from jax_dsmc.wall_adjoint import RecordEvents, SplitEvents, as_split, lane_slots, particle_sum
 
 jax.config.update("jax_enable_x64", True)
@@ -988,7 +988,20 @@ def wall_value(x_w, n, u, key, value, wall, mass, cot):
     return lam + jnp.where(inward, tally, 0.0)
 
 
-def _wall_increment(v0, key, x_w, n, cot, partner, value, wall, mass, weight, partner_value=None):
+def _wall_increment(
+    v0,
+    key,
+    x_w,
+    n,
+    cot,
+    partner,
+    value,
+    wall,
+    mass,
+    weight,
+    partner_value=None,
+    tagged_value=None,
+):
     """``f64[L]``: ``c(v0) = dt L* lam`` at the hit points under :func:`wall_value` for the
     hit particle (its own pre- and post-collision values), the partners' values from the
     field at their own states.  ``partner = (x_j, v_j, normal_j, lam_j, u_chi, u_eps,
@@ -1006,8 +1019,10 @@ def _wall_increment(v0, key, x_w, n, cot, partner, value, wall, mass, weight, pa
     )
     k_post, k_pre = jax.random.split(key)
     value_r, value_1 = value
-    lam_i_post = wall_value(xw_r, n_r, vi_post, k_post, value_r, wall, mass, cot_r)
-    lam_i_pre = wall_value(x_w, n, v0, k_pre, value_1, wall, mass, cot)
+    if tagged_value is None:
+        tagged_value = wall_value
+    lam_i_post = tagged_value(xw_r, n_r, vi_post, k_post, value_r, wall, mass, cot_r)
+    lam_i_pre = tagged_value(x_w, n, v0, k_pre, value_1, wall, mass, cot)
     if partner_value is None:
         partner_value = value_r
     lam_j_post = partner_value(x=x_j, v=vj_post, normal=normal_j)
@@ -1056,8 +1071,28 @@ def _step_field(rec_k, lam_k, setup, scale):
     return field, basis, normals, (ids, cell, rank, count), per_particle / rec_k.sigma
 
 
-def order_jump_wall(events, survivors, rec_k, lam_k, setup, scale, chunk, species, cot_momentum,
-                    key):  # fmt: skip
+def departure_weight(volume, dx, transverse, sigma_dt):
+    """Ramp from zero to one as thermal travel spans half to all of a cut strip.
+
+    Experimental, square 2-D cells only. Volume per face area estimates gas depth.
+    """
+    depth = volume / (dx * transverse)
+    ratio = sigma_dt / jnp.where(depth > 0, depth, 1.0)
+    return jnp.where((depth > 0) & (depth < dx), jnp.clip(2 * ratio - 1, 0, 1), 0.0)
+
+
+def _partner_ids(ids, c, count, rank, other, key, p):
+    """Exclude the tagged slot only if it belongs to the sampled population."""
+    cnt = jnp.maximum(count[c], 2)[:, None]
+    size = cnt - (~other[:, None]).astype(cnt.dtype)
+    u = jax.random.randint(key, (len(c), p), 0, size)
+    col = jnp.where(other[:, None], u, (rank[:, None] + 1 + u) % cnt)
+    return ids[c[:, None], col].reshape(-1)
+
+
+def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with the two probes
+    events, survivors, rec_k, lam_k, setup, scale, chunk, species, cot_momentum, key, *, probe=None,
+):  # fmt: skip
     """:func:`order_jump` with the collision increment evaluated at the hit point from the
     value field the forward implies there (:func:`wall_value`), and that increment at the
     re-emitted velocity: ``(J f64[N], c_out f64[N], hit bool[N])``, zero off the hits.
@@ -1071,11 +1106,16 @@ def order_jump_wall(events, survivors, rec_k, lam_k, setup, scale, chunk, specie
     at M 3 Kn 0.2, scratch/fitgate/order_closure.py).  ``c(v) = dt L* lam`` is the virtual
     pull-back's own -- its per-cell split field (:data:`ensemble_backward.VIRTUAL_BASIS`,
     the slots' nearest surface normals) fitted to ``lam_k``, :data:`ORDER_PARTNERS`
-    partners of the hit's cell, the cell's attempts per particle over its majorant -- with
+    partners of the post-move cell, its attempts per particle over its majorant -- with
     common partner and scattering draws for ``v_in`` and ``v_out``.  ``cot_momentum``
     (``n_surf, 3``) are the objective's momentum weights of the next move's tallies (a hit's
     reward is linear in its momentum transfer), ``species`` the collisions'
-    :class:`jax_dsmc.collide.vss.SpeciesParams`."""
+    :class:`jax_dsmc.collide.vss.SpeciesParams`.
+
+    Experimental probe mode returns the outgoing increment, thermal gate and
+    crossing mask instead. "impact" evaluates the immediate wall law in the
+    impact cell. "endpoint" evaluates the next-move map in the arrival cell.
+    The ordinary wall jump and its use by other estimators stay unchanged."""
     dim = rec_k.x.shape[1]
     split = as_split(events)
     head = split.head
@@ -1089,19 +1129,26 @@ def order_jump_wall(events, survivors, rec_k, lam_k, setup, scale, chunk, specie
     n_slots = rec_k.x.shape[0]
     field, basis, normals, (ids, cell, rank, count), rate = _step_field(rec_k, lam_k, setup, scale)
     c = jnp.minimum(cell[q], count.shape[0] - 1)
+    if probe:
+        model = setup["map"]
+        grid = model["grid"]
+        if dim != 2 or setup.get("wall_hit_dist") is None or not grid.volume.shape[0]:
+            raise ValueError("departure needs a mapped 2D cut-cell run")
+        origin = collision_cell(x_w, grid)
+        cross = origin != c
+        if probe == "impact":
+            c = origin
     weight = jnp.where(count[c] >= 2, rate[c], 0.0)
     k_j, k_chi, k_eps, k_in, k_out = jax.random.split(key, 5)
     n_q, p = q.shape[0], ORDER_PARTNERS
-    cnt = jnp.maximum(count[c], 2)[:, None]
-    # a partner among the OTHER members of the hit's cell (the virtual pull-back's draw)
-    u = jax.random.randint(k_j, (n_q, p), 0, cnt - 1)
-    j = ids[c[:, None], (rank[q][:, None] + 1 + u) % cnt].reshape(-1)
+    other = cross if probe == "impact" else jnp.zeros_like(c, dtype=bool)
+    j = _partner_ids(ids, c, count, rank[q], other, k_j, p)
     c_r = jnp.repeat(c, p)
     on = functools.partial(_field_value, field, basis, scale, chunk)
     value = (functools.partial(on, c_r), functools.partial(on, c))
     x_j, v_j, normal_j = rec_k.x[j], rec_k.v[j], normals[j]
-    # The hit particle already goes through wall_value. Only its partner
-    # needs the next-move map, both before and after scattering.
+    # Map partners before and after scattering. The tagged state is
+    # normally priced at the wall, except in the endpoint probe.
     partner_value = value[0]
     dist = setup.get("wall_hit_dist")
     if dist is not None:
@@ -1141,6 +1188,58 @@ def order_jump_wall(events, survivors, rec_k, lam_k, setup, scale, chunk, specie
         partner_value=partner_value,
         wall=setup["map"]["wall"], mass=setup["map"]["mass"], weight=weight,
     )  # fmt: skip
+    if probe:
+        # Use the same draws, partner map and wall model as the original query.
+        # For the endpoint the tagged post-scatter state can fly into the wall
+        # on its next move, just like a partner. Do not force an immediate hit.
+        if probe == "endpoint":
+
+            def endpoint(x, v, normal, rng, query, wall, mass, cot):
+                rep = x.shape[0] // n_q
+                return ensemble_device.mapped_query(
+                    field,
+                    jnp.repeat(c, rep),
+                    x,
+                    v,
+                    normal,
+                    scale,
+                    0,
+                    basis,
+                    chunk,
+                    None,
+                    jnp.repeat(dist[q].astype(jnp.float64), rep),
+                    hit,
+                    rng,
+                )
+
+            source = inc(
+                head.v_out[0][q], k_out, x_w=rec_k.x[q], n=normals[q], tagged_value=endpoint
+            )
+        elif probe == "impact":
+            source = inc(head.v_out[0][q], k_out)
+        else:
+            raise ValueError(probe)
+        temp = model["wall"].temp[2 * dim].reshape(-1)[0]
+        travel = model["dt"] * thermal_speed(temp, model["mass"])
+        gate = departure_weight(grid.volume[origin], spacing(grid)[0], grid.transverse, travel)
+        # Only single bounces. Skip unpopulated cells and partial accommodation.
+        bounces = particle_sum(
+            (head.face >= 0).astype(jnp.int32), (split.tail.face >= 0).astype(jnp.int32), split.slot
+        )
+        valid = (
+            used
+            & cross
+            & (count[origin] >= 2)
+            & (count[cell[q]] >= 2)
+            & (model["wall"].acc[2 * dim] == 1.0)
+            & (bounces[q] == 1)
+        )
+        target = jnp.where(valid, slots, n_slots)
+
+        def scatter(y):
+            return jnp.zeros(n_slots).at[target].set(y, mode="drop")
+
+        return scatter(source), scatter(gate), scatter(jnp.ones_like(gate))
     c_in = inc(head.v_in[0][q], k_in)
     c_out = inc(head.v_out[0][q], k_out)
     target = jnp.where(used, slots, n_slots)
@@ -1259,6 +1358,28 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
             fit0["scale"], fit0["chunk"], species, wall_weight * tally_cotangent.momentum,
             jax.random.fold_in(key, 0x0DE5),
         )  # fmt: skip
+    depart = any(f["along"] in ("departure", "departure_full", "departure_replace") for f in fits)
+    if depart:
+        if not wall_order:
+            raise ValueError("departure needs wall order")
+
+        def probe(which):
+            return order_jump_wall(
+                events,
+                survivors,
+                rec_k,
+                lam_k,
+                {**setup, "npc_max": fit0["npc_max"], "wall_reference": ref, "wall_hit_dist": dist},
+                fit0["scale"],
+                fit0["chunk"],
+                species,
+                wall_weight * tally_cotangent.momentum,
+                jax.random.fold_in(key, 0x0DE5),
+                probe=which,
+            )
+
+        impact, gate, active = probe("impact")
+        endpoint, _, _ = probe("endpoint")
     cotangents = []
     projection = direction
     if any(fit["endpoint"] for fit in fits):
@@ -1297,6 +1418,11 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
                 t_k = lam_timing_k
             elif fit["along"] == "perp":
                 t_k = jnp.zeros_like(lam_timing_k)
+            elif fit["along"] in ("departure", "departure_full", "departure_replace"):
+                ref_source = coll_k if fit["along"] == "departure_replace" else endpoint
+                factor = active if fit["along"] == "departure_full" else gate
+                delta = jnp.where(factor > 0, factor * (impact - ref_source), 0.0)
+                t_k += delta / setup["map"]["dt"]
             elif fit["along"] == "wall":
                 # the hit slots' L* V from the wall form's field (order_jump_wall's c_out)
                 if not wall_order:

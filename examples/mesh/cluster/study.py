@@ -1936,6 +1936,29 @@ _DIFFUSE_TRANSFER = (
 _LOW_TRANSFER = (("dense", "c10_spec_M3_kn02"), ("slow", "c10_spec_M032"))
 
 
+def _walldepart_jobs(gpus_per_node: int, *, fd=False) -> dict[str, str]:
+    """Independent seeds with paired slot, departure and replacement estimates."""
+    del gpus_per_node
+    runs = {}
+    for name, gate, n_adj, n_fd in (
+        ("diff3", "c10_diff_M3_kn02", 64, 192),
+        ("hot10", "c10_hot_m2", 32, 128),
+    ):
+        count, size = (n_fd, 8) if fd else (n_adj, 4)
+        driver = "reference_fd.py" if fd else "reference_gate.py"
+        opts = (
+            "--signed-ladder"
+            if fd
+            else "--modes mapped_flight --signed-study --transfer --order-probe"
+        )
+        for a in range(1024, 1024 + count, size):
+            runs[f"{name}_s{a}"] = (
+                f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/{driver} --gate {gate} "
+                f"{opts} --departure --seeds {a} {a + size}"
+            )
+    return runs
+
+
 def _wallsigned_jobs(gpus_per_node: int) -> dict[str, str]:
     """New 48 GB adjoints matched to the first signed FD keys, separate from pilot data."""
     del gpus_per_node
@@ -2683,6 +2706,8 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "walldepart": _walldepart_jobs,
+    "walldepartfd": lambda n: _walldepart_jobs(n, fd=True),
     "wallsigned": _wallsigned_jobs,
     "wallsignedfd": _wallsignedfd_jobs,
     "wallpulsefd": _wallpulsefd_jobs,

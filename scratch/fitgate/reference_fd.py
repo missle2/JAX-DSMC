@@ -79,7 +79,12 @@ def main():
         action="store_true",
         help="Five full shape controls with signed endpoints at four widths",
     )
+    p.add_argument("--departure", action="store_true", help="Targeted two-width signed holdout")
     args = p.parse_args()
+    if args.departure:
+        if not args.signed_ladder or args.gate not in ("c10_diff_M3_kn02", "c10_hot_m2"):
+            p.error("--departure requires the M3 or hot M10 diffuse signed ladder")
+        args.out = args.out / "departure"
     if args.signed_ladder and (args.scale_case or args.frozen or args.weighted or args.validation):
         p.error("--signed-ladder is a standalone shape check")
     if args.signed_ladder:
@@ -99,6 +104,8 @@ def main():
         args.out = args.out / "local80"
     if args.smoke:
         cfg.update(fnum_scale=32.0, warmup=190, steps=40, window=20)
+        if args.departure and cfg["mach"] < 10:
+            cfg["warmup"] = 600
         tag += "_smoke"
         args.seeds = [args.seeds[0], args.seeds[0] + 1]
     if args.shape_only:
@@ -196,6 +203,8 @@ def main():
                     ("radius", "mode2", "mode2s", "bump_nose", "bump_side"),
                     (0.1, 0.05, 0.025, 0.0125),
                 )
+                if args.departure:
+                    steps = dict.fromkeys(("radius", "mode2", "bump_nose"), (0.05, 0.025))
                 row.update(endpoints={}, seed_start=start)
             for control, widths in steps.items():
                 for h in widths:

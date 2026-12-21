@@ -321,10 +321,12 @@ def delayed_response(short, long):
 
 def ladder(out):
     paired = {}
+    plotted = 0
     for gate, title in GATES.items():
         data = list(rows(root / "matched", f"reffd_{gate}_shape_ladder_s*.jsonl", False))
         if len(data) < 2:
             continue
+        plotted += 1
         ids = [r["seed"] for r in data]
         assert len(set(ids)) == len(ids) and all(r["gate"] == gate for r in data)
         h = [0.1, 0.05, 0.025, 0.0125]
@@ -365,6 +367,10 @@ def ladder(out):
             out / gate,
         )
 
+    if not plotted:
+        raise SystemExit(
+            "No signed FD gate has two usable rows in fitgate/matched. Check wallsignedfd (distinct from wallscalefd) and the result pull. Use --archive for pilot plots."
+        )
     if len(paired) == 2:
         delayed_response(paired["c10_spec"], paired["c10_spec_h1000"])
 

@@ -169,8 +169,21 @@ def main():
         action="store_true",
         help="Fresh signed study adjoints with compact order summaries",
     )
+    p.add_argument("--departure", action="store_true", help="Paired outgoing source probes")
     p.add_argument("--scale-case", choices=scale_cases.CASES)
     args = p.parse_args()
+    if args.departure:
+        if (
+            not (args.signed_study and args.order_probe and args.transfer)
+            or args.mixed
+            or args.wall_bins
+        ):
+            p.error("--departure requires --signed-study --order-probe --transfer")
+        if args.gate not in ("c10_diff_M3_kn02", "c10_hot_m2") and not (
+            args.smoke and args.gate == "c25_diff_m2"
+        ):
+            p.error("departure is limited to M3 diffuse, hot M10 and the M25 smoke control")
+        args.out = args.out / "departure"
     if args.order_probe:
         if not args.transfer:
             p.error("--order-probe requires --transfer")
@@ -265,6 +278,9 @@ def main():
         args.out = args.out / "local80"
     if args.smoke:
         cfg.update(fnum_scale=32.0, warmup=190 if cfg["mach"] >= 10 else 600, steps=40, window=20)
+        if args.departure and args.gate == "c25_diff_m2":
+            # Scale the full-density slot and collision allocations down for the local GPU.
+            cfg.update(a_max=256, slots=40_000)
         args.seeds = [args.seeds[0], args.seeds[0] + 1]
     if cfg["acc"] and set(args.modes) & {"map", "legacy"}:
         p.error("legacy planar map lacks diffuse silhouette support")
@@ -295,6 +311,14 @@ def main():
         args.out / f"reference_{tag}_{'-'.join(args.modes)}_s{args.seeds[0]}-{args.seeds[1]}.jsonl"
     )
     fits = FITS
+    if args.departure:
+        base = "wf_weight_along"
+        own = shape.VARIANTS[base]
+        probes = ("departure", "departure_full", "departure_replace")
+        for name in probes:
+            shape.VARIANTS[name] = (*own[:2], name, *own[3:])
+        fits = (base, *probes)
+        cfg["shape_batch"] = 1
     if args.scale_case:
         # Run only the same final batch as wallnext, with matched next-move weights.
         shape.VARIANTS.update(slope_variants())
@@ -357,6 +381,8 @@ def main():
                             inside=False,
                             fits=tuple(k for k in shape.VARIANTS if k in names),
                         )
+                    if args.departure:
+                        overrides["chunk"] = 128 if args.smoke else 1024
                     parts = original_gradient(*a, **{**kw, **overrides})
                     if bins:
                         jax.effects_barrier()
@@ -382,7 +408,7 @@ def main():
                         corrected = evaluate(label, wall_tally_weight=weight)
                 else:
                     corrected = evaluate(label, wall_tally_weight=weight)
-                if args.wall_slopes:
+                if args.wall_slopes and not args.departure:
                     # Repeat the first batch on the previous best backward
                     # and on edges to measure basis-by-backward interactions.
                     baseline = "base" if cfg["acc"] else "legacy"
@@ -463,7 +489,7 @@ def main():
                     )
             if args.order_probe:
                 truth = [
-                    controls[c]["terms"][FITS[0]]["order_alt"]
+                    controls[c]["terms"][fits[0]]["order_alt"]
                     for c in ("radius", "mode2", "mode2s")
                 ]
                 if args.signed_study:

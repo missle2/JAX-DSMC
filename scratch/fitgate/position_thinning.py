@@ -32,15 +32,27 @@ def slopes(x, v, valid, own, lam, q, u, scale, noise):
     return j.concatenate([raw, j.where(use[:, None], alt, raw), use[:, None]], 1)
 
 
-def trial(seed, count=256):
-    stem = ROOT / f"c10_spec_h1000_s{seed}"
+def trial(
+    seed, count=256, *, case="c10_spec_h1000", probe=None, nose=True, fractions=(1, 0.5, 0.25)
+):
+    stem = ROOT / f"{case}_s{seed}"
     scale = np.array(json.loads(stem.with_suffix(".json").read_text())["scale"])
     with np.load(stem.with_suffix(".npz")) as z:
         x, v, t, y, s = [z["node_" + k] for k in ("x", "v", "step", "lam", "slot")]
         q, u, h, r, n = [z["hit_" + k] for k in ("x", "v", "step", "slot", "normal")]
+        if probe is not None:
+            shifts = z["hit_dx"][:2]
+            shift = shifts[0]
     assert np.all(np.diff(t) >= 0)
     rng = np.random.default_rng(seed + 118)
-    take = rng.choice(np.flatnonzero((h < 700) & (n[:, 0] < -0.9)), count, replace=False)
+    if nose is None:
+        take = rng.choice(len(h), count, replace=False)
+    else:
+        take = rng.choice(
+            np.flatnonzero((h < 700) & ((n[:, 0] < -0.9) if nose else (abs(n[:, 0]) < 0.5))),
+            count,
+            replace=False,
+        )
     pools = []
     for i in take:
         a, b = np.searchsorted(t, [h[i], h[i] + 1])
@@ -85,12 +97,18 @@ def trial(seed, count=256):
         sel = take[k : k + 16]
         batch = []
         noise = rng.normal(size=ids.shape)
-        for f in [1, 0.5, 0.25]:
+        for f in fractions:
             valid = rand < f
-            g = slopes(x[ids], vel, valid, own & valid, y[ids], q[sel], u[sel], scale, noise)
+            args = x[ids], vel, valid, own & valid, y[ids], q[sel], u[sel], scale, noise
+            g = slopes(*args) if probe is None else probe(*args, shift[sel])
             batch.append(np.column_stack([valid.sum(1), g]))
         result.append(np.stack(batch))
-    return np.concatenate(result, 1)
+    out = np.concatenate(result, 1)
+    if nose is None:
+        d = u[take, :2][:, ::-1] * [-1, 1]
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        return out, len(h), (shifts[:, take] * d).sum(2)
+    return out
 
 
 if __name__ == "__main__":

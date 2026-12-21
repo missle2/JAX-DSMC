@@ -126,6 +126,26 @@ def _check_focus_and_scale(log, cmd, env, root):
         assert len(pairs) == total
 
     _check_signed_adjoint(log, cmd, env, root)
+    _check_departure(log, cmd, env, root)
+
+
+def _check_departure(log, cmd, env, root):
+    start = len(log.read_text().splitlines())
+    subprocess.run([*cmd[:2], "walldepart", "walldepartfd"], env=env, cwd=root, check=True)
+    batch = log.read_text().splitlines()[start:]
+    assert len(batch) == 64
+    for group, gb, count in [("walldepart", "2g.48gb", 96), ("walldepartfd", "1g.24gb", 320)]:
+        pairs = set()
+        for name, command in jobs(group).items():
+            (request,) = [r for r in batch if f"--job-name={group}_{name} " in r]
+            assert f"--gres=gpu:rtx_pro_6000_{gb}:1 " in request
+            assert f"CMD={command}," in request
+            assert "--departure" in command
+            gate = command.split("--gate ")[1].split()[0]
+            lo, hi = map(int, command.split("--seeds ")[1].split())
+            assert lo >= 1024 and gate in ("c10_diff_M3_kn02", "c10_hot_m2")
+            pairs.update((gate, i) for i in range(lo, hi))
+        assert len(pairs) == count
 
 
 def _check_signed_adjoint(log, cmd, env, root):
