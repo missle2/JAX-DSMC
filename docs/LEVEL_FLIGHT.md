@@ -1,5 +1,7 @@
 # Level-set crossing and flight transfer
 
+See the [latest results and follow-up](WALLTRACE_LEVEL_RESULTS.md) and [signed objective plots](../scratch/fitgate/figures/signed_values.pdf).
+
 These are opt-in tests of the [wall profile](ADJOINT_PROFILE.md). From the checkout root sync the code and the [frozen coefficient archive](../scratch/fitgate/level_bodies.npz), then run
 
 ```bash

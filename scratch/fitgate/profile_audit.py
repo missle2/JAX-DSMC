@@ -3,7 +3,7 @@
 from pathlib import Path
 import json
 import numpy as np
-from reference_gate import gates, slope_variants, shape
+from reference_gate import em, gates, slope_variants, shape, CONTROLS
 from reference_report import totals
 
 ROOT = Path("examples/mesh/results/fitgate")
@@ -75,7 +75,18 @@ def manifest():
         runs[gate]["reported_order"] = (
             "order_alt + order_summary.shifts.direct1" if diffuse else "order"
         )
+    disk = em.F.CASES["circle_long"]
+    assert disk["radius"] == 3.0 and list(disk["centre"]) == [5.0, 5.0]  # circle_reference
     return dict(
+        scope="2D circle_long switched drag validation, not optimizer defaults",
+        geometry={k: disk[k] for k in ("centre", "radius", "lo", "hi", "n")},
+        nominal_controls_m={key: em.nominal(c, key) for key in CONTROLS},
+        candidate=dict(
+            variant="trace_arrival",
+            gates=["c10_diff_M3_kn02", "c10_hot_m2"],
+            status="confirmation pending",
+            reported_order="order_alt + order_summary.shifts.direct1",
+        ),
         mode="mapped_flight",
         reference="circle_reference.build(flight)",
         pullback="virtual",
@@ -87,7 +98,7 @@ def manifest():
         variant="wf_weight_along",
         estimator=shape.WEIGHTED_ALONG,
         diffuse_position="post_move_slot",
-        diffuse_status="M3 unresolved. Hot M10 replacement provisional. See docs/DEPARTURE_RESULTS.md",
+        diffuse_status="Confirm trace_arrival on M3 and hot M10. See docs/WALLTRACE_LEVEL_RESULTS.md",
         wall_partners=shape.ORDER_PARTNERS,
         order_fit=shape.ORDER_FIT,
         gates=runs,

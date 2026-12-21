@@ -1,5 +1,7 @@
 # Completed signed wall derivative study
 
+See the [latest results and follow-up](WALLTRACE_LEVEL_RESULTS.md) and [signed objective plots](../scratch/fitgate/figures/signed_values.pdf).
+
 [Updated plot book](../scratch/fitgate/figures/signed_study.pdf) · [All 35 sensitivities](../scratch/fitgate/figures/sensitivity_table.md) · [Signed estimates and uncertainty by width](../scratch/fitgate/figures/signed_comparisons.csv) · [Diffuse alternatives](../scratch/fitgate/figures/wall_sources.csv) · [Subsonic pulse table](../scratch/fitgate/figures/subsonic.csv)
 
 See the [new diffuse results](DEPARTURE_RESULTS.md) on pages 12–15. The tables below describe the original cohort.

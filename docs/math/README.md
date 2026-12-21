@@ -1,5 +1,7 @@
 # docs/math
 
+For the two-dimensional disk study, use the [paper methods and configuration guide](../ADJOINT_2D.md) and [reusable LaTeX](../math/disk_methods_body.tex). The guide distinguishes the optimization runs, signed validation and exploratory diffuse correction.
+
 **Summary.**  These are the mathematical notes behind the particle-carried ensemble adjoint (the
 production gradient path of JAX-DSMC) and the level-set shape gradient built on it.  They establish:
 the adjoint of the DSMC Markov chain (wall maps, tallies, scores, and the three collision pull-backs, of

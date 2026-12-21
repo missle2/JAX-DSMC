@@ -15,6 +15,7 @@ from examples.mesh import optimize
 from jax_dsmc import ensemble_backward
 from jax_dsmc.mesh import levelset as ls
 from pulse_fd import pushed
+from level_shifts import shifts
 
 OUT = Path("examples/mesh/results/fitgate/level")
 FILES = Path(__file__).with_name("level_bodies.npz")
@@ -38,6 +39,17 @@ def configure(label, mode, smoke):
         level_flight=mode == "flight",
         shape_batch=1,
     )
+    if mode == "legacy":
+        cfg.update(
+            hit_map=False,
+            map_wall_partners=False,
+            order_form="fit",
+            compact_frame=False,
+            level_map=False,
+            level_flight=False,
+        )
+    elif mode == "tight":
+        cfg.update(level_flight=True, grazing=0.001)
     origin, shape = ls.grid_for_box([-5.0, -2.0, -2.0], [5.0, 2.0, 2.0], 0.1)
     assert coef.shape == shape
     body = ls.LevelSet(jnp.asarray(coef), jnp.asarray(origin), 0.1, n_sample=16)
@@ -57,13 +69,14 @@ def directions(body):
 
 
 def adj(cfg, body, key):
+    variant = "wf_weight_along" if cfg["hit_map"] else "along_pool_plane"
     terms, info, setup = em.shape_terms(
-        cfg, key, body, "radius", 32, cfg["timing_band"], ("wf_weight_along",)
+        cfg, key, body, "radius", 32, cfg["timing_band"], (variant,)
     )
-    t = terms["wf_weight_along"]
+    t = terms[variant]
     grad = optimize.seed_gradient(t, setup["volume"])
     assert np.isfinite(grad).all() and not info["stuck"]
-    weights = directions(body)
+    weights = {**directions(body), **shifts(np.asarray(body.coef), body.h)}
     values = {k: float(jnp.sum(grad * w)) for k, w in weights.items()}
     parts = {
         k: {
@@ -72,12 +85,20 @@ def adj(cfg, body, key):
                 ("x", t.pathwise_x),
                 ("v", t.pathwise_v),
                 ("order", t.order),
+                ("tally", t.pathwise_tally),
+                ("timing", t.timing),
+                ("score", t.score),
+                ("silhouette", t.silhouette),
                 ("volume", setup["volume"]),
             )
         }
         for k, w in weights.items()
     }
-    return dict(**info, values=values, parts=parts), np.asarray(grad)
+    for name, v in values.items():
+        np.testing.assert_allclose(v, sum(parts[name].values()), atol=1e-9, rtol=1e-8)
+    return dict(
+        **info, values=values, parts=parts, variant=variant, grazing=cfg["grazing"]
+    ), np.asarray(grad)
 
 
 def remap_majorants(old, new, state):
@@ -100,12 +121,13 @@ def remap_majorants(old, new, state):
     return dataclasses.replace(state, vremax=bound, remainder=jnp.zeros_like(bound))
 
 
-def fd(cfg, body, key):
+def fd(cfg, body, key, shift=False):
     # A single nominal warmup. Preserve the Cartesian collision state and push
     # newly covered particles onto the perturbed surface at the capture boundary.
     initial = []
     original = em._warm_up
     layouts = []
+    stuck = []
 
     def save(*args):
         out = original(*args)
@@ -116,7 +138,7 @@ def fd(cfg, body, key):
     def objective(b):
         _, _, diag, _, t, setup = em.forward(cfg, "radius", 1.0, key, False, b)
         em._check(diag)
-        assert int(diag.surface_stuck.sum()) == 0
+        stuck.append(int(diag.surface_stuck.sum()))
         scale = float(setup["params"].fnum[0]) / (cfg["window"] * cfg["dt"])
         return em.objective_value(cfg, t, 3, scale)
 
@@ -142,7 +164,8 @@ def fd(cfg, body, key):
     values = {}
     endpoints = {}
     with patch.object(em, "_warm_up", restart):
-        for name, w in directions(body).items():
+        weights = shifts(np.asarray(body.coef), body.h) if shift else directions(body)
+        for name, w in weights.items():
             for h in (0.02, 0.01):
                 pair = [
                     objective(dataclasses.replace(body, coef=body.coef + d * w)) for d in (h, -h)
@@ -154,24 +177,38 @@ def fd(cfg, body, key):
         objective=nominal,
         values=values,
         endpoints=endpoints,
+        stuck=stuck,
+        bounce_limit=em.F.K_BOUNCE,
         split_cells=[int(grid.split_table.shape[0]) for grid in layouts],
     )
 
 
 def run(args):
     cfg, body = configure(args.case, args.mode, args.smoke)
-    ensemble_backward.configure("virtual", 4, 8, "staged", ensemble_backward.CELL_BASIS)
+    basis = ensemble_backward.CELL_BASIS + (":pool1" if args.pooled else "")
+    ensemble_backward.configure("virtual", 4, 8, "staged", basis)
     prefix = f"{args.case}_{args.mode}"
-    dest = args.out / ("smoke" if args.smoke else "study")
+    if args.fnum and not args.smoke:
+        cfg["fnum_scale"] = args.fnum
+    folder = f"density_f{args.fnum:g}" if args.fnum else "study"
+    folder = ("smoke" if args.smoke else folder) + ("_pool1" if args.pooled else "")
+    dest = args.out / folder
     dest.mkdir(parents=True, exist_ok=True)
+    failed = []
     for seed in range(*args.seeds):
         path = dest / f"{prefix}_{seed}.json"
         if path.exists():
             continue
         key = jax.random.key(seed + 32)
         start = time.perf_counter()
-        if args.mode == "fd":
-            row = fd(cfg, body, key)
+        if args.mode in ("fd", "shift"):
+            with patch.object(em.F, "K_BOUNCE", args.bounces):
+                row = fd(cfg, body, key, args.mode == "shift")
+            if any(row["stuck"]):
+                print("REJECTED stuck particles", seed, row["stuck"], flush=True)
+                failed.append(seed)
+                path = dest / "rejected" / path.name
+                path.parent.mkdir(exist_ok=True)
         else:
             row, g = adj(cfg, body, key)
             np.save(path.with_suffix(".npy"), g)
@@ -184,18 +221,31 @@ def run(args):
             peak_bytes=stats.get("peak_bytes_in_use"),
             steps=cfg["steps"],
             fnum_scale=cfg["fnum_scale"],
+            backward_basis=basis,
         )
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(row, allow_nan=False, indent=2))
         tmp.replace(path)
         print(prefix, seed, row["objective"], row["values"], row["seconds"], flush=True)
 
+    if failed:
+        raise RuntimeError(f"Rejected FD histories {failed}, see rejected/")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("case", choices=CASES)
-    parser.add_argument("mode", choices=(*MODES, "fd"))
+    parser.add_argument("mode", choices=(*MODES, "fd", "shift", "legacy", "tight"))
     parser.add_argument("--seeds", type=int, nargs=2, required=True)
+    parser.add_argument("--bounces", type=int, default=em.F.K_BOUNCE)
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument(
+        "--fnum", type=float, help="fnum_scale instead of 2 (~16 / fnum particles per free cell)"
+    )
+    parser.add_argument(
+        "--pooled",
+        action="store_true",
+        help="collision backward fitted over the 27-cell block instead of the cell alone",
+    )
     parser.add_argument("--smoke", action="store_true")
     run(parser.parse_args())

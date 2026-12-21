@@ -1,0 +1,232 @@
+% Requires amsmath, amssymb and booktabs. Use \input with paths relative to the master.
+\providecommand{\diskpart}[1]{\subsection{#1}}
+\diskpart{Shape sensitivity of windowed drag}
+
+We considered a two-dimensional argon flow with three velocity components.
+The nominal body was a disk of radius $R_0=3$ m centred at $(5,5)$ m in
+$[-10,20]\times[0,10]$ m, with free-stream conditions on all four faces.
+The collision mesh comprised $60\times20$ square cells of width $\Delta x=0.5$ m.
+The forward wall was the zero contour of a cubic B-spline level set with knot
+spacing $0.0625$ m and 16 samples for the ray search. The level set was positive
+in the gas. The normal $n$ points into the gas. The Knudsen number used the
+nominal diameter of 6 m. The gas density and simulator weight were held fixed
+when perturbing the geometry.
+
+For a capture of $M$ steps, indexed from zero, the objective was the expected
+streamwise force per unit span averaged over the final $W=200$ steps,
+\[
+ J=\mathbb E\!\left[\sum_{k=0}^{M-1}a_k\sum_{i\in\mathcal H_k} r_i\right],
+ \qquad a_k=\mathbf 1_{\{M-W\le k<M\}},\qquad
+ r_i=\frac{m F_N}{W\Delta t}(v_{i,x}^--v_{i,x}^+).
+\]
+Here $\mathcal H_k$ contains the body impacts during move $k$, $m$ is the
+molecular mass, $F_N$ the simulator weight, and $-$ and $+$ denote incident
+and outgoing velocities. We differentiated a finite capture starting from a
+nominal warm state. A change in the equilibrium distribution preceding the
+capture was outside this derivative.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Wall & Mach & Kn & $\Delta t$ ($\mu$s) & Warm-up & $M$\\
+\midrule
+Specular & 0.32 & 0.5 & 250 & 2100 & 1000\\
+Specular & 3 & 0.2 & $250/3$ & 2800 & 300\\
+Specular & 10 & 0.5 & 25 & 2800 & 300\\
+Specular & 25 & 0.5 & 10 & 5000 & 300\\
+Diffuse, 273.15 K & 3 & 0.2 & $250/3$ & 2800 & 300\\
+Diffuse, 1000 K & 10 & 0.5 & 25 & 2800 & 300\\
+Diffuse, 273.15 K & 25 & 0.5 & 10 & 5000 & 300\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The free-stream temperature was 273.15 K. We set the stream speed to
+$\mathrm{Ma}\sqrt{5k_B T_\infty/(3m)}$. The symbol $h$ below denotes a
+physical displacement in metres. In particular the radial abscissa is
+$R=3\,\mathrm{m}+h$ and $dJ/d(R/R_0)=R_0\,dJ/dR$. Diffuse cases used full thermal
+accommodation. The longer subsonic capture allowed more time for transport
+from the body to affect the scoring window. We also examined a 1000-step
+Mach 10 specular capture as a separate history check.
+
+\textbf{Shape derivative.} The particle adjoint carried a value $\lambda$ and
+a delay sensitivity $T$. We replayed the recorded motion and differentiated
+the smooth parts of the wall map with fixed event identities. The contributions
+were the post-move position and velocity derivatives, the direct impact
+tally, the diffuse normal score, the hit/miss transition, the window-edge
+and collision-order corrections, and the collision-cell volume derivative.
+The following sections specify how each reconstruction entered that sum.
+
+\diskpart{Value reconstruction in the collision backward}
+
+Each reverse collision step used four substeps with velocities reconstructed
+at the corresponding boundaries of the recorded collision sequence. At each
+substep we sampled eight virtual partners per particle with VSS scattering.
+For a cell with $N_c\ge2$ live particles, $A_c$ attempted pairs and kernel
+majorant $\Sigma_c$, the contribution of each virtual sample was
+\[
+ \frac{2A_c}{N_c\Sigma_c\,4\,8}\,q_{ij}
+ \left(\widehat\lambda_i'+\widehat\lambda_j'
+             -\widehat\lambda_i-\widehat\lambda_j\right),
+\]
+where $q_{ij}$ is the collision kernel and primes denote scattered states.
+The pair was sampled within the collision cell, excluding the tagged
+particle. We evaluated both incident and both scattered values through
+the same reconstruction. A constant or collision invariant cancels in
+the four-term difference if represented consistently at all four states.
+Separate regressions and order selection need not preserve this identity.
+The same operator acts on the timing column. The accumulated per-particle
+collision increment $C_i$ already contains the step duration.
+
+\textbf{Cell polynomials.} We scaled position by $\Delta x$ and all three
+velocities by $\sqrt{k_B T_\infty/m}$. In centred coordinates the basis
+contained the constant, all five linear terms, the two spatial squares,
+the six velocity quadratics and the ten velocity cubics. Its cumulative
+sizes were $1,6,14,24$. Near the wall we formed separate fits for the two
+signs of velocity relative to the cell mean normal, with an all-particle
+fallback. The latter applied when no relevant normal or no side data were
+available, or when the length of the average of the nonzero unit normals
+was below 0.9. Both wall laws used this split.
+
+\textbf{Imminent impacts.} For the value entering move $k+1$, we excluded
+nodes predicted to hit during that move from the polynomial fit while
+retaining the cell population for rates and partner sampling. The same test
+was applied to virtual queries. We used the local tangent plane for specular
+queries and a circle intersection for diffuse queries. For a predicted
+impact at time $\tau$ and position $x_w$, we formed the outgoing velocity
+$v^+$ by reflection or a thermal draw. With $u^+$ its in-plane part, we
+evaluated the outgoing residual at the equivalent starting point
+$x_w-\tau u^+$ and added the next move's impact reward. We used the same
+rule for partner queries in the wall collision calculation. The last
+collision has no subsequent reward.
+
+\textbf{Free-flight reference.} For an unmapped state we fitted
+$\lambda-B$ and restored $B$ at the query. Here $B$ is the first ballistic
+disk impulse, weighted for its predicted arrival step
+$k+\max(1,\lceil\tau_{\rm hit}/\Delta t\rceil)$. Misses and arrivals beyond
+the capture have zero reference. The impulse uses exact specular reflection
+or the diffuse mean outgoing velocity $\sqrt{\pi k_B T_w/(2m)}\,n$.
+The reference is multiplied by
+$\mathrm{clip}((4\,\mathrm m-\|x-x_c\|)/(0.5\,\mathrm m),0,1)$ with
+$x_c$ the centre. We used no collision attenuation. After mapping an
+impact, a ray leaving a convex disk cannot immediately hit it again.
+Restoring a reference at the fictitious starting point would risk counting
+a second impulse. The reference affects only the reconstruction. In particular, for a
+retained state $z$ and fit operator $\mathcal P$ we used
+\[
+ \widehat\lambda(z)=B(z)+\mathcal P[\lambda-B](z).
+\]
+For a mapped query the value was
+$a_{k+1}r+\mathcal P[\lambda-B](x_w-\tau u^+,v^+)$.
+The timing column used its own edge weight. Real trajectories and
+recorded tallies were left unchanged.
+
+\diskpart{Wall derivatives and polynomial safeguards}
+
+\textbf{Reconstruction at reflected states.} The baseline optimization
+estimator used a local quadratic fit on up to 96 neighbours. For the disk
+validation we used the eligible nodes of a $3\times3$ block around the
+post-move query. Each velocity was rotated by $Q(x)$ taking the local
+normal into a common reference normal derived from the queries in the
+cell. We excluded opposing surface patches. For a node $i$ and query $q$ the velocity test was
+$(Q_i v_i)\cdot(Q_q n_{\rm hit})>0$, while the spatial mask remained in laboratory
+coordinates, $(x_i-x_q)\cdot n_{\rm hit}\ge-\Delta x/4$. Each accepted
+node had weight
+\[
+ w_i=\prod_{a=1}^2\left[1-
+ \left|\frac{x_{i,a}-x_{q,a}}{2\Delta x}\right|^3\right]_+^3 .
+\]
+We fitted a complete polynomial through degree three in two spatial
+and three rotated velocity coordinates, including mixed terms. Its
+cumulative sizes were $1,6,21,56$. For a local polynomial $P(x,z)$ with
+$z=Q(x)v$, the laboratory derivatives were
+\[
+ g_v=Q^\top\nabla_z P,\qquad
+ g_x=\nabla_x P+\big[\partial_x(Q(x)v)\big]^\top\nabla_z P .
+\]
+The derivative of the frame accounts for curvature at fixed laboratory
+velocity. The fitted coefficients and sample selection were held fixed
+when differentiating the local polynomial.
+
+\textbf{Guards.} For either reconstruction let $p$ be the feature vector
+and $A$ its design matrix. We used
+$H=A^\top W_f A+10^{-8}s\,\mathrm{diag}(0,1,\ldots,1)$, where $W_f$
+is the diagonal matrix of node weights. The collision fit used unit
+weights and the mean diagonal of the retained unregularized matrix for
+$s$. The wall slope fit used $s=\sum_i w_i$. This avoids making a spatial
+slope penalty depend on a high velocity moment.
+We required at least $1.5$ eligible nodes per retained column and chose
+the highest admissible degree at each query with $p^\top H^{-1}p\le32$.
+For wall slopes we also required
+$\mathrm{tr}[(D p)^\top H^{-1}D p]\le32$ in scaled coordinates.
+The test applies before rotation back and the transport correction.
+Failure lowers the degree, down to a constant. These quantities measure
+extrapolation risk and need not equal the variance of a weighted ridge fit.
+
+\textbf{Along-flight correction.} Writing $u=(v_x,v_y)$, we used the
+continuous transport relation to replace only the parallel spatial slope,
+\[
+ g_x^{*}=g_x-\frac{u}{u^\top u}
+ \left(u^\top g_x+T+\frac{C}{\Delta t}\right).
+\]
+The common comparison used $C=C_i$ on the post-move particle.
+The perpendicular slope and the velocity derivative are retained.
+This is a closure for the split numerical evolution. We used a separate
+pooled, velocity-cubic value fit for the diffuse hit/miss term.
+
+\diskpart{Boundary contributions and comparison protocol}
+
+\textbf{Timing and wall law.} For a unit delay of a trajectory the
+window reward changes with weights $(a_{k+1}-a_k)/\Delta t$, smoothed
+over the ten steps ending at each edge. The timing column uses the
+corresponding arrival step, including the terminal cutoff. Across a
+first-impact step boundary the change from colliding after reflection to
+colliding before reflection gives the coefficient
+$(C^- - C^+)/\Delta t$ on the hit-time derivative. The implicit hit-time
+derivative used a grazing floor of 0.01 relative to the in-plane speed.
+
+For a specular wall we evaluated both collision increments at the wall
+using 16 common virtual partners and common scattering draws. An incoming
+wall value is the reflected continuation plus the immediate reward. This
+ties the two traces through the boundary law without forcing their collision
+increments to coincide. For diffuse reflection we retained a separate
+incoming and outgoing local quadratic intercept fit of $C_i$, with up to
+32 neighbours per side in the hit cell. On each side we replaced the
+intercept weights $a$ by $b+t(a-b)$, where $b$ is the normalized local
+weighted mean and $t$ is the largest number in $[0,1]$ giving norm at
+most one. We applied the change in the order contribution to the reported
+disk directional derivatives in postprocessing.
+
+The diffuse normal score used the continuation after the impact, since
+the sampled impulse was differentiated separately. The outgoing
+normal speed in the score denominator was floored at $0.01|v^+|$. We estimated the
+hit/miss jump on both sides of closest approach within $|\phi_{\min}|<0.03$
+m. The specular impulse tends to zero at grazing. The corresponding
+silhouette correction was disabled for specular walls. The volume term
+was $-\sum_{k,c}(\frac12\sum_{i\in c}C_{ki})\,\delta V_c/V_c$ for
+positive gas volumes. The volume derivative used $32^2$ midpoint samples
+per selected cell and a smoothing width of one quarter knot spacing.
+The $C_{ki}$ in this term are the original collision increments.
+
+\textbf{Exploratory diffuse variant.} In the Mach 3 and hot Mach 10
+comparisons we also tested $C=(1-g)C_i+gC^+_{\rm arr}$ in the parallel
+slope only. The outgoing increment was evaluated at the wall with partners
+from the particle's post-move cell. For impact-cell gas depth
+$d=V_{\rm hit}/(\Delta x\,L_z)$, where $L_z$ is the transverse thickness,
+\[
+ g=\mathrm{clip}\!\left(2\Delta t\sqrt{k_B T_w/m}/d-1,0,1\right).
+\]
+The correction required a single impact, $0<d<\Delta x$ and at least two
+particles in both impact and arrival cells. Otherwise $g=0$. The rule includes particles
+remaining in the impact cell. Confirmation of this variant is pending.
+
+\textbf{Finite differences.} Signed perturbations reused the nominal warm
+state and random key and recomputed the cut volumes. Newly covered
+particles were pushed out with two Newton steps along the level-set gradient.
+Particles still inside were removed. We compared central
+and one-sided differences at $|h|=0.10,0.05,0.025,0.0125$ m in the main
+study. The five outward displacements were $h$ times $1$, $\cos 2\theta$,
+$\sin 2\theta$, $[-\cos\theta]_+^4$ and $\sin^4\theta$. Subsonic validation
+used a separate radius history experiment. Agreement on these projections
+does not establish accuracy for every coefficient of a general shape.

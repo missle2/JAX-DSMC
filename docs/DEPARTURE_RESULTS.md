@@ -1,5 +1,7 @@
 # Diffuse position source results
 
+See the [latest results and follow-up](WALLTRACE_LEVEL_RESULTS.md) and [signed objective plots](../scratch/fitgate/figures/signed_values.pdf).
+
 [Four-page update](../scratch/fitgate/figures/departure.pdf) · [All signed figures](../scratch/fitgate/figures/signed_study.pdf) · [Comparison data](../scratch/fitgate/figures/departure_comparison.csv) · [Original design](DIFFUSE_DEPARTURE.md)
 
 Keep the slot source in the [comparison profile](ADJOINT_PROFILE.md). Reject both endpoint differences. Retain gated replacement as a candidate for hot M10. There is no single validated diffuse change yet.

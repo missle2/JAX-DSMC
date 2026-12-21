@@ -1936,24 +1936,66 @@ _DIFFUSE_TRANSFER = (
 _LOW_TRANSFER = (("dense", "c10_spec_M3_kn02"), ("slow", "c10_spec_M032"))
 
 
-def _walltrace_jobs(gpus_per_node: int) -> dict[str, str]:
+def _walltrace_jobs(gpus_per_node: int, *, confirm=False) -> dict[str, str]:
     """Use fresh adjoint labels within the existing departure FD ensemble."""
     del gpus_per_node
+    out = "--out examples/mesh/results/fitgate/confirm " if confirm else ""
     return {
         f"{gate}_s{a}": (
             f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/reference_gate.py --gate {gate} "
-            f"--modes mapped_flight --signed-study --transfer --order-probe --trace-source "
+            f"--modes mapped_flight --signed-study --transfer --order-probe --trace-source {out}"
             f"--seeds {a} {a + 4}"
         )
         for gate, first, size in (("c10_diff_M3_kn02", 1088, 64), ("c10_hot_m2", 1056, 32))
-        for a in range(first, first + size, 4)
+        for a in range(first + size * confirm, first + size * (1 + confirm), 4)
     }
 
 
-def _walllevel_jobs(gpus_per_node: int, *, fd=False) -> dict[str, str]:
+def _level_shift_jobs(gpus_per_node: int):
+    """Probe the translation response on the same switched trajectory ensemble."""
+    del gpus_per_node
+    return {
+        f"{case}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py {case} shift "
+            f"--bounces 256 --seeds {a} {a+4}"
+        )
+        for case in ("sphere", "drag", "ldfl")
+        for a in range(2560, 2576, 4)
+    }
+
+
+def _level_retry_jobs(gpus_per_node: int):
+    """Only missing FD histories. Keep failed retries out of statistical summaries."""
+    del gpus_per_node
+    return {
+        f"{case}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py {case} fd "
+            f"--bounces 256 --seeds {a} {b}"
+        )
+        for case, spans in (
+            ("drag", [(2563, 2564), (2565, 2568), (2569, 2572), (2577, 2580), (2583, 2584)]),
+            (
+                "ldfl",
+                [
+                    (2560, 2564),
+                    (2565, 2568),
+                    (2569, 2572),
+                    (2573, 2576),
+                    (2579, 2580),
+                    (2580, 2584),
+                ],
+            ),
+        )
+        for a, b in spans
+    }
+
+
+def _walllevel_jobs(gpus_per_node: int, *, fd=False, checks=False) -> dict[str, str]:
     """Compare geometry and flight on the same three frozen 3D surfaces."""
     del gpus_per_node
     modes, n, size = (("fd",), 24, 4) if fd else (("plane", "surface", "flight"), 4, 2)
+    if checks:
+        modes = ("legacy", "tight")
     return {
         f"{label}_{mode}_s{a}": (
             f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py {label} {mode} "
@@ -1962,6 +2004,30 @@ def _walllevel_jobs(gpus_per_node: int, *, fd=False) -> dict[str, str]:
         for label in ("sphere", "drag", "ldfl")
         for mode in modes
         for a in range(2560, 2560 + n, size)
+    }
+
+
+def _leveldensity_jobs(gpus_per_node: int) -> dict[str, str]:
+    """The frozen 3D gates with enough nodes per collision fit, two ways: more particles
+    (16 / 48 per free-stream cell; the walllevel runs have 8), or the 8 / 16 per cell gas with
+    the backward's fits pooled over the neighbouring cells.  FDs at the highest density.  One
+    seed per task; fnum 0.33 is ~64 GiB (80 GB cards)."""
+    del gpus_per_node
+    runs = [
+        ("flight", 1.0, 2, "", ""),
+        ("flight", 0.33, 2, "", ""),
+        ("flight", 2.0, 2, " --pooled", "_pool1"),
+        ("flight", 1.0, 2, " --pooled", "_pool1"),
+        ("fd", 0.33, 8, " --bounces 256", ""),
+    ]
+    return {
+        f"{label}_{mode}_f{f:g}{tag}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py {label} {mode} "
+            f"--fnum {f:g} --seeds {a} {a + 1}{flags}"
+        )
+        for mode, f, seeds, flags, tag in runs
+        for label in ("sphere", "drag", "ldfl")
+        for a in range(2560, 2560 + seeds)
     }
 
 
@@ -2748,8 +2814,13 @@ NEW_GROUPS = {
     "wfmem": _wfmem_jobs,
     "diffsw": _diffsw_jobs,
     "hitsel": _hitsel_jobs,
+    "wallconfirm": lambda n: _walltrace_jobs(n, confirm=True),
+    "walllevelcheck": lambda n: _walllevel_jobs(n, checks=True),
+    "wallshiftfd": _level_shift_jobs,
+    "wallretryfd": _level_retry_jobs,
     "walltrace": _walltrace_jobs,
     "walllevel": _walllevel_jobs,
+    "leveldensity": _leveldensity_jobs,
     "walllevelfd": lambda n: _walllevel_jobs(n, fd=True),
     "wallswitch": _wallswitch_jobs,
     "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),

@@ -133,21 +133,32 @@ def _check_focus_and_scale(log, cmd, env, root):
 
 def _check_transfer_jobs(log, cmd, env, root):
     start = len(log.read_text().splitlines())
-    groups = ("walltrace", "walllevel", "walllevelfd")
+    groups = (
+        "walltrace",
+        "walllevel",
+        "walllevelfd",
+        "wallconfirm",
+        "walllevelcheck",
+        "wallretryfd",
+        "wallshiftfd",
+    )
     subprocess.run([*cmd[:2], *groups], env=env, cwd=root, check=True)
     batch = log.read_text().splitlines()[start:]
-    assert len(batch) == 60
+    assert len(batch) == 119
     for group in groups:
         for name, command in jobs(group).items():
             (req,) = [r for r in batch if f"--job-name={group}_{name} " in r]
             assert f"CMD={command}," in req
-            gb = "1g.24gb" if group == "walllevelfd" else "2g.48gb"
+            gb = "1g.24gb" if group in ("walllevelfd", "wallretryfd", "wallshiftfd") else "2g.48gb"
             assert f"--gres=gpu:rtx_pro_6000_{gb}:1 " in req
-            if group == "walltrace":
+            if group == "wallretryfd":
+                assert "--bounces 256" in command
+            if group in ("walltrace", "wallconfirm"):
                 assert "--trace-source" in command and "--order-probe" in command
                 a, b = map(int, command.split("--seeds ")[1].split())
                 n = 64 if "M3_kn02" in command else 32
-                assert 1024 + n <= a < b <= 1024 + 2 * n
+                start_label = 1024 + n * (2 if group == "wallconfirm" else 1)
+                assert start_label <= a < b <= start_label + n
 
 
 def _check_switch(log, cmd, env, root):

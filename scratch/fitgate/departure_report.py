@@ -36,9 +36,9 @@ def estimates(adj, c, names=NAMES):
     return result
 
 
-def read(folder, g, smoke, trace=False):
+def read(folder, g, smoke, trace=False, confirm=False):
     names = (fit, "trace_stay", "trace_local", "trace_arrival") if trace else NAMES
-    data = folder / ("trace_source" if trace else "departure")
+    data = (folder / "confirm" if confirm else folder) / ("trace_source" if trace else "departure")
     path = folder / "departure"
     a = indexed(
         rows(data / "signed_adj" / "matched_plane", f"reference_{g}*_mapped_flight_s*.jsonl", smoke)
@@ -67,7 +67,7 @@ def read(folder, g, smoke, trace=False):
     n, m, old_count = CASES[g]
     old = indexed(rows(folder / "matched", f"reffd_{g}_shape_ladder_s*.jsonl", False))
     for records, start, size in [
-        (a, 1024 + (n if trace else 0), n),
+        (a, 1024 + (2 * n if confirm else n if trace else 0), n),
         (f, 1024, m),
         (old, 512, old_count),
     ]:
@@ -120,18 +120,24 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, default=root)
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--trace-source", action="store_true")
+    parser.add_argument("--confirm", action="store_true")
     args = parser.parse_args()
+    args.trace_source |= args.confirm
     cases = [*CASES, "c25_diff_m2"] if args.smoke else CASES
-    table = [r for g in cases for r in read(args.root, g, args.smoke, args.trace_source)]
+    table = [
+        r for g in cases for r in read(args.root, g, args.smoke, args.trace_source, args.confirm)
+    ]
     if table:
         folder = "trace_source" if args.trace_source else "departure"
+        if args.confirm:
+            folder = "confirm/" + folder
         with (args.root / folder / "comparison.csv").open("w") as fp:
             writer = csv.DictWriter(fp, fieldnames=table[0])
             writer.writeheader()
             writer.writerows(table)
         for r in table:
             if (
-                r["variant"] == ("trace_local" if args.trace_source else "departure_replace")
+                r["variant"] == ("trace_arrival" if args.trace_source else "departure_replace")
                 and r["source"] != "pooled"
             ):
                 print(
