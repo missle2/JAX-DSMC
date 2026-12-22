@@ -8,7 +8,7 @@
 # One-time setup on a Perlmutter login node (jax 0.6.2, Alpine's: rows from both clusters stay
 # comparable seed by seed -- FD_FROM reuse, paired analyses; the pmsmoke group checks the env):
 #   module load python
-#   python3 -m venv $PSCRATCH/jax-dsmc-env && source $PSCRATCH/jax-dsmc-env/bin/activate
+#   python3 -m venv $HOME/jax-dsmc-env && source $HOME/jax-dsmc-env/bin/activate
 #   pip install --upgrade pip && pip install "jax[cuda12]==0.6.2" numpy scipy matplotlib optax pytest
 #SBATCH --nodes=1
 #SBATCH --gpus-per-node=4
@@ -22,7 +22,9 @@ if [ -n "${VIRTUAL_ENV:-}" ]; then
 fi
 module load python 2>/dev/null || true
 # shellcheck disable=SC1091
-source "${JAX_VENV:-${PSCRATCH}/jax-dsmc-env}/bin/activate"
+JAX_VENV="${JAX_VENV:-${HOME}/jax-dsmc-env}"
+[ -f "${JAX_VENV}/bin/activate" ] || { echo "no JAX venv at ${JAX_VENV} (set JAX_VENV)"; exit 1; }
+source "${JAX_VENV}/bin/activate"
 export JAX_ENABLE_X64=1 JAX_PLATFORMS=cuda PYTHONUNBUFFERED=1
 export XLA_PYTHON_CLIENT_PREALLOCATE=false XLA_PYTHON_CLIENT_MEM_FRACTION=0.94
 export XLA_FLAGS="${XLA_FLAGS:-}"
