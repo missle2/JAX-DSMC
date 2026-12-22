@@ -69,6 +69,8 @@ def main():
             "c10_diff",
             "c10_spec_M3_kn02",
             "c10_spec_M032",
+            "c10_spec_M032_h1000",
+            "c10_spec_kn10",
             *gates.DIFFUSE_TRANSFERS,
         ),
         default="c25_spec_m2",
@@ -104,6 +106,8 @@ def main():
         args.out = args.out / "local80"
     if args.smoke:
         cfg.update(fnum_scale=32.0, warmup=190, steps=40, window=20)
+        if cfg["slots"]:
+            cfg["slots"] = 40_000  # an explicit full-density allocation
         if args.departure and cfg["mach"] < 10:
             cfg["warmup"] = 600
         tag += "_smoke"

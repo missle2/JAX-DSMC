@@ -107,6 +107,8 @@ def main():
             "c25_spec_m2",
             "c10_spec_M3_kn02",
             "c10_spec_M032",
+            "c10_spec_M032_h1000",
+            "c10_spec_kn10",
             "c10_spec_h1000",
             "c10_spec_dt2",
             *gates.DIFFUSE_TRANSFERS,
@@ -184,10 +186,13 @@ def main():
             or args.wall_bins
         ):
             p.error("--departure requires --signed-study --order-probe --transfer")
-        if args.gate not in ("c10_diff_M3_kn02", "c10_hot_m2") and not (
+        allowed = ("c10_diff_M3_kn02", "c10_hot_m2")
+        if args.trace_source:
+            allowed += ("c10_diff_M032_h1000", "c10_diff_kn10")
+        if args.gate not in allowed and not (
             args.smoke and args.gate == "c25_diff_m2"
         ):
-            p.error("departure is limited to M3 diffuse, hot M10 and the M25 smoke control")
+            p.error(f"departure is limited to {allowed} and the M25 smoke control")
         args.out = args.out / ("trace_source" if args.trace_source else "departure")
     if args.order_probe:
         if not args.transfer:
@@ -283,6 +288,8 @@ def main():
         args.out = args.out / "local80"
     if args.smoke:
         cfg.update(fnum_scale=32.0, warmup=190 if cfg["mach"] >= 10 else 600, steps=40, window=20)
+        if cfg["slots"]:
+            cfg["slots"] = 40_000  # an explicit full-density allocation
         if args.departure and args.gate == "c25_diff_m2":
             # Scale the full-density slot and collision allocations down for the local GPU.
             cfg.update(a_max=256, slots=40_000)

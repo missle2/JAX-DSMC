@@ -1951,6 +1951,40 @@ def _walltrace_jobs(gpus_per_node: int, *, confirm=False) -> dict[str, str]:
     }
 
 
+# (job tag, gate, adjoint seeds, FD seeds, seeds per FD job)
+_REGIME = (
+    ("spec03", "c10_spec_M032_h1000", 32, 256, 4),
+    ("diff03", "c10_diff_M032_h1000", 64, 256, 4),
+    ("speckn10", "c10_spec_kn10", 16, 64, 8),
+    ("diffkn10", "c10_diff_kn10", 32, 64, 8),
+)
+
+
+def _wallregime_jobs(gpus_per_node: int, *, fd=False) -> dict[str, str]:
+    """The paper's regime limits: M 0.32 (1000 captured steps) and M 10 near free-molecular
+    (Kn 10), five controls, both walls; the diffuse adjoints with the thin-layer correction
+    (``trace_arrival``).  Read with ``scratch/fitgate/regime_report.py``."""
+    del gpus_per_node
+    runs = {}
+    for name, gate, n_adj, n_fd, fd_size in _REGIME:
+        count, size = (n_fd, fd_size) if fd else (n_adj, 4)
+        if fd:
+            opts = "--signed-ladder"
+        else:
+            opts = "--modes mapped_flight --signed-study " + (
+                "--transfer --order-probe --trace-source"
+                if name.startswith("diff")
+                else "--audit-slopes"
+            )
+        driver = "reference_fd.py" if fd else "reference_gate.py"
+        for a in range(512, 512 + count, size):
+            runs[f"{name}_s{a}"] = (
+                f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/{driver} --gate {gate} "
+                f"{opts} --seeds {a} {a + size}"
+            )
+    return runs
+
+
 def _level_shift_jobs(gpus_per_node: int):
     """Probe the translation response on the same switched trajectory ensemble."""
     del gpus_per_node
@@ -2854,6 +2888,8 @@ NEW_GROUPS = {
     "wallconfirm": lambda n: _walltrace_jobs(n, confirm=True),
     "walllevelcheck": lambda n: _walllevel_jobs(n, checks=True),
     "wallshiftfd": _level_shift_jobs,
+    "wallregime": _wallregime_jobs,
+    "wallregimefd": lambda n: _wallregime_jobs(n, fd=True),
     "wallretryfd": _level_retry_jobs,
     "walltrace": _walltrace_jobs,
     "walllevel": _walllevel_jobs,

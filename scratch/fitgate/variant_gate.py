@@ -226,6 +226,14 @@ NEW_GATES = {
     # ~0.1 m per step; dt ~ 1 / M would put 0.35 m)
     "c10_spec_M032": ({**CIRCLE_M10, **COMMON, "mach": 0.32, "dt": 2.5e-4, "no_fd": True},
                       "radius", [0.1, 0.05]),
+    # wallregime: the subsonic pair captured over 1000 steps (the 300-step specular radius is
+    # 14 % off its switched FD, the 1000-step one agrees), the same 3100-step forward
+    "c10_diff_M032_h1000": ({**CIRCLE_M10, **COMMON, **DIFFUSE, "mach": 0.32, "dt": 2.5e-4,
+                             "warmup": 2100, "steps": 1000, "no_fd": True}, "radius",
+                            [0.1, 0.05]),
+    "c10_spec_M032_h1000": ({**CIRCLE_M10, **COMMON, "mach": 0.32, "dt": 2.5e-4,
+                             "warmup": 2100, "steps": 1000, "no_fd": True}, "radius",
+                            [0.1, 0.05]),
     # machsw2: the most collisional emphasis of the gas-response share -- M 3 at Kn 0.2
     "c10_spec_M3_kn02": ({**CIRCLE_M10, **COMMON, "mach": 3.0, "dt": 2.5e-4 / 3, "knudsen": 0.2,
                           "no_fd": True}, "radius", [0.1, 0.05]),
@@ -471,7 +479,8 @@ def split_x_variants():
 
 
 DIFFUSE_TRANSFERS = ("c25_diff_m2", "c10_hot_m2", "c10_diff_kn2",
-                     "c10_diff_M032", "c10_diff_M3_kn02")
+                     "c10_diff_M032", "c10_diff_M3_kn02", "c10_diff_M032_h1000",
+                     "c10_diff_kn10")
 
 
 def reference_config(gate):
