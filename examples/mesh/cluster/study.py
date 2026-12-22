@@ -2049,16 +2049,21 @@ def _disklevel_jobs(gpus_per_node: int) -> dict[str, str]:
 
 
 def _leveldiffuse_jobs(gpus_per_node: int) -> dict[str, str]:
-    """The one diffuse 3-D check: the sphere at ~48 per free cell, two adjoints (each with the
-    paired change of either diffuse correction) and eight FD histories, one per task."""
+    """The one diffuse 3-D check, on the sphere: two adjoints with own-cell fits at ~48 per free
+    cell, two with pooled fits at ~16 (each with the paired change of either diffuse
+    correction), and eight FD histories at ~48.  One seed per task, three nodes."""
     del gpus_per_node
-    runs = [("flight", 2, ""), ("fd", 8, " --bounces 256")]
+    runs = [
+        ("flight", 0.33, 2, "", ""),
+        ("flight", 1.0, 2, " --pooled", "_pool1"),
+        ("fd", 0.33, 8, " --bounces 256", ""),
+    ]
     return {
-        f"sphere_{mode}_s{a}": (
+        f"sphere_{mode}_f{f:g}{tag}_s{a}": (
             f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py sphere {mode} "
-            f"--diffuse --fnum 0.33 --seeds {a} {a + 1}{flags}"
+            f"--diffuse --fnum {f:g} --seeds {a} {a + 1}{flags}"
         )
-        for mode, seeds, flags in runs
+        for mode, f, seeds, flags, tag in runs
         for a in range(2560, 2560 + seeds)
     }
 
