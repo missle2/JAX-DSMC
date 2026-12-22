@@ -23,7 +23,12 @@ MODES = ("plane", "surface", "flight")
 CASES = ("sphere", "drag", "ldfl")
 
 
-def configure(label, mode, smoke):
+DIFFUSE = {"acc": 1.0, "t_wall": 273.15, "silhouette_band": 0.03, "order_form": "guard"}
+"""Fully diffuse walls as in the 2-D gates (variant_gate.DIFFUSE), with the corrections that
+act on every coefficient: bounded order fit and the thin-layer source (``wf_arrival``)."""
+
+
+def configure(label, mode, smoke, diffuse=False):
     with np.load(FILES) as data:
         coef = data[label]
         cfg = {**em.default_config(), **json.loads(str(data["config"]))}
@@ -50,6 +55,10 @@ def configure(label, mode, smoke):
         )
     elif mode == "tight":
         cfg.update(level_flight=True, grazing=0.001)
+    if diffuse:
+        if mode in ("plane", "legacy"):
+            raise ValueError("diffuse walls need the level-set hit map")
+        cfg.update(DIFFUSE)
     origin, shape = ls.grid_for_box([-5.0, -2.0, -2.0], [5.0, 2.0, 2.0], 0.1)
     assert coef.shape == shape
     body = ls.LevelSet(jnp.asarray(coef), jnp.asarray(origin), 0.1, n_sample=16)
@@ -70,9 +79,11 @@ def directions(body):
 
 def adj(cfg, body, key):
     variant = "wf_weight_along" if cfg["hit_map"] else "along_pool_plane"
-    terms, info, setup = em.shape_terms(
-        cfg, key, body, "radius", 32, cfg["timing_band"], (variant,)
-    )
+    names = (variant,)
+    if cfg["acc"]:
+        variant = "wf_arrival"
+        names = ("wf_weight_along", variant)
+    terms, info, setup = em.shape_terms(cfg, key, body, "radius", 32, cfg["timing_band"], names)
     t = terms[variant]
     grad = optimize.seed_gradient(t, setup["volume"])
     assert np.isfinite(grad).all() and not info["stuck"]
@@ -96,9 +107,19 @@ def adj(cfg, body, key):
     }
     for name, v in values.items():
         np.testing.assert_allclose(v, sum(parts[name].values()), atol=1e-9, rtol=1e-8)
+    # paired alternatives of the diffuse corrections: the change each one makes
+    changes = {}
+    if cfg["acc"]:
+        plain = terms["wf_weight_along"]
+        for k, w in weights.items():
+            changes[k] = {
+                "arrival": float(jnp.sum(w * (t.pathwise_x - plain.pathwise_x))),
+                "guard": float(jnp.sum(w * (t.order - t.order_alt))),
+            }
     return dict(
-        **info, values=values, parts=parts, variant=variant, grazing=cfg["grazing"]
-    ), np.asarray(grad)
+        **info, values=values, parts=parts, changes=changes, variant=variant,
+        grazing=cfg["grazing"],
+    ), np.asarray(grad)  # fmt: skip
 
 
 def remap_majorants(old, new, state):
@@ -184,10 +205,10 @@ def fd(cfg, body, key, shift=False):
 
 
 def run(args):
-    cfg, body = configure(args.case, args.mode, args.smoke)
+    cfg, body = configure(args.case, args.mode, args.smoke, args.diffuse)
     basis = ensemble_backward.CELL_BASIS + (":pool1" if args.pooled else "")
     ensemble_backward.configure("virtual", 4, 8, "staged", basis)
-    prefix = f"{args.case}_{args.mode}"
+    prefix = f"{args.case}_{args.mode}" + ("_diffuse" if args.diffuse else "")
     if args.fnum and not args.smoke:
         cfg["fnum_scale"] = args.fnum
     folder = f"density_f{args.fnum:g}" if args.fnum else "study"
@@ -247,5 +268,6 @@ if __name__ == "__main__":
         action="store_true",
         help="collision backward fitted over the 27-cell block instead of the cell alone",
     )
+    parser.add_argument("--diffuse", action="store_true", help="fully diffuse 273 K wall")
     parser.add_argument("--smoke", action="store_true")
     run(parser.parse_args())

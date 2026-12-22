@@ -126,6 +126,7 @@ def test_virtual_source_uses_the_departure_cell(monkeypatch):
     local, thin, stay = probe("impact_all")
     np.testing.assert_array_equal(thin, [1, 0, 1, 0])
     np.testing.assert_array_equal(stay, [0, 0, 1, 0])
+    np.testing.assert_array_equal(shape.arrival_gate(events, rec.alive, rec, setup), thin)
     np.testing.assert_allclose(local[0], source[0])
     np.testing.assert_allclose(local[2], 3 * x[3, 0])
     setup["map"]["wall"] = WallParams.uniform(2, 273.15, acc=0.0, n_models=1)

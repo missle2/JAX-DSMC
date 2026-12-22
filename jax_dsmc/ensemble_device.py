@@ -148,6 +148,24 @@ def _spd_solve(m, rhs):
     return jnp.stack(x, axis=1)
 
 
+BOUNDED = ":bounded"
+"""Suffix of a :func:`field_query` basis: the value's weights have norm at most one."""
+
+
+def _bounded_weights(a, w):
+    """The intercept weights ``a`` (``Q, k``) moved toward the weighted mean's ``b = w / sum w``
+    (``|b| <= 1``) just far enough that ``|b + t (a - b)| <= 1``; unchanged when ``|a| <= 1``.
+    Both reproduce constants, so every mixture does; the bound is on the weights, never on
+    the fitted value."""
+    b = w / jnp.maximum(jnp.sum(w, axis=1, keepdims=True), 1e-30)
+    d = a - b
+    bd, dd, bb = (jnp.sum(p * q, axis=1) for p, q in ((b, d), (d, d), (b, b)))
+    root = jnp.sqrt(jnp.maximum(bd * bd + dd * (1.0 - bb), 0.0))
+    t = jnp.clip((root - bd) / jnp.maximum(dd, 1e-30), 0.0, 1.0)
+    over = jnp.sum(a * a, axis=1) > 1.0
+    return jnp.where(over[:, None], b + t[:, None] * d, a)
+
+
 def field_query(node_x, node_v, node_valid, node_val, q_x, q_v, scale, k, basis="quadratic_full"):
     """Weighted local-polynomial fit of ``node_val`` at each query; returns
     ``(value, grad_x, grad_v)`` -- the intercept and the linear slopes of the fit at the
@@ -166,7 +184,13 @@ def field_query(node_x, node_v, node_valid, node_val, q_x, q_v, scale, k, basis=
     once and every column is a right-hand side of the same solve: ``value`` is then
     ``f64[Q, R]``, ``grad_x`` ``f64[Q, D, R]``, ``grad_v`` ``f64[Q, 3, R]`` -- column ``r``
     exactly the single-column fit of ``node_val[..., r]`` (the same arithmetic per column).
+
+    A ``":bounded"`` suffix on ``basis`` limits the noise gain of the *value* (the slopes are
+    unchanged): the value is ``sum_j a_j y_j``, and weights with ``|a| > 1`` are moved toward
+    the weighted mean's just far enough that ``|a| = 1`` (:func:`_bounded_weights`).
     """
+    bounded = basis.endswith(BOUNDED)
+    basis = basis.removesuffix(BOUNDED)
     columns = node_val.ndim == 3
     vals = node_val if columns else node_val[..., None]
     dim = q_x.shape[-1]
@@ -199,7 +223,13 @@ def field_query(node_x, node_v, node_valid, node_val, q_x, q_v, scale, k, basis=
         )
     with jax.named_scope("spd_solve"):
         beta = _spd_solve(matrix, rhs)  # (Q, p, R)
-    value = jnp.where(empty[:, None], 0.0, beta[:, 0])
+    value = beta[:, 0]
+    if bounded:
+        first = jnp.zeros((*design.shape[::2], 1)).at[:, 0].set(1.0)
+        gain = jnp.einsum("qki,qi->qk", weighted, _spd_solve(matrix, first)[..., 0])
+        gain = _bounded_weights(gain, weights)
+        value = jnp.einsum("qk,qkr->qr", gain, jnp.where(good[..., None], values, 0.0))
+    value = jnp.where(empty[:, None], 0.0, value)
     grad_x = beta[:, 1 : 1 + dim] / scale[:dim, None]
     grad_v = beta[:, 1 + dim : 1 + dim + 3] / scale[-3:, None]
     if not columns:

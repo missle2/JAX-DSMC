@@ -79,6 +79,17 @@ def disk_derivative(row, control, variant="wf_weight_along"):
 * **Diffuse.** Select `order_alt` and add the `direct1` shift once. Each side uses up to 32 nearest eligible nodes in the impact cell, with distance weights 1/(1 + (d/d_max)²). The intercept weights move from the quadratic estimate toward the normalized weighted mean just enough to bound their Euclidean norm by one. This is a bound on the weight vector, not clipping the collision increment. The shift uses analytic disk displacements evaluated from the normal. Across the 320 diffuse histories in the signed, departure and trace cohorts the maximum absolute unguarded reconstruction discrepancy was 4.04 × 10⁻⁷ in the reported derivative units. This checks the projection arithmetic, not its physical bias. The adjustment is offline for these five controls and is absent from the optimizer's coefficient gradient.
 * **Volume.** The weight on a positive cell volume perturbation is minus half the sum of the original slot collision increments in that cell over all steps, divided by gas volume. The half avoids double counting pairs. The smoothed volume derivative uses 32 by 32 midpoint samples per selected cell and a width of .015625 m. The separate membership estimator is off.
 
+### Diffuse corrections in the coefficient gradient (2-D and 3-D)
+
+Both corrections now run inside the shape VJP, so they act on every level-set coefficient and need no disk.
+
+* **Bounded order fit** (`order_form="guard"`). The `direct1` rule is applied to the value weights of each hit's two fits (`field_query`, basis suffix `:bounded`). The resulting jump goes through the ordinary hit-time pullback. This replaces `order_alt` + `direct1` and the disk projection. The plain fit is returned as `order_alt`, so each run measures the change the bound makes.
+* **Thin-layer source** (`wf_arrival`, `shape.arrival_gate`). Same rule as below. Gas depth is the impact cell's gas volume divided by the area of the cell face the wall faces (largest normal component). On square 2-D cells this is identical to the original gate. On a wall that is not fully diffuse the gate is zero and the variant equals `wf_weight_along`.
+
+Synthetic checks are in `tests/test_diffuse_3d.py`. They cover the pullback of arbitrary per-hit jumps against its closed form on a disk and a sphere, the thin-layer derivative for walls facing each axis, and the bounded weights. These check the construction. Agreement with diffuse 3-D finite differences is untested (`leveldiffuse`).
+
+**Particles per cell.** The collision backward fits each cell alone and needs 11 / 24 / 39 particles for a linear / quadratic / cubic fit in 3-D (9 / 21 / 36 in 2-D). Below that it loses most of the collision increment. Use about 48 per free-stream cell or more in 3-D.
+
 ### Diffuse candidate awaiting confirmation
 
 The same thin-cell rule applies to M3 and hot M10. Let S be the stored slot increment and A the outgoing wall increment evaluated at the impact point with post-move cell partners. Replace S by S + g(A − S) **only in the along-flight position derivative**. The gate is defined in the [methods note](math/disk_methods.pdf) using the impact cell's gas volume. It is zero for thermal travel up to half the estimated gas depth and one when travel reaches that depth. It requires a single diffuse body hit, a surviving particle, a cut origin cell and at least two particles in both populations. Both stayers and crossings are eligible. The wall law, velocity derivative, actual collision backward, order and volume weights stay unchanged.

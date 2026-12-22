@@ -67,7 +67,7 @@ from jax import lax
 from jax_dsmc import boundary, ensemble_backward, ensemble_device, step_axis
 from jax_dsmc.collide.ntc import attempts_per_cell, step_v_post
 from jax_dsmc.ensemble_device import node_gradients
-from jax_dsmc.grid import collision_cell, spacing
+from jax_dsmc.grid import cell_volume, collision_cell, spacing
 from jax_dsmc.mesh import geometry as mesh_geometry
 from jax_dsmc.mesh import levelset as levelset_mod
 from jax_dsmc.mesh import surface as surface_mod
@@ -243,8 +243,8 @@ class ShapeTerms(NamedTuple):
     neighbouring cell.  ``None`` unless the collision increments and ``membership_band > 0``
     were given."""
     order_alt: object = None
-    """Geometry-shaped: with ``order_form="wall"`` the fitted form's order term
-    (:func:`order_jump`), kept for paired comparison; ``None`` otherwise."""
+    """Geometry-shaped: with ``order_form`` ``"wall"`` or ``"guard"`` the plain fitted form's
+    order term (:func:`order_jump`), kept for paired comparison; ``None`` otherwise."""
 
 
 def geometry(mesh: Mesh | None):
@@ -932,7 +932,7 @@ ORDER_FIT = {"k": 32, "pool": 0}
 shape fits would drop every flow node for the approaching side's query)."""
 
 
-def order_jump(events, survivors, rec_k, coll_k, grid, npc_max, scale, chunk):
+def order_jump(events, survivors, rec_k, coll_k, grid, npc_max, scale, chunk, **options):
     """Per pass-0 body hit, ``J = c(x_w, v_in) - c(x_w, v_out)`` (``f64[N]``, zero off the
     hits): the change of the objective when the hit moves from the end of this step to the
     start of the next.  The move precedes the step's collisions, so the hit that slips
@@ -944,7 +944,7 @@ def order_jump(events, survivors, rec_k, coll_k, grid, npc_max, scale, chunk):
     approaching (``v . n < 0``) and leaving sides.  Without collisions ``c = 0``: the
     hit-timing band term (:func:`timing_cotangent`) is then the whole hit-step dependence;
     with them this is its collisional part, at every step boundary, not only at the
-    window's edges."""
+    window's edges.  ``options`` override :data:`ORDER_FIT` (:data:`ORDER_GUARD`)."""
     dim = rec_k.x.shape[1]
     head = as_split(events).head
     body = (head.face[0] >= 2 * dim) & survivors
@@ -954,7 +954,7 @@ def order_jump(events, survivors, rec_k, coll_k, grid, npc_max, scale, chunk):
     n = head.normal[0][q]
     x_w = head.x_hit[0][q]
     lam = coll_k.astype(jnp.float64)
-    fit = {"npc_max": npc_max, "scale": scale, "chunk": chunk, **ORDER_FIT}
+    fit = {"npc_max": npc_max, "scale": scale, "chunk": chunk, **ORDER_FIT, **options}
     c_in = ensemble_device.value_query(
         rec_k.x, rec_k.v, rec_k.alive, lam, grid, x_w, head.v_in[0][q], direction=-n, **fit
     )
@@ -966,11 +966,17 @@ def order_jump(events, survivors, rec_k, coll_k, grid, npc_max, scale, chunk):
     return jnp.zeros(n_slots).at[target].set(jnp.where(used, c_in - c_out, 0.0), mode="drop")
 
 
-ORDER_FORMS = ("fit", "wall")
+ORDER_GUARD = {"basis": "quadratic_full" + ensemble_device.BOUNDED}
+"""Fit options of the ``"guard"`` order form: the query sits on the edge of its one-sided
+nodes, where the quadratic's value weights can have a norm far above one."""
+ORDER_FORMS = ("fit", "wall", "guard")
 """``order_form`` of :func:`gradient`: ``"fit"`` -- :func:`order_jump` (the backward's per-slot
 increments fitted on each side of the wall); ``"wall"`` -- :func:`order_jump_wall` (the
 increment evaluated at the hit point with one value field through the wall map), with the
-fitted form kept as :attr:`ShapeTerms.order_alt`."""
+fitted form kept as :attr:`ShapeTerms.order_alt`; ``"guard"`` -- the fitted form with bounded
+value weights (:data:`ORDER_GUARD`; diffuse walls), the plain one kept as ``order_alt``.  Being a
+jump per hit, each goes through the wall map's pull-back to every coefficient of the shape in
+2-D and 3-D alike."""
 ORDER_PARTNERS = 16
 """Virtual partners per hit of :func:`order_jump_wall` (common to ``v_in`` and ``v_out``)."""
 
@@ -1088,13 +1094,55 @@ TRACE_SOURCES = ("trace_stay", "trace_local", "trace_arrival")
 
 
 def departure_weight(volume, dx, transverse, sigma_dt):
-    """Ramp from zero to one as thermal travel spans half to all of a cut strip.
-
-    Experimental, square 2-D cells only. Volume per face area estimates gas depth.
+    """Ramp from zero to one as thermal travel spans half to all of a cut cell's gas depth,
+    the gas volume over the area ``dx transverse`` of the cell face the wall faces, for a cell
+    of extent ``dx`` along the wall normal's largest component.  On square cells ``transverse``
+    is ``grid.transverse`` in 2-D and ``dx`` in 3-D (:func:`arrival_gate` for any cell).
     """
     depth = volume / (dx * transverse)
     ratio = sigma_dt / jnp.where(depth > 0, depth, 1.0)
     return jnp.where((depth > 0) & (depth < dx), jnp.clip(2 * ratio - 1, 0, 1), 0.0)
+
+
+def arrival_gate(events, survivors, rec_k, setup):
+    """``f64[N]`` in ``[0, 1]``: how far a hit slot's own collision increment is to be replaced
+    by the wall point's in the along-flight slope (``"trace_arrival"``).
+
+    A particle re-emitted by a diffuse wall in a cell whose gas layer is thinner than one
+    step's thermal travel leaves that cell before it collides, so the increment stored at
+    its post-move state says little about the collisions of a hit displaced along the wall
+    normal.  The weight is :func:`departure_weight` of the impact cell at the wall's thermal
+    speed; zero for a wall that is not fully diffuse, for a slot with more than one hit in the
+    step, and unless both the impact and the arrival cell hold at least two particles."""
+    model = setup["map"]
+    grid, wall = model["grid"], model["wall"]
+    dim = rec_k.x.shape[1]
+    split = as_split(events)
+    head = split.head
+    bounces = particle_sum(
+        (head.face >= 0).astype(jnp.int32), (split.tail.face >= 0).astype(jnp.int32), split.slot
+    )
+    volume = cell_volume(grid)
+    n_cells = volume.shape[0]
+    here = collision_cell(rec_k.x, grid)
+    count = jnp.zeros(n_cells, jnp.int32).at[here].add(rec_k.alive, mode="drop")
+    here = jnp.minimum(here, n_cells - 1)
+    origin = jnp.minimum(collision_cell(head.x_hit[0], grid), n_cells - 1)
+    dx = spacing(grid)
+    across = dx[jnp.argmax(jnp.abs(head.normal[0][:, :dim]), axis=1)]
+    # the face's other extent(s): volume / (across * width) is the volume per face area
+    width = jnp.prod(dx) * grid.transverse / across**2
+    travel = model["dt"] * thermal_speed(wall.temp[2 * dim].reshape(-1)[0], model["mass"])
+    weight = departure_weight(volume[origin], across, width, travel)
+    ok = (
+        (head.face[0] >= 2 * dim)
+        & survivors
+        & (bounces == 1)
+        & (count[origin] >= 2)
+        & (count[here] >= 2)
+        & (wall.acc[2 * dim] == 1.0)
+    )
+    return jnp.where(ok, weight, 0.0)
 
 
 def _partner_ids(ids, c, count, rank, other, key, p):
@@ -1342,8 +1390,8 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
     """One step of the shape VJP (module-level ``scan`` body).  ``fits`` is a tuple of
     ``grad lambda`` estimators (the fit settings plus ``"along"``); the per-estimator
     carries ``g_x``, ``g_v``, ``g_sil`` are tuples over it, the rest is shared.  With
-    ``order_form="wall"`` (:data:`ORDER_FORMS`) ``g_order`` is the pair (wall form, fitted
-    form)."""
+    ``order_form`` ``"wall"`` or ``"guard"`` (:data:`ORDER_FORMS`) ``g_order`` is the pair
+    (that form, plain fitted form)."""
     x, v, alive, g_x, g_v, g_tally, g_score, g_time, g_sil, g_order, g_mem, err = carry
     rec_k, lam_k, step, r_k, tally_weight, lam_timing_k, klass_k, coll_k, wall_weight, ref, dist = xs  # fmt: skip
     reward, timing_jump = _weighted(reward, setup), _weighted(timing_jump, setup)
@@ -1367,10 +1415,10 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         err = jnp.maximum(err, jnp.where(lost > 0, 1.0, 0.0))
     direction = _last_normal(events)
     zeros = _zero_cotangent(primal)
-    wall_order = coll_k is not None and order_form == "wall"
+    wall_order = coll_k is not None and order_form != "fit"
     if wall_order:
         if tally_cotangent is None:
-            raise ValueError('order_form="wall" needs the tally cotangent (a per-hit reward)')
+            raise ValueError("this order_form needs the tally cotangent (a per-hit reward)")
         fit0 = fits[0]
         jump_w, c_hit_w, hit_w = order_jump_wall(
             events, survivors, rec_k, lam_k,
@@ -1379,7 +1427,11 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
             jax.random.fold_in(key, 0x0DE5),
         )  # fmt: skip
     depart = any(f["along"] in ("departure", "departure_full", "departure_replace") for f in fits)
-    trace_wall = any(f["along"] in TRACE_SOURCES for f in fits)
+    trace_wall = any(f["along"] in ("trace_stay", "trace_local") for f in fits)
+    if any(f["along"] == "trace_arrival" for f in fits):
+        if not wall_order or dist is None:
+            raise ValueError("trace_arrival needs the wall order form and mapped wall partners")
+        thin = arrival_gate(events, survivors, rec_k, setup)
     if depart or trace_wall:
         if not wall_order:
             raise ValueError("departure needs wall order")
@@ -1403,7 +1455,7 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
             impact, gate, active = probe("impact")
             endpoint, _, _ = probe("endpoint")
         if trace_wall:
-            local, thin, stay = probe("impact_all")
+            local, thin_all, stay = probe("impact_all")
     cotangents = []
     projection = direction
     if any(fit["endpoint"] for fit in fits):
@@ -1449,8 +1501,10 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
                 delta = jnp.where(factor > 0, factor * (impact - ref_source), 0.0)
                 t_k += delta / setup["map"]["dt"]
             elif fit["along"] in TRACE_SOURCES:
-                source = c_hit_w if fit["along"] == "trace_arrival" else local
-                factor = stay if fit["along"] == "trace_stay" else thin
+                if fit["along"] == "trace_arrival":
+                    source, factor = c_hit_w, thin
+                else:
+                    source, factor = local, stay if fit["along"] == "trace_stay" else thin_all
                 t_k += jnp.where(factor > 0, factor * (source - coll_k), 0.) / setup["map"]["dt"]
             elif fit["along"] == "wall":
                 # the hit slots' L* V from the wall form's field (order_jump_wall's c_out)
@@ -1517,12 +1571,13 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         # the collisional part of the hit-step dependence (order_jump), whole-step band:
         # the hit times of a stationary flow are uniform within the step
         fit0 = fits[0]
-        jumps = [order_jump(
-            events, survivors, rec_k, coll_k, setup["map"]["grid"], fit0["npc_max"],
-            fit0["scale"], fit0["chunk"],
-        )]  # fmt: skip
+        fitted = functools.partial(
+            order_jump, events, survivors, rec_k, coll_k, setup["map"]["grid"],
+            fit0["npc_max"], fit0["scale"], fit0["chunk"],
+        )  # fmt: skip
+        jumps = [fitted()]
         if wall_order:
-            jumps.insert(0, jump_w)
+            jumps.insert(0, fitted(**ORDER_GUARD) if order_form == "guard" else jump_w)
         for jump_o in jumps:
             # timing_cotangent takes the objective's loss (before - after) when the hit slips
             head_o = timing_cotangent(split.head, -jump_o[None, :], setup["map"]["dt"], 1.0)
@@ -1798,9 +1853,9 @@ def _gradient(
         raise ValueError(value_class)
     if order_form not in ORDER_FORMS:
         raise ValueError(order_form)
-    wall_order = collision is not None and order_form == "wall"
+    wall_order = collision is not None and order_form != "fit"
     if wall_order and species is None:
-        raise ValueError('order_form="wall" needs the species parameters')
+        raise ValueError("this order_form needs the species parameters")
     setup = _setup(
         base_key, grid, faces, wall, mass, dt, mesh, epsilon, acc_delta, static, reward_weight
     )
@@ -2084,6 +2139,13 @@ WEIGHTED_ALONG = (
     "cell:cubic:adapt1.5:guard32:pool1:slope32:weight_ridge",
 )  # fmt: skip
 
+WALL_VARIANTS = {
+    "wf_weight_along": WEIGHTED_ALONG,
+    "wf_arrival": (*WEIGHTED_ALONG[:2], "trace_arrival", *WEIGHTED_ALONG[3:]),
+}
+"""``"wf_arrival"`` is ``"wf_weight_along"`` with :func:`arrival_gate`'s source; the two are
+identical on a wall that is not fully diffuse."""
+
 REVIEW_VARIANTS = (
     "one", "one_pool", "along", "along_pool", "one_pool_plane", "along_pool_plane",
 )  # fmt: skip
@@ -2121,8 +2183,10 @@ def gradient_variants(lam_timing, names=None, collision=None, **kwargs):
     ``wall_hit_circle`` as the collision backward."""
     _warn_value_class(kwargs.get("value_class", "none"))
     variants = VARIANTS
-    if names is not None and "wf_weight_along" in names:
-        variants = {**VARIANTS, "wf_weight_along": WEIGHTED_ALONG}
+    if names is not None:
+        # a script's own registration of a name (reference_gate.py) wins
+        extra = {k: v for k, v in WALL_VARIANTS.items() if k in names and k not in VARIANTS}
+        variants = {**VARIANTS, **extra}
     chosen = [name for name in variants if names is None or name in names]
     estimators = tuple(variants[name] for name in chosen)
     along = any(e[2] for e in estimators)

@@ -2031,6 +2031,38 @@ def _leveldensity_jobs(gpus_per_node: int) -> dict[str, str]:
     }
 
 
+def _disklevel_jobs(gpus_per_node: int) -> dict[str, str]:
+    """The 2-D disk gates through the 3-D estimator (level-set hits, bounded order fit and
+    thin-layer source on every coefficient), at the FDs' density and at ~50 per free cell, the
+    density of the 3-D runs.  Existing FDs; four seeds per task."""
+    del gpus_per_node
+    sizes = {"c10_spec": 16, "c10_diff_M3_kn02": 32, "c10_hot_m2": 32, "c25_diff_m2": 16}
+    return {
+        f"{gate}_f{fnum}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/disk_gate.py {gate} "
+            f"--fnum {fnum} --seeds {a} {a + 4}"
+        )
+        for gate, n in sizes.items()
+        for fnum in (2, 5)
+        for a in range(2048, 2048 + n, 4)
+    }
+
+
+def _leveldiffuse_jobs(gpus_per_node: int) -> dict[str, str]:
+    """The one diffuse 3-D check: the sphere at ~48 per free cell, two adjoints (each with the
+    paired change of either diffuse correction) and eight FD histories, one per task."""
+    del gpus_per_node
+    runs = [("flight", 2, ""), ("fd", 8, " --bounces 256")]
+    return {
+        f"sphere_{mode}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py sphere {mode} "
+            f"--diffuse --fnum 0.33 --seeds {a} {a + 1}{flags}"
+        )
+        for mode, seeds, flags in runs
+        for a in range(2560, 2560 + seeds)
+    }
+
+
 def _wallswitch_jobs(gpus_per_node: int, *, fd=False) -> dict[str, str]:
     """Independent subsonic disk histories with common segmentation."""
     del gpus_per_node
@@ -2821,6 +2853,8 @@ NEW_GROUPS = {
     "walltrace": _walltrace_jobs,
     "walllevel": _walllevel_jobs,
     "leveldensity": _leveldensity_jobs,
+    "leveldiffuse": _leveldiffuse_jobs,
+    "disklevel": _disklevel_jobs,
     "walllevelfd": lambda n: _walllevel_jobs(n, fd=True),
     "wallswitch": _wallswitch_jobs,
     "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),

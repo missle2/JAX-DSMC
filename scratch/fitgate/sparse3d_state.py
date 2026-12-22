@@ -10,8 +10,12 @@ import variant_gate as gates
 from examples import ensemble_mesh as em
 
 case, scale = sys.argv[1], float(sys.argv[2])
-if case == "disk":
-    cfg, body = dict(gates.reference_config("c10_spec")[0]), None
+if case.startswith("disk"):  # disk (specular M 10), diskdiff, diskM3 (the diffuse FD gates)
+    gate = {"disk": "c10_spec", "diskdiff": "c10_diff", "diskM3": "c10_diff_M3_kn02"}[case]
+    cfg, body = dict(gates.reference_config(gate)[0]), None
+elif case == "spherediff":
+    cfg, body = configure("sphere", "plane", False)
+    cfg.update(acc=1.0, t_wall=273.15)
 else:
     cfg, body = configure(case, "plane", False)
 cfg.update(fnum_scale=scale, steps=1, window=1, hit_map=False, map_wall_partners=False)
