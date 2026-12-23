@@ -13,7 +13,7 @@ from unittest.mock import patch
 # env.sh pins CUDA alone. Ordered probe callbacks need a local CPU backend too.
 # Do this before JAX import, keeping the accelerator first. A comma in the job
 # command itself would split Slurm's --export=ALL,CMD=... argument.
-if "--order-probe" in sys.argv and os.environ.get("JAX_PLATFORMS"):
+if {"--order-probe", "--own-order"} & set(sys.argv) and os.environ.get("JAX_PLATFORMS"):
     if "cpu" not in os.environ["JAX_PLATFORMS"].split(","):
         os.environ["JAX_PLATFORMS"] += ",cpu"
 
@@ -173,6 +173,11 @@ def main():
     )
     p.add_argument("--trace-source", action="store_true", help="Separate stayers and crossings")
     p.add_argument("--departure", action="store_true", help="Paired outgoing source probes")
+    p.add_argument(
+        "--own-order",
+        action="store_true",
+        help="also record the order term from the slots' own increments (own_order.py)",
+    )
     p.add_argument("--scale-case", choices=scale_cases.CASES)
     args = p.parse_args()
     if args.trace_source:
@@ -194,6 +199,12 @@ def main():
         ):
             p.error(f"departure is limited to {allowed} and the M25 smoke control")
         args.out = args.out / ("trace_source" if args.trace_source else "departure")
+    if args.own_order:
+        if not args.signed_study or args.departure or args.wall_bins or args.mixed:
+            p.error("--own-order requires --signed-study without other diagnostics")
+        import own_order  # noqa: PLC0415
+
+        args.out = args.out / "own_order"
     if args.order_probe:
         if not args.transfer:
             p.error("--order-probe requires --transfer")
@@ -331,6 +342,9 @@ def main():
             shape.VARIANTS[name] = (*own[:2], name, *own[3:])
         fits = (base, *probes)
         cfg["shape_batch"] = 1
+    if args.own_order:
+        fits = ("wf_weight_along",)
+        cfg["shape_batch"] = 1
     if args.scale_case:
         # Run only the same final batch as wallnext, with matched next-move weights.
         shape.VARIANTS.update(slope_variants())
@@ -414,13 +428,25 @@ def main():
                 if mode != "legacy":
                     weight = shape.next_move_weights(weight)
                 label = "legacy" if mode == "legacy" else "matched"
-                if args.order_probe:
+                if args.own_order:
+                    inner = order_probe.observe if args.order_probe else None
+                    if args.order_probe:
+                        order_probe.RECORDS.clear()
+                        order_probe.CLIP["eps"] = own_order.EPS.get(args.gate, own_order.DEFAULT_EPS)
+                    own_order.begin(cfg, args.gate, inner)
+                    with patch.multiple(
+                        shape,
+                        order_jump=own_order.order_jump,
+                        order_jump_wall=own_order.order_jump_wall,
+                    ):
+                        corrected = evaluate(label, wall_tally_weight=weight)
+                elif args.order_probe:
                     order_probe.RECORDS.clear()
                     with patch.object(shape, "order_jump", order_probe.observe):
                         corrected = evaluate(label, wall_tally_weight=weight)
                 else:
                     corrected = evaluate(label, wall_tally_weight=weight)
-                if args.wall_slopes and not args.departure:
+                if args.wall_slopes and not args.departure and not args.own_order:
                     # Repeat the first batch on the previous best backward
                     # and on edges to measure basis-by-backward interactions.
                     baseline = "base" if cfg["acc"] else "legacy"
@@ -511,6 +537,11 @@ def main():
                     trace = args.out / tag
                     trace.mkdir(exist_ok=True)
                     order_probe.finish(trace / f"s{seed}.npz", cfg, truth)
+            if args.own_order:
+                stored = [controls[c]["terms"][fits[0]]["order_alt"] for c in CONTROLS]
+                own = own_order.finish(cfg["steps"], stored)
+                if args.order_probe:
+                    own["side_clip"]["direct1"] = order_summary["side_clip"]["direct1"]
             row = dict(
                 gate=args.gate,
                 seed=seed,
@@ -525,6 +556,8 @@ def main():
                 row.update(seed_start=start, steps=cfg["steps"], warmup=cfg["warmup"])
                 if args.order_probe:
                     row["order_summary"] = order_summary
+            if args.own_order:
+                row["own_order"] = own
             if args.scale_case:
                 row.update(
                     scale_case=args.scale_case,

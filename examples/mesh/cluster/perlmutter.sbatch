@@ -38,15 +38,17 @@ nvidia-smi -L 2>&1 | sed "s/^/  /" || true
 if ! python3 -m examples.mesh.cluster.check_env --quick; then
   echo "[$(date)] no usable GPU on $(hostname): abort"; exit 1
 fi
-NEXT="${PLAN}.next"
-echo 0 > "${NEXT}"
+# a line is claimed by creating its directory: atomic on every file system, whereas flock fails on
+# some home mounts, which made all four lanes run line 1
+CLAIM="${PLAN}.claim${SLURM_JOB_ID}"
+mkdir "${CLAIM}" || { echo "cannot create ${CLAIM}: abort"; exit 1; }
+LINES_IN_PLAN=$(grep -c . "${PLAN}")
 
 lane() {  # $1 = GPU index: claim lines until none is left
-  local gpu=$1 i name cmd log
-  while true; do
-    i=$(flock "${NEXT}" bash -c 'i=$(cat "$0"); echo $((i + 1)) > "$0"; echo "${i}"' "${NEXT}")
-    line=$(sed -n "$((i + 1))p" "${PLAN}")
-    [ -z "${line}" ] && return 0
+  local gpu=$1 i line name cmd log
+  for ((i = 1; i <= LINES_IN_PLAN; i++)); do
+    mkdir "${CLAIM}/${i}" 2>/dev/null || continue
+    line=$(sed -n "${i}p" "${PLAN}")
     name=${line%%$'\t'*}; cmd=${line#*$'\t'}
     log="examples/mesh/cluster/logs/${name}_pm${SLURM_JOB_ID}.out"
     echo "[$(date +%T)] gpu ${gpu} start ${name}"

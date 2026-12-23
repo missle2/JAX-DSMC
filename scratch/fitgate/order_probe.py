@@ -12,6 +12,7 @@ from order_nose import guard
 
 FIELD = dev.field_query
 RECORDS = []
+CLIP = {"eps": None}  # slip_diffuse.py's amplitude: also sum the side term with its clipped weights
 
 
 def instrument(x, v, live, y, qx, qv, scale, k, basis):
@@ -120,7 +121,14 @@ def finish(path, cfg, truth):
         return
     n, x, w, batch, table = map(np.concatenate, zip(*blocks))
     if path is None:
-        return summarize(n, table, truth)
+        out = summarize(n, table, truth)
+        if CLIP["eps"]:
+            # w carries 1 / (|v_n| dt); the flips saturate at probability one
+            y4 = n[:, 1] ** 4
+            ratio = np.minimum(1.0, CLIP["eps"] * y4 * w) / (CLIP["eps"] * w)
+            side = ratio @ (table[:, 1] - table[:, 0])
+            out["side_clip"] = dict(zip(("fit", "direct1", "kinetic2"), side.tolist(), strict=True))
+        return out
     # Analytic disk displacement used only to summarize the diagnostic alternatives.
     np.savez_compressed(
         path,

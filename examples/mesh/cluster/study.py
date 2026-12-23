@@ -2138,6 +2138,49 @@ def _walldepart_jobs(gpus_per_node: int, *, fd=False) -> dict[str, str]:
     return runs
 
 
+def _wallorder_jobs(gpus_per_node: int) -> dict[str, str]:
+    """The collision-order term from the slots' own increments beside the fitted forms, inside the
+    current backward: every diffuse gate, three specular ones as a no-change check.  Same seeds as
+    the signed study (own_order.py)."""
+    del gpus_per_node
+    runs = {}
+    for name, gate, size in (
+        ("diff3", "c10_diff_M3_kn02", 4),
+        ("hot10", "c10_hot_m2", 4),
+        ("diff25", "c25_diff_m2", 2),
+        ("slow", "c10_diff_M032_h1000", 4),
+        ("rare", "c10_diff_kn10", 4),
+        ("spec3", "c10_spec_M3_kn02", 4),
+        ("spec10", "c10_spec", 4),
+        ("spec25", "c25_spec_m2", 4),
+    ):
+        opts = "--audit-slopes" if name.startswith("spec") else "--transfer --order-probe"
+        for a in range(512, 520, size):
+            runs[f"{name}_s{a}"] = (
+                f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/reference_gate.py --gate {gate} "
+                f"--modes mapped_flight --signed-study {opts} --own-order --seeds {a} {a + size}"
+            )
+    return runs
+
+
+def _wallorderfd_jobs(gpus_per_node: int) -> dict[str, str]:
+    """The side order term from the forward alone (slip_diffuse.py): the two gates whose sides
+    overshoot, and M 3, whose sides agree, as the control."""
+    del gpus_per_node
+    return {
+        f"{name}_s{a}": (
+            f"python3 scratch/fitgate/slip_diffuse.py --gate {gate} --reps {reps} "
+            f"--seeds {a} {a + size}"
+        )
+        for name, gate, count, size, reps in (
+            ("hot10", "c10_hot_m2", 64, 8, 12),
+            ("diff25", "c25_diff_m2", 32, 4, 24),
+            ("diff3", "c10_diff_M3_kn02", 32, 8, 12),
+        )
+        for a in range(4096, 4096 + count, size)
+    }
+
+
 def _wallsigned_jobs(gpus_per_node: int) -> dict[str, str]:
     """New 48 GB adjoints matched to the first signed FD keys, separate from pilot data."""
     del gpus_per_node
@@ -2899,6 +2942,8 @@ NEW_GROUPS = {
     "walllevelfd": lambda n: _walllevel_jobs(n, fd=True),
     "wallswitch": _wallswitch_jobs,
     "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),
+    "wallorder": _wallorder_jobs,
+    "wallorderfd": _wallorderfd_jobs,
     "walldepart": _walldepart_jobs,
     "walldepartfd": lambda n: _walldepart_jobs(n, fd=True),
     "wallsigned": _wallsigned_jobs,
