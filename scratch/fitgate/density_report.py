@@ -29,7 +29,7 @@ def show(tag, data, key):
 
 
 if __name__ == "__main__":
-    adjoints = ("study", "density_f1", "density_f0.33", "density_f2_pool1", "density_f1_pool1")
+    adjoints = ("study", "density_f1", "density_f1_next", "density_f0.33", "density_f2_pool1", "density_f1_pool1")
     for case in ("sphere", "drag", "ldfl"):
         for name in NAMES:
             print(case, name)

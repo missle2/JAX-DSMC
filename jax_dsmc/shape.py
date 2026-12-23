@@ -712,6 +712,25 @@ def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chun
     return grad_x, grad_v, lost
 
 
+def flight_frame_gradients(reference, x, v, alive, lam, *args, queries, **settings):
+    """:func:`frame_gradients` with the next ballistic hit taken out of the fit (2026-12-23).
+
+    ``reference`` (a bound :class:`mesh.flight.Flight`) is the impulse of a state's next
+    ballistic hit.  A particle leaving a concave part of the body meets it again within a cell
+    or two; the value there varies on the scale of the body's features, which no block
+    polynomial follows.  The fit therefore takes ``lam`` minus the reference and the
+    reference's own derivative is added at the queries.  Zero for every particle leaving a
+    convex body, whose slopes are unchanged."""
+    rest = lam - reference.value(x, v, 0.0, alive)
+    gx, gv, lost = frame_gradients(x, v, alive, rest, *args, queries=queries, **settings)
+    used = queries >= 0
+    n = x.shape[0]
+    qs = jnp.where(used, queries, 0)
+    ahead_x, ahead_v = reference.gradients(x[qs], v[qs], used & alive[qs])
+    target = jnp.where(used, qs, n)
+    return gx.at[target].add(ahead_x, mode="drop"), gv.at[target].add(ahead_v, mode="drop"), lost
+
+
 def endpoint_direction(normal, end, v):
     """Preserve the fitted joint angular derivative on a disk.
 
@@ -1467,7 +1486,11 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
             settings = _fit_settings(fit)
             if fit["frame_basis"]:
                 settings["basis"] = fit["frame_basis"]
-            gx, gv, lost_f = frame_gradients(
+            gradients = frame_gradients
+            if fit["flight"]:
+                ahead = ensemble_device.flight.Flight(setup["slope_surface"], ref.step, True)
+                gradients = functools.partial(flight_frame_gradients, ahead)
+            gx, gv, lost_f = gradients(
                 rec_k.x, rec_k.v, rec_k.alive, lam_k, setup["map"]["grid"],
                 with_geometry(setup["map"]["mesh"], jax.lax.stop_gradient(geom)),
                 compact=setup.get("compact_frame", False),
@@ -1651,7 +1674,7 @@ def _fit_settings(fit):
     estimator entry, excluding the projection and frame-only settings."""
     return {
         name: value for name, value in fit.items()
-        if name not in ("along", "frame", "endpoint", "frame_basis")
+        if name not in ("along", "frame", "endpoint", "frame_basis", "flight")
     }
 
 
@@ -1801,6 +1824,7 @@ def next_move_weights(weights):
         "membership_band",
         "order_form",
         "compact_frame",
+        "slope_reach",
     ),
 )
 def _gradient(
@@ -1844,11 +1868,13 @@ def _gradient(
     wall_hit_dist=None,
     wall_hit_circle=None,
     compact_frame=False,
+    slope_reach=0.0,
 ):
     """:func:`gradient` for several ``grad lambda`` estimators ``(pool, k, along)`` at once
     (a tuple of :class:`ShapeTerms`, one per estimator): one wall-map replay and one
     batched pull-back per step serve them all -- only the fits differ.  ``batch > 1``
-    evaluates that many steps at once (:func:`_batched_scan`)."""
+    evaluates that many steps at once (:func:`_batched_scan`).  ``slope_reach`` (m, ``0`` =
+    the backward's) is how far a ``"wf_flight"`` slope looks for the next hit."""
     if value_class not in ("hit_ahead", "none"):
         raise ValueError(value_class)
     if order_form not in ORDER_FORMS:
@@ -1868,10 +1894,17 @@ def _gradient(
          "pool": pool, "along": along, "halfspace": e[3] if len(e) > 3 else None,
          "frame": bool(e[5]) if len(e) > 5 else False,
          "endpoint": bool(e[6]) if len(e) > 6 else False,
-         "frame_basis": e[7] if len(e) > 7 else None}
+         "frame_basis": e[7] if len(e) > 7 else None,
+         "flight": bool(e[8]) if len(e) > 8 else False}
         for e in estimators
         for pool, k_e, along in (e[:3],)
     )  # fmt: skip
+    level_flight = isinstance(wall_reference, ensemble_device.flight.Index)
+    if any(fit["flight"] for fit in fits) and not level_flight:
+        raise ValueError("this estimator needs the level-set flight reference")
+    setup["slope_surface"] = wall_hit_circle
+    if slope_reach > 0.0 and any(fit["flight"] for fit in fits):
+        setup["slope_surface"] = ensemble_device.flight.extended(wall_hit_circle, slope_reach)
     if any(e[2] for e in estimators) and lam_timing is None:
         raise ValueError("an along-flight estimator needs lam_timing")
     body = functools.partial(
@@ -2083,7 +2116,7 @@ def hit_ahead(records, mesh):
 
 
 VARIANTS = {
-    # (pool, k, along, halfspace, basis, frame, endpoint, frame_basis).
+    # (pool, k, along, halfspace, basis, frame, endpoint, frame_basis, flight).
     # Optional entries after along default to the unframed fit. frame_basis
     # changes the outgoing derivatives only, keeping silhouette values fixed.
     # compared in review section 7.6 item 5; every one of them is one-sided (the last hit's
@@ -2142,9 +2175,12 @@ WEIGHTED_ALONG = (
 WALL_VARIANTS = {
     "wf_weight_along": WEIGHTED_ALONG,
     "wf_arrival": (*WEIGHTED_ALONG[:2], "trace_arrival", *WEIGHTED_ALONG[3:]),
+    "wf_flight": (*WEIGHTED_ALONG, True),
 }
 """``"wf_arrival"`` is ``"wf_weight_along"`` with :func:`arrival_gate`'s source; the two are
-identical on a wall that is not fully diffuse."""
+identical on a wall that is not fully diffuse.  ``"wf_flight"`` differentiates the next
+ballistic hit exactly (:func:`flight_frame_gradients`; needs ``level_flight``) and is
+``"wf_weight_along"`` on a convex body."""
 
 REVIEW_VARIANTS = (
     "one", "one_pool", "along", "along_pool", "one_pool_plane", "along_pool_plane",

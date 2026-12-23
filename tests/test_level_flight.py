@@ -116,3 +116,52 @@ def test_restart_split_majorants(monkeypatch):
     merged = remap_majorants(old, plain, state)
     np.testing.assert_array_equal(merged.vremax[:, 0, 0], [3.0, 8.0])
     np.testing.assert_array_equal(remap_majorants(plain, new, merged).vremax, result.vremax)
+
+
+def ellipsoid_flight(dim):
+    lo, hi = -jnp.ones(dim) * 1.5, jnp.ones(dim) * 1.5
+    origin, size = ls.grid_for_box(lo, hi, 0.1)
+    p = np.moveaxis(np.indices(size), 0, -1) * 0.1 + np.asarray(origin)
+    body = ls.from_values(np.linalg.norm(p, axis=-1) - 0.6, origin, 0.1, n_sample=16)
+    cot = jnp.zeros((400, 3, 2)).at[:, 0, 0].set(1.0)
+    return flight.Flight(
+        flight.Surface(body, ls.free_path(body), lo, hi, 0.05, cot, 1.0, 1.0, 0.7), 0, True
+    )
+
+
+@pytest.mark.parametrize("dim", [2, 3])
+def test_flight_gradients_match_differences_and_vanish_leaving_a_convex_body(dim):
+    ref = ellipsoid_flight(dim)
+    rng = np.random.default_rng(3)
+    n = rng.normal(size=(40, dim))
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    x = jnp.asarray(0.75 * n)
+    v = rng.normal(size=(40, 3)) * 0.2
+    v[:, :dim] -= n * 1.0  # towards the body
+    v = jnp.asarray(v)
+    gx, gv = ref.gradients(x, v)
+    assert float(jnp.abs(gx).max()) > 0.1
+    e = 1e-6
+    for a in range(dim):
+        step = e * jnp.eye(dim)[a]
+        fd = (ref(x + step, v) - ref(x - step, v)) / (2 * e)
+        np.testing.assert_allclose(gx[:, a], fd, atol=1e-5, rtol=1e-5)
+    for a in range(3):
+        step = e * jnp.eye(3)[a]
+        fd = (ref(x, v + step) - ref(x, v - step)) / (2 * e)
+        np.testing.assert_allclose(gv[:, a], fd, atol=1e-5, rtol=1e-5)
+    away = v.at[:, :dim].add(2.0 * jnp.asarray(n))
+    leaving = jnp.sum(away[:, :dim] * n, axis=1) > 0
+    assert int(leaving.sum()) > 30
+    for g in (ref(x, away), *ref.gradients(x, away)):
+        assert float(jnp.abs(g[leaving]).max()) == 0.0
+
+
+def test_extended_reach_sees_the_far_hit():
+    ref = ellipsoid_flight(3)
+    x, v = jnp.array([[-1.4, 0.0, 0.0]]), jnp.array([[1.0, 0.0, 0.0]])  # 0.8 m ahead
+    assert float(ref(x, v)[0]) == 0.0
+    far = flight.extended(ref.surface, 2.0)
+    assert far.body.n_sample == 40
+    # the impulse 2 |v| of a head-on hit, full over the first half of the reach
+    np.testing.assert_allclose(flight.Flight(far, 0, True)(x, v), [2.0], rtol=1e-6)

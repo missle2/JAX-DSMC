@@ -1,5 +1,8 @@
 """Level-set rays for virtual wall hits and ballistic residuals in the adjoint."""
 
+import dataclasses
+import functools
+import math
 from typing import NamedTuple
 
 import jax
@@ -70,6 +73,15 @@ class Surface(NamedTuple):
         return hit, jnp.where(hit, t, 0.0), jnp.where(hit[:, None], n, normal)
 
 
+def extended(surface, reach):
+    """``surface`` tracing ``reach`` metres ahead at its own sample spacing, the impulse fading
+    over the second half: the reference of the wall slope, whose next hit can lie farther
+    than the collision step looks (:func:`jax_dsmc.shape.flight_frame_gradients`)."""
+    samples = max(surface.body.n_sample, math.ceil(2 * reach / surface.body.h))
+    body = dataclasses.replace(surface.body, n_sample=samples)
+    return surface._replace(body=body, free=ls.free_path(body), radius=reach)
+
+
 class Index(NamedTuple):
     """Only the index is scanned. The spline coefficients stay loop invariant."""
 
@@ -134,6 +146,18 @@ class Flight(NamedTuple):
             x + self.surface.dt * v[:, : x.shape[-1]], v, self.surface.dt, valid.reshape(-1)
         )
         return y.reshape((*shape, *y.shape[1:]))
+
+    def gradients(self, x, v, active=True):
+        """``(d value / dx f64[N, D], d value / dv f64[N, 3])`` of a scalar reference at
+        ``elapsed = 0``.  Forward mode: the trace's compacted loop has a traced length."""
+        d = x.shape[1]
+        value = functools.partial(self.value, elapsed=0.0, active=active)
+        columns = []
+        for row in jnp.eye(d + 3):
+            tangent = (jnp.broadcast_to(row[:d], x.shape), jnp.broadcast_to(row[d:], v.shape))
+            columns.append(jax.jvp(value, (x, v), tangent)[1])
+        g = jnp.stack(columns, 1)
+        return g[:, :d], g[:, d:]
 
     def __call__(self, x, v):
         # Tagged wall values start at the real wall, with an outgoing velocity.

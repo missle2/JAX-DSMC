@@ -1289,6 +1289,8 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
         # post-move state, so the grad-lambda fits run there only (shape.gradient)
         hit_fits=True,
         compact_frame=cfg.get("compact_frame", False),
+        # how far the "wf_flight" slope looks for the next hit, m (0: as the backward)
+        slope_reach=float(cfg.get("slope_reach", 0.0)),
         batch=int(cfg.get("shape_batch", 1)),
         reward_weight=weight,
     )

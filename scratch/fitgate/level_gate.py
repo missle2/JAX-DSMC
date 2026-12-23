@@ -83,6 +83,9 @@ def adj(cfg, body, key):
     if cfg["acc"]:
         variant = "wf_arrival"
         names = ("wf_weight_along", variant)
+    elif cfg.get("next_hit"):
+        variant = "wf_flight"
+        names = ("wf_weight_along", variant)
     terms, info, setup = em.shape_terms(cfg, key, body, "radius", 32, cfg["timing_band"], names)
     t = terms[variant]
     grad = optimize.seed_gradient(t, setup["volume"])
@@ -107,8 +110,15 @@ def adj(cfg, body, key):
     }
     for name, v in values.items():
         np.testing.assert_allclose(v, sum(parts[name].values()), atol=1e-9, rtol=1e-8)
-    # paired alternatives of the diffuse corrections: the change each one makes
+    # paired alternatives: the change each correction makes on the same trajectories
     changes = {}
+    if variant == "wf_flight":
+        plain = terms["wf_weight_along"]
+        for k, w in weights.items():
+            changes[k] = {
+                "next_hit": float(jnp.sum(w * (t.pathwise_x - plain.pathwise_x)))
+                + float(jnp.sum(w * (t.pathwise_v - plain.pathwise_v)))
+            }
     if cfg["acc"]:
         plain = terms["wf_weight_along"]
         for k, w in weights.items():
@@ -207,12 +217,18 @@ def fd(cfg, body, key, shift=False):
 def run(args):
     cfg, body = configure(args.case, args.mode, args.smoke, args.diffuse)
     basis = ensemble_backward.CELL_BASIS + (":pool1" if args.pooled else "")
+    if args.next_hit:
+        if args.mode != "flight" or args.diffuse:
+            raise SystemExit("--next-hit is for the specular flight adjoint")
+        # the body's length: a shorter reach loses part of the nose's rebounds (nose_reach.py)
+        cfg.update(next_hit=True, slope_reach=3.2)
     ensemble_backward.configure("virtual", 4, 8, "staged", basis)
     prefix = f"{args.case}_{args.mode}" + ("_diffuse" if args.diffuse else "")
     if args.fnum and not args.smoke:
         cfg["fnum_scale"] = args.fnum
     folder = f"density_f{args.fnum:g}" if args.fnum else "study"
     folder = ("smoke" if args.smoke else folder) + ("_pool1" if args.pooled else "")
+    folder += "_next" if args.next_hit else ""
     dest = args.out / folder
     dest.mkdir(parents=True, exist_ok=True)
     failed = []
@@ -267,6 +283,11 @@ if __name__ == "__main__":
         "--pooled",
         action="store_true",
         help="collision backward fitted over the 27-cell block instead of the cell alone",
+    )
+    parser.add_argument(
+        "--next-hit",
+        action="store_true",
+        help="wall slope with the next ballistic hit exact, beside the plain one",
     )
     parser.add_argument("--diffuse", action="store_true", help="fully diffuse 273 K wall")
     parser.add_argument("--smoke", action="store_true")

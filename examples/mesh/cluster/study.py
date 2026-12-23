@@ -2065,6 +2065,21 @@ def _leveldensity_jobs(gpus_per_node: int) -> dict[str, str]:
     }
 
 
+def _levelnext_jobs(gpus_per_node: int) -> dict[str, str]:
+    """The specular 3-D gates with the wall slope's next ballistic hit exact, beside the plain
+    slope on the same trajectories, at 16 per free cell (~20 GiB; 48 GB cards).  The sphere is
+    the control: a convex body has no next hit.  FDs exist (``walllevelfd``, ``leveldensity``)."""
+    del gpus_per_node
+    return {
+        f"{label}_next_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py {label} flight "
+            f"--next-hit --fnum 1 --seeds {a} {a + 2}"
+        )
+        for label, seeds in (("drag", 12), ("ldfl", 8), ("sphere", 2))
+        for a in range(2560, 2560 + seeds, 2)
+    }
+
+
 def _disklevel_jobs(gpus_per_node: int) -> dict[str, str]:
     """The 2-D disk gates through the 3-D estimator (level-set hits, bounded order fit and
     thin-layer source on every coefficient), at the FDs' density and at ~50 per free cell, the
@@ -2939,6 +2954,7 @@ NEW_GROUPS = {
     "leveldensity": _leveldensity_jobs,
     "leveldiffuse": _leveldiffuse_jobs,
     "disklevel": _disklevel_jobs,
+    "levelnext": _levelnext_jobs,
     "walllevelfd": lambda n: _walllevel_jobs(n, fd=True),
     "wallswitch": _wallswitch_jobs,
     "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),
