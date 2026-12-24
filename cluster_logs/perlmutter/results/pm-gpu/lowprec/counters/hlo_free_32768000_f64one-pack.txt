@@ -1,0 +1,496 @@
+HloModule jit_run, is_scheduled=true, input_output_alias={ {0}: (0, {}, may-alias), {1}: (1, {}, may-alias), {2}: (2, {}, may-alias), {3}: (3, {}, may-alias), {4}: (4, {}, may-alias), {5}: (5, {}, may-alias), {6}: (6, {}, may-alias), {7}: (7, {}, may-alias), {8}: (8, {}, may-alias), {9}: (9, {}, may-alias), {10}: (10, {}, may-alias), {11}: (11, {}, may-alias) }, entry_computation_layout={(f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, /*index=5*/f64[32815104]{0}, s32[32815104]{0}, s32[32815104]{0}, s32[3276802]{0}, s32[], /*index=10*/f64[3276800]{0}, f64[3276800]{0}, f64[])->(f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, /*index=5*/f64[32815104]{0}, s32[32815104]{0}, s32[32815104]{0}, s32[3276802]{0}, s32[], /*index=10*/f64[3276800]{0}, f64[3276800]{0}, s32[200]{0}, s32[200]{0}, s32[200]{0}, /*index=15*/s32[200]{0}, s32[200]{0})}, allow_spmd_sharding_propagation_to_parameters={true,true,true,true,true,true,true,true,true,true,true,true,true}, allow_spmd_sharding_propagation_to_output={true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true}, frontend_attributes={fingerprint_before_lhs="26a00c684fb6d2060eff84d6e4156b7c"}
+
+FileNames
+1 "/global/u1/a/aajain/JAX-DSMC-sparta/bench/lowprec_gate.py"
+2 "/global/u1/a/aajain/JAX-DSMC-sparta/sparta_jax/sim3d.py"
+
+FunctionNames
+1 "<module>"
+2 "main"
+3 "part_a"
+4 "advance"
+5 "run"
+6 "run.<locals>.<lambda>"
+7 "step"
+8 "move"
+9 "counted"
+10 "move.<locals>.<lambda>"
+11 "_straight"
+12 "_end_cell"
+13 "_floor_index"
+14 "_gid"
+15 "_per_cell"
+
+FileLocations
+1 {file_name_id=1 function_name_id=1 line=695 end_line=695 column=4 end_column=10}
+2 {file_name_id=1 function_name_id=2 line=683 end_line=683 column=12 end_column=28}
+3 {file_name_id=1 function_name_id=3 line=482 end_line=482 column=32 end_column=81}
+4 {file_name_id=1 function_name_id=4 line=420 end_line=420 column=11 end_column=59}
+5 {file_name_id=1 function_name_id=5 line=407 end_line=407 column=16 end_column=90}
+6 {file_name_id=1 function_name_id=6 line=407 end_line=407 column=42 end_column=78}
+7 {file_name_id=1 function_name_id=7 line=387 end_line=387 column=22 end_column=49}
+8 {file_name_id=1 function_name_id=8 line=222 end_line=222 column=23 end_column=48}
+9 {file_name_id=1 function_name_id=9 line=189 end_line=189 column=12 end_column=77}
+10 {file_name_id=2 function_name_id=5 line=1401 end_line=1401 column=11 end_column=43}
+11 {file_name_id=1 function_name_id=9 line=190 end_line=190 column=19 end_column=40}
+12 {file_name_id=1 function_name_id=9 line=190 end_line=190 column=20 end_column=27}
+13 {file_name_id=1 function_name_id=7 line=396 end_line=396 column=31 end_column=70}
+14 {file_name_id=1 function_name_id=9 line=190 end_line=190 column=42 end_column=70}
+15 {file_name_id=1 function_name_id=9 line=190 end_line=190 column=43 end_column=57}
+16 {file_name_id=1 function_name_id=8 line=224 end_line=224 column=53 end_column=71}
+17 {file_name_id=1 function_name_id=10 line=217 end_line=217 column=28 end_column=54}
+18 {file_name_id=1 function_name_id=8 line=219 end_line=219 column=29 end_column=92}
+19 {file_name_id=2 function_name_id=11 line=553 end_line=553 column=21 end_column=54}
+20 {file_name_id=2 function_name_id=11 line=553 end_line=553 column=46 end_column=49}
+21 {file_name_id=1 function_name_id=9 line=189 end_line=189 column=20 end_column=76}
+22 {file_name_id=1 function_name_id=9 line=189 end_line=189 column=53 end_column=76}
+23 {file_name_id=1 function_name_id=9 line=189 end_line=189 column=21 end_column=43}
+24 {file_name_id=1 function_name_id=9 line=185 end_line=185 column=11 end_column=34}
+25 {file_name_id=1 function_name_id=8 line=220 end_line=220 column=12 end_column=32}
+26 {file_name_id=2 function_name_id=12 line=564 end_line=564 column=12 end_column=74}
+27 {file_name_id=2 function_name_id=13 line=488 end_line=488 column=11 end_column=61}
+28 {file_name_id=2 function_name_id=11 line=554 end_line=554 column=21 end_column=59}
+29 {file_name_id=2 function_name_id=11 line=554 end_line=554 column=26 end_column=59}
+30 {file_name_id=1 function_name_id=8 line=224 end_line=224 column=30 end_column=48}
+31 {file_name_id=1 function_name_id=8 line=223 end_line=223 column=93 end_column=111}
+32 {file_name_id=1 function_name_id=8 line=221 end_line=221 column=15 end_column=44}
+33 {file_name_id=1 function_name_id=8 line=221 end_line=221 column=20 end_column=34}
+34 {file_name_id=2 function_name_id=14 line=516 end_line=516 column=11 end_column=53}
+35 {file_name_id=2 function_name_id=14 line=516 end_line=516 column=18 end_column=53}
+36 {file_name_id=2 function_name_id=13 line=488 end_line=488 column=20 end_column=32}
+37 {file_name_id=2 function_name_id=12 line=564 end_line=564 column=25 end_column=63}
+38 {file_name_id=2 function_name_id=15 line=493 end_line=493 column=57 end_column=62}
+39 {file_name_id=2 function_name_id=11 line=552 end_line=552 column=21 end_column=89}
+40 {file_name_id=2 function_name_id=11 line=552 end_line=552 column=53 end_column=88}
+41 {file_name_id=2 function_name_id=11 line=552 end_line=552 column=70 end_column=83}
+42 {file_name_id=2 function_name_id=11 line=552 end_line=552 column=38 end_column=51}
+43 {file_name_id=2 function_name_id=14 line=516 end_line=516 column=30 end_column=52}
+44 {file_name_id=2 function_name_id=14 line=516 end_line=516 column=37 end_column=52}
+45 {file_name_id=2 function_name_id=11 line=551 end_line=551 column=40 end_column=48}
+46 {file_name_id=2 function_name_id=11 line=551 end_line=551 column=31 end_column=38}
+47 {file_name_id=2 function_name_id=11 line=553 end_line=553 column=31 end_column=44}
+48 {file_name_id=1 function_name_id=8 line=223 end_line=223 column=71 end_column=88}
+49 {file_name_id=2 function_name_id=11 line=546 end_line=546 column=13 end_column=34}
+50 {file_name_id=2 function_name_id=11 line=546 end_line=546 column=22 end_column=34}
+51 {file_name_id=1 function_name_id=8 line=223 end_line=223 column=50 end_column=67}
+52 {file_name_id=1 function_name_id=8 line=223 end_line=223 column=29 end_column=46}
+53 {file_name_id=1 function_name_id=8 line=216 end_line=216 column=12 end_column=24}
+
+StackFrames
+1 {file_location_id=1 parent_frame_id=1}
+2 {file_location_id=2 parent_frame_id=2}
+3 {file_location_id=3 parent_frame_id=3}
+4 {file_location_id=4 parent_frame_id=4}
+5 {file_location_id=5 parent_frame_id=5}
+6 {file_location_id=5 parent_frame_id=6}
+7 {file_location_id=5 parent_frame_id=7}
+8 {file_location_id=6 parent_frame_id=8}
+9 {file_location_id=7 parent_frame_id=9}
+10 {file_location_id=8 parent_frame_id=10}
+11 {file_location_id=9 parent_frame_id=11}
+12 {file_location_id=10 parent_frame_id=8}
+13 {file_location_id=11 parent_frame_id=11}
+14 {file_location_id=12 parent_frame_id=11}
+15 {file_location_id=13 parent_frame_id=9}
+16 {file_location_id=14 parent_frame_id=11}
+17 {file_location_id=15 parent_frame_id=11}
+18 {file_location_id=16 parent_frame_id=10}
+19 {file_location_id=17 parent_frame_id=19}
+20 {file_location_id=18 parent_frame_id=10}
+21 {file_location_id=19 parent_frame_id=21}
+22 {file_location_id=20 parent_frame_id=21}
+23 {file_location_id=21 parent_frame_id=11}
+24 {file_location_id=22 parent_frame_id=11}
+25 {file_location_id=23 parent_frame_id=11}
+26 {file_location_id=24 parent_frame_id=11}
+27 {file_location_id=25 parent_frame_id=10}
+28 {file_location_id=26 parent_frame_id=28}
+29 {file_location_id=27 parent_frame_id=29}
+30 {file_location_id=28 parent_frame_id=21}
+31 {file_location_id=29 parent_frame_id=21}
+32 {file_location_id=30 parent_frame_id=10}
+33 {file_location_id=17 parent_frame_id=33}
+34 {file_location_id=31 parent_frame_id=10}
+35 {file_location_id=17 parent_frame_id=35}
+36 {file_location_id=32 parent_frame_id=10}
+37 {file_location_id=17 parent_frame_id=37}
+38 {file_location_id=33 parent_frame_id=10}
+39 {file_location_id=34 parent_frame_id=39}
+40 {file_location_id=35 parent_frame_id=39}
+41 {file_location_id=36 parent_frame_id=29}
+42 {file_location_id=37 parent_frame_id=28}
+43 {file_location_id=38 parent_frame_id=43}
+44 {file_location_id=39 parent_frame_id=21}
+45 {file_location_id=40 parent_frame_id=21}
+46 {file_location_id=41 parent_frame_id=21}
+47 {file_location_id=42 parent_frame_id=21}
+48 {file_location_id=43 parent_frame_id=39}
+49 {file_location_id=44 parent_frame_id=39}
+50 {file_location_id=45 parent_frame_id=21}
+51 {file_location_id=46 parent_frame_id=21}
+52 {file_location_id=47 parent_frame_id=21}
+53 {file_location_id=48 parent_frame_id=10}
+54 {file_location_id=17 parent_frame_id=54}
+55 {file_location_id=49 parent_frame_id=21}
+56 {file_location_id=50 parent_frame_id=21}
+57 {file_location_id=51 parent_frame_id=10}
+58 {file_location_id=17 parent_frame_id=58}
+59 {file_location_id=52 parent_frame_id=10}
+60 {file_location_id=17 parent_frame_id=60}
+61 {file_location_id=53 parent_frame_id=10}
+
+
+%fused_dynamic_update_slice (param_0.3: s32[200], param_1.4: s64[], param_2.285: s64[]) -> s32[200] {
+  %param_0.3 = s32[200]{0} parameter(0)
+  %param_2.285 = s64[] parameter(2)
+  %constant_69_2 = s64[] constant(32)
+  %shift_right_arithmetic.0.1 = s64[] shift-right-arithmetic(%param_2.285, %constant_69_2), metadata={op_name="jit(run)/while/body/shift_right_arithmetic" stack_frame_id=14}
+  %convert_element_type.45.1 = s32[] convert(%shift_right_arithmetic.0.1), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=13}
+  %bitcast.1.1 = s32[1]{0} bitcast(%convert_element_type.45.1), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=13}
+  %param_1.4 = s64[] parameter(1)
+  ROOT %dynamic_update_slice.11.1 = s32[200]{0} dynamic-update-slice(%param_0.3, %bitcast.1.1, %param_1.4), metadata={op_name="jit(run)/while/body/jit(dynamic_update_index_in_dim)/dynamic_update_slice" stack_frame_id=12}, backend_config={"device_type":"DEVICE_TYPE_INVALID","dynamic_slice_config":{"byte_offset":"0","byte_stride":"0","linear":{"byte_offset":"0","byte_stride":"4"},"loop_index":"0"},"force_earliest_schedule":false,"operation_queue_id":"0","reification_cost":[]}
+}
+
+%fused_dynamic_update_slice.1 (param_0.4: s32[3276802], param_1.424: s64[]) -> s32[3276802] {
+  %param_0.4 = s32[3276802]{0} parameter(0)
+  %param_1.424 = s64[] parameter(1)
+  %constant_70_1 = s64[] constant(4294967295)
+  %and.4.5 = s64[] and(%param_1.424, %constant_70_1), metadata={op_name="jit(run)/while/body/and" stack_frame_id=17}
+  %convert_element_type.44.5 = s32[] convert(%and.4.5), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=16}
+  %bitcast.4 = s32[1]{0} bitcast(%convert_element_type.44.5), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=16}
+  %constant_60_2 = s32[] constant(3276800)
+  ROOT %dynamic-update-slice.2.1 = s32[3276802]{0} dynamic-update-slice(%param_0.4, %bitcast.4, %constant_60_2), metadata={op_name="jit(run)/while/body/scatter" stack_frame_id=15}, backend_config={"device_type":"DEVICE_TYPE_INVALID","dynamic_slice_config":{"byte_offset":"0","byte_stride":"0","linear":{"byte_offset":"13107200","byte_stride":"0"}},"force_earliest_schedule":false,"operation_queue_id":"0","reification_cost":[]}
+}
+
+%fused_dynamic_update_slice.2 (param_0.5: s32[200], param_1.8: s64[], param_2.287: s64[]) -> s32[200] {
+  %param_0.5 = s32[200]{0} parameter(0)
+  %param_2.287 = s64[] parameter(2)
+  %constant_70_2 = s64[] constant(4294967295)
+  %and.4.3 = s64[] and(%param_2.287, %constant_70_2), metadata={op_name="jit(run)/while/body/and" stack_frame_id=17}
+  %convert_element_type.44.3 = s32[] convert(%and.4.3), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=16}
+  %bitcast.5 = s32[1]{0} bitcast(%convert_element_type.44.3), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=16}
+  %param_1.8 = s64[] parameter(1)
+  ROOT %dynamic_update_slice.14.1 = s32[200]{0} dynamic-update-slice(%param_0.5, %bitcast.5, %param_1.8), metadata={op_name="jit(run)/while/body/jit(dynamic_update_index_in_dim)/dynamic_update_slice" stack_frame_id=12}, backend_config={"device_type":"DEVICE_TYPE_INVALID","dynamic_slice_config":{"byte_offset":"0","byte_stride":"0","linear":{"byte_offset":"0","byte_stride":"4"},"loop_index":"0"},"force_earliest_schedule":false,"operation_queue_id":"0","reification_cost":[]}
+}
+
+%region_1.5 (reduce_sum.3: s64[], reduce_sum.4: s64[]) -> s64[] {
+  %reduce_sum.4 = s64[] parameter(1), metadata={op_name="reduce_sum"}
+  %reduce_sum.3 = s64[] parameter(0), metadata={op_name="reduce_sum"}
+  ROOT %reduce_sum.5.0 = s64[] add(%reduce_sum.3, %reduce_sum.4), metadata={op_name="jit(run)/while/body/reduce_sum" stack_frame_id=11}
+}
+
+%fused_reduce_select (param_0.107: pred[32815104], param_1.153: f64[32815104], param_2.55: pred[32815104], param_3.40: pred[32815104], param_4.56: pred[32815104], param_5.197: pred[32815104], param_6.187: pred[32815104], param_7.154: pred[32815104], param_8.107: pred[32815104], param_9.81: pred[32815104], param_10.51: pred[32815104], param_11.46: f64[32815104], param_12.31: f64[32815104]) -> (f64[32815104], s64[5376], f64[32815104], f64[32815104]) {
+  %param_0.107 = pred[32815104]{0} parameter(0)
+  %param_2.55 = pred[32815104]{0} parameter(2)
+  %param_3.40 = pred[32815104]{0} parameter(3)
+  %param_4.56 = pred[32815104]{0} parameter(4)
+  %param_1.153 = f64[32815104]{0} parameter(1)
+  %neg.6.5 = f64[32815104]{0} negate(%param_1.153), metadata={op_name="jit(run)/while/body/neg" stack_frame_id=22}
+  %select_n.99.5 = f64[32815104]{0} select(%param_4.56, %neg.6.5, %param_1.153), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=21}
+  %neg.7.3 = f64[32815104]{0} negate(%select_n.99.5), metadata={op_name="jit(run)/while/body/neg" stack_frame_id=22}
+  %select_n.100.3 = f64[32815104]{0} select(%param_3.40, %neg.7.3, %select_n.99.5), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=21}
+  %neg.8.3 = f64[32815104]{0} negate(%select_n.100.3), metadata={op_name="jit(run)/while/body/neg" stack_frame_id=22}
+  %select_n.101.3 = f64[32815104]{0} select(%param_2.55, %neg.8.3, %select_n.100.3), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=21}
+  %select_n.102.1 = f64[32815104]{0} select(%param_0.107, %select_n.101.3, %param_1.153), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=19}
+  %param_10.51 = pred[32815104]{0} parameter(10)
+  %convert_element_type.16.1.clone.1 = s32[32815104]{0} convert(%param_10.51), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=31}
+  %param_9.81 = pred[32815104]{0} parameter(9)
+  %convert_element_type.18.1.clone.1 = s32[32815104]{0} convert(%param_9.81), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=31}
+  %add.8.7.clone.1 = s32[32815104]{0} add(%convert_element_type.16.1.clone.1, %convert_element_type.18.1.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=30}
+  %param_8.107 = pred[32815104]{0} parameter(8)
+  %convert_element_type.19.7.clone.1 = s32[32815104]{0} convert(%param_8.107), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=31}
+  %add.9.7.clone.1 = s32[32815104]{0} add(%add.8.7.clone.1, %convert_element_type.19.7.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=30}
+  %param_7.154 = pred[32815104]{0} parameter(7)
+  %convert_element_type.20.1.clone.1 = s32[32815104]{0} convert(%param_7.154), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=31}
+  %add.10.5.clone.1 = s32[32815104]{0} add(%add.9.7.clone.1, %convert_element_type.20.1.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=30}
+  %param_6.187 = pred[32815104]{0} parameter(6)
+  %convert_element_type.21.5.clone.1 = s32[32815104]{0} convert(%param_6.187), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=31}
+  %add.11.5.clone.1 = s32[32815104]{0} add(%add.10.5.clone.1, %convert_element_type.21.5.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=30}
+  %param_5.197 = pred[32815104]{0} parameter(5)
+  %convert_element_type.38.1.clone.1 = s32[32815104]{0} convert(%param_5.197), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=31}
+  %add.12.3.clone.1 = s32[32815104]{0} add(%add.11.5.clone.1, %convert_element_type.38.1.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=30}
+  %convert_element_type.39.3.clone.1 = s32[32815104]{0} convert(%param_4.56), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=31}
+  %add.13.3.clone.1 = s32[32815104]{0} add(%add.12.3.clone.1, %convert_element_type.39.3.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=30}
+  %convert_element_type.40.1.clone.1 = s32[32815104]{0} convert(%param_3.40), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=31}
+  %add.28.1.clone.1 = s32[32815104]{0} add(%add.13.3.clone.1, %convert_element_type.40.1.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=30}
+  %convert_element_type.41.1.clone.1 = s32[32815104]{0} convert(%param_2.55), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=31}
+  %add.29.1.clone.1 = s32[32815104]{0} add(%add.28.1.clone.1, %convert_element_type.41.1.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=30}
+  %constant_72_1_clone_1 = s32[] constant(0)
+  %max.12.6.clone.1 = s32[32815104]{0} broadcast(%constant_72_1_clone_1), dimensions={}, metadata={op_name="jit(run)/while/body/jit(clip)/max" stack_frame_id=29}
+  %select_n.104.3.clone.1 = s32[32815104]{0} select(%param_0.107, %add.29.1.clone.1, %max.12.6.clone.1), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=26}
+  %convert_element_type.42.1.clone.1 = s64[32815104]{0} convert(%select_n.104.3.clone.1), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=25}
+  %constant_69_1_clone_1 = s64[] constant(32)
+  %broadcast.34.1.clone.1 = s64[32815104]{0} broadcast(%constant_69_1_clone_1), dimensions={}
+  %shift_left.0.1.clone.1 = s64[32815104]{0} shift-left(%convert_element_type.42.1.clone.1, %broadcast.34.1.clone.1), metadata={op_name="jit(run)/while/body/shift_left" stack_frame_id=25}
+  %convert_element_type.43.1.clone.1 = s64[32815104]{0} convert(%param_0.107), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=24}
+  %or.9.1.clone.1 = s64[32815104]{0} or(%shift_left.0.1.clone.1, %convert_element_type.43.1.clone.1), metadata={op_name="jit(run)/while/body/or" stack_frame_id=23}
+  %bitcast.2.1.clone.1 = s64[5376,6104]{1,0} bitcast(%or.9.1.clone.1), metadata={op_name="jit(run)/while/body/or" stack_frame_id=23}
+  %constant_66_2_clone_1 = s64[] constant(0)
+  %reduce.1.1.clone.1 = s64[5376]{0} reduce(%bitcast.2.1.clone.1, %constant_66_2_clone_1), dimensions={1}, to_apply=%region_1.5, metadata={op_name="jit(run)/while/body/reduce_sum" stack_frame_id=11}
+  %param_11.46 = f64[32815104]{0} parameter(11)
+  %neg.3.5.clone.1 = f64[32815104]{0} negate(%param_11.46), metadata={op_name="jit(run)/while/body/neg" stack_frame_id=22}
+  %select_n.95.5.clone.1 = f64[32815104]{0} select(%param_7.154, %neg.3.5.clone.1, %param_11.46), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=21}
+  %neg.4.3.clone.1 = f64[32815104]{0} negate(%select_n.95.5.clone.1), metadata={op_name="jit(run)/while/body/neg" stack_frame_id=22}
+  %select_n.96.3.clone.1 = f64[32815104]{0} select(%param_6.187, %neg.4.3.clone.1, %select_n.95.5.clone.1), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=21}
+  %neg.5.3.clone.1 = f64[32815104]{0} negate(%select_n.96.3.clone.1), metadata={op_name="jit(run)/while/body/neg" stack_frame_id=22}
+  %select_n.97.3.clone.1 = f64[32815104]{0} select(%param_5.197, %neg.5.3.clone.1, %select_n.96.3.clone.1), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=21}
+  %select_n.98.1.clone.1 = f64[32815104]{0} select(%param_0.107, %select_n.97.3.clone.1, %param_11.46), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=33}
+  %param_12.31 = f64[32815104]{0} parameter(12)
+  %neg.0.5.clone.1 = f64[32815104]{0} negate(%param_12.31), metadata={op_name="jit(run)/while/body/neg" stack_frame_id=22}
+  %select_n.91.5.clone.1 = f64[32815104]{0} select(%param_10.51, %neg.0.5.clone.1, %param_12.31), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=21}
+  %neg.1.3.clone.1 = f64[32815104]{0} negate(%select_n.91.5.clone.1), metadata={op_name="jit(run)/while/body/neg" stack_frame_id=22}
+  %select_n.92.3.clone.1 = f64[32815104]{0} select(%param_9.81, %neg.1.3.clone.1, %select_n.91.5.clone.1), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=21}
+  %neg.2.3.clone.1 = f64[32815104]{0} negate(%select_n.92.3.clone.1), metadata={op_name="jit(run)/while/body/neg" stack_frame_id=22}
+  %select_n.93.3.clone.1 = f64[32815104]{0} select(%param_8.107, %neg.2.3.clone.1, %select_n.92.3.clone.1), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=21}
+  %select_n.94.1.clone.1 = f64[32815104]{0} select(%param_0.107, %select_n.93.3.clone.1, %param_12.31), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=35}
+  ROOT %tuple.12 = (f64[32815104]{0}, s64[5376]{0}, f64[32815104]{0}, f64[32815104]{0}) tuple(%select_n.102.1, %reduce.1.1.clone.1, %select_n.98.1.clone.1, %select_n.94.1.clone.1)
+}
+
+%fused_compare_or_select (param_0.341: s32[32815104], param_1.440: f64[32815104], param_2.305: f64[32815104], param_3.235: f64[], param_4.248: f64[32815104], param_5.218: f64[32815104], param_6.212: f64[32815104], param_7.191: f64[32815104]) -> (s32[32815104], pred[32815104], pred[32815104], pred[32815104], f64[32815104], /*index=5*/pred[32815104], pred[32815104], pred[32815104], f64[32815104], pred[32815104], /*index=10*/pred[32815104], pred[32815104], f64[32815104], pred[32815104]) {
+  %param_0.341 = s32[32815104]{0} parameter(0)
+  %constant_60_1_clone_1 = s32[] constant(3276800)
+  %broadcast.26.1.clone.1 = s32[32815104]{0} broadcast(%constant_60_1_clone_1), dimensions={}
+  %lt.1.1.clone.1 = pred[32815104]{0} compare(%param_0.341, %broadcast.26.1.clone.1), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=61}
+  %constant_72_2 = s32[] constant(0)
+  %max.12.14 = s32[32815104]{0} broadcast(%constant_72_2), dimensions={}, metadata={op_name="jit(run)/while/body/jit(clip)/max" stack_frame_id=29}
+  %param_6.212 = f64[32815104]{0} parameter(6)
+  %param_3.235 = f64[] parameter(3)
+  %mul.0.9.clone.1 = f64[32815104]{0} broadcast(%param_3.235), dimensions={}, metadata={op_name="jit(run)/while/body/mul" stack_frame_id=56}
+  %param_7.191 = f64[32815104]{0} parameter(7)
+  %mul.1.3.clone.1 = f64[32815104]{0} multiply(%mul.0.9.clone.1, %param_7.191), metadata={op_name="jit(run)/while/body/mul" stack_frame_id=56}
+  %add.3.1.clone.1 = f64[32815104]{0} add(%param_6.212, %mul.1.3.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=55}
+  %constant_61_7 = f64[] constant(0)
+  %broadcast.27.166 = f64[32815104]{0} broadcast(%constant_61_7), dimensions={}
+  %lt.2.11 = pred[32815104]{0} compare(%add.3.1.clone.1, %broadcast.27.166), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=51}
+  %sub.0.29 = f64[32815104]{0} subtract(%broadcast.27.166, %add.3.1.clone.1), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=47}
+  %constant_62_5 = f64[] constant(0.00128)
+  %broadcast.28.29 = f64[32815104]{0} broadcast(%constant_62_5), dimensions={}
+  %ge.0.11 = pred[32815104]{0} compare(%add.3.1.clone.1, %broadcast.28.29), direction=GE, metadata={op_name="jit(run)/while/body/ge" stack_frame_id=50}
+  %constant_63_1 = f64[] constant(0.00256)
+  %broadcast.29.55 = f64[32815104]{0} broadcast(%constant_63_1), dimensions={}
+  %sub.1.31 = f64[32815104]{0} subtract(%broadcast.29.55, %add.3.1.clone.1), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=46}
+  %select_n.70.29 = f64[32815104]{0} select(%ge.0.11, %sub.1.31, %add.3.1.clone.1), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=45}
+  %select_n.71.27 = f64[32815104]{0} select(%lt.2.11, %sub.0.29, %select_n.70.29), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=44}
+  %lt.3.9 = pred[32815104]{0} compare(%select_n.71.27, %broadcast.27.166), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=51}
+  %sub.2.7 = f64[32815104]{0} subtract(%broadcast.27.166, %select_n.71.27), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=47}
+  %ge.1.9 = pred[32815104]{0} compare(%select_n.71.27, %broadcast.28.29), direction=GE, metadata={op_name="jit(run)/while/body/ge" stack_frame_id=50}
+  %sub.3.9 = f64[32815104]{0} subtract(%broadcast.29.55, %select_n.71.27), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=46}
+  %select_n.72.7 = f64[32815104]{0} select(%ge.1.9, %sub.3.9, %select_n.71.27), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=45}
+  %select_n.73.5 = f64[32815104]{0} select(%lt.3.9, %sub.2.7, %select_n.72.7), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=44}
+  %lt.4.3 = pred[32815104]{0} compare(%select_n.73.5, %broadcast.27.166), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=51}
+  %sub.4.13 = f64[32815104]{0} subtract(%broadcast.27.166, %select_n.73.5), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=47}
+  %ge.2.3 = pred[32815104]{0} compare(%select_n.73.5, %broadcast.28.29), direction=GE, metadata={op_name="jit(run)/while/body/ge" stack_frame_id=50}
+  %sub.5.15 = f64[32815104]{0} subtract(%broadcast.29.55, %select_n.73.5), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=46}
+  %select_n.74.13 = f64[32815104]{0} select(%ge.2.3, %sub.5.15, %select_n.73.5), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=45}
+  %select_n.75.11 = f64[32815104]{0} select(%lt.4.3, %sub.4.13, %select_n.74.13), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=44}
+  %constant_71_1 = f64[] constant(99999.999999999985)
+  %broadcast.35.29 = f64[32815104]{0} broadcast(%constant_71_1), dimensions={}
+  %multiply.3.11 = f64[32815104]{0} multiply(%select_n.75.11, %broadcast.35.29), metadata={op_name="jit(run)/while/body/div" stack_frame_id=43}
+  %floor.0.9 = f64[32815104]{0} floor(%multiply.3.11), metadata={op_name="jit(run)/while/body/floor" stack_frame_id=41}
+  %convert_element_type.11.7 = s32[32815104]{0} convert(%floor.0.9), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=41}
+  %constant_74_1 = s32[] constant(127), metadata={op_name="jit(run)/while/body/jit(clip)/convert_element_type" stack_frame_id=29}
+  %min.12.3 = s32[32815104]{0} broadcast(%constant_74_1), dimensions={}, metadata={op_name="jit(run)/while/body/jit(clip)/min" stack_frame_id=29}
+  %clamp.3.5 = s32[32815104]{0} clamp(%max.12.14, %convert_element_type.11.7, %min.12.3), metadata={op_name="jit(run)/while/body/jit(clip)/min" stack_frame_id=29}
+  %param_4.248 = f64[32815104]{0} parameter(4)
+  %param_5.218 = f64[32815104]{0} parameter(5)
+  %mul.2.3.clone.1 = f64[32815104]{0} multiply(%mul.0.9.clone.1, %param_5.218), metadata={op_name="jit(run)/while/body/mul" stack_frame_id=56}
+  %add.4.1.clone.1 = f64[32815104]{0} add(%param_4.248, %mul.2.3.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=55}
+  %lt.5.11 = pred[32815104]{0} compare(%add.4.1.clone.1, %broadcast.27.166), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=51}
+  %sub.6.29 = f64[32815104]{0} subtract(%broadcast.27.166, %add.4.1.clone.1), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=47}
+  %constant_64_9 = f64[] constant(0.0016)
+  %broadcast.30.58 = f64[32815104]{0} broadcast(%constant_64_9), dimensions={}
+  %ge.3.11 = pred[32815104]{0} compare(%add.4.1.clone.1, %broadcast.30.58), direction=GE, metadata={op_name="jit(run)/while/body/ge" stack_frame_id=50}
+  %constant_65_4 = f64[] constant(0.0032)
+  %broadcast.31.118 = f64[32815104]{0} broadcast(%constant_65_4), dimensions={}
+  %sub.7.31 = f64[32815104]{0} subtract(%broadcast.31.118, %add.4.1.clone.1), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=46}
+  %select_n.77.29 = f64[32815104]{0} select(%ge.3.11, %sub.7.31, %add.4.1.clone.1), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=45}
+  %select_n.78.27 = f64[32815104]{0} select(%lt.5.11, %sub.6.29, %select_n.77.29), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=44}
+  %lt.6.9 = pred[32815104]{0} compare(%select_n.78.27, %broadcast.27.166), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=51}
+  %sub.8.7 = f64[32815104]{0} subtract(%broadcast.27.166, %select_n.78.27), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=47}
+  %ge.4.9 = pred[32815104]{0} compare(%select_n.78.27, %broadcast.30.58), direction=GE, metadata={op_name="jit(run)/while/body/ge" stack_frame_id=50}
+  %sub.9.9 = f64[32815104]{0} subtract(%broadcast.31.118, %select_n.78.27), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=46}
+  %select_n.79.7 = f64[32815104]{0} select(%ge.4.9, %sub.9.9, %select_n.78.27), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=45}
+  %select_n.80.5 = f64[32815104]{0} select(%lt.6.9, %sub.8.7, %select_n.79.7), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=44}
+  %lt.7.3 = pred[32815104]{0} compare(%select_n.80.5, %broadcast.27.166), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=51}
+  %sub.10.13 = f64[32815104]{0} subtract(%broadcast.27.166, %select_n.80.5), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=47}
+  %ge.5.3 = pred[32815104]{0} compare(%select_n.80.5, %broadcast.30.58), direction=GE, metadata={op_name="jit(run)/while/body/ge" stack_frame_id=50}
+  %sub.11.15 = f64[32815104]{0} subtract(%broadcast.31.118, %select_n.80.5), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=46}
+  %select_n.81.13 = f64[32815104]{0} select(%ge.5.3, %sub.11.15, %select_n.80.5), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=45}
+  %select_n.82.11 = f64[32815104]{0} select(%lt.7.3, %sub.10.13, %select_n.81.13), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=44}
+  %multiply.4.11 = f64[32815104]{0} multiply(%select_n.82.11, %broadcast.35.29), metadata={op_name="jit(run)/while/body/div" stack_frame_id=43}
+  %floor.1.9 = f64[32815104]{0} floor(%multiply.4.11), metadata={op_name="jit(run)/while/body/floor" stack_frame_id=41}
+  %convert_element_type.14.7 = s32[32815104]{0} convert(%floor.1.9), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=41}
+  %constant_75_1 = s32[] constant(159), metadata={op_name="jit(run)/while/body/jit(clip)/convert_element_type" stack_frame_id=29}
+  %min.13.8 = s32[32815104]{0} broadcast(%constant_75_1), dimensions={}, metadata={op_name="jit(run)/while/body/jit(clip)/min" stack_frame_id=29}
+  %clamp.4.5 = s32[32815104]{0} clamp(%max.12.14, %convert_element_type.14.7, %min.13.8), metadata={op_name="jit(run)/while/body/jit(clip)/min" stack_frame_id=29}
+  %param_1.440 = f64[32815104]{0} parameter(1)
+  %param_2.305 = f64[32815104]{0} parameter(2)
+  %mul.3.3.clone.1 = f64[32815104]{0} multiply(%mul.0.9.clone.1, %param_2.305), metadata={op_name="jit(run)/while/body/mul" stack_frame_id=56}
+  %add.5.1.clone.1 = f64[32815104]{0} add(%param_1.440, %mul.3.3.clone.1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=55}
+  %lt.8.11 = pred[32815104]{0} compare(%add.5.1.clone.1, %broadcast.27.166), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=51}
+  %sub.12.29 = f64[32815104]{0} subtract(%broadcast.27.166, %add.5.1.clone.1), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=47}
+  %ge.6.11 = pred[32815104]{0} compare(%add.5.1.clone.1, %broadcast.30.58), direction=GE, metadata={op_name="jit(run)/while/body/ge" stack_frame_id=50}
+  %sub.13.31 = f64[32815104]{0} subtract(%broadcast.31.118, %add.5.1.clone.1), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=46}
+  %select_n.84.29 = f64[32815104]{0} select(%ge.6.11, %sub.13.31, %add.5.1.clone.1), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=45}
+  %select_n.85.27 = f64[32815104]{0} select(%lt.8.11, %sub.12.29, %select_n.84.29), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=44}
+  %lt.9.9 = pred[32815104]{0} compare(%select_n.85.27, %broadcast.27.166), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=51}
+  %sub.14.7 = f64[32815104]{0} subtract(%broadcast.27.166, %select_n.85.27), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=47}
+  %ge.7.9 = pred[32815104]{0} compare(%select_n.85.27, %broadcast.30.58), direction=GE, metadata={op_name="jit(run)/while/body/ge" stack_frame_id=50}
+  %sub.15.9 = f64[32815104]{0} subtract(%broadcast.31.118, %select_n.85.27), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=46}
+  %select_n.86.7 = f64[32815104]{0} select(%ge.7.9, %sub.15.9, %select_n.85.27), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=45}
+  %select_n.87.5 = f64[32815104]{0} select(%lt.9.9, %sub.14.7, %select_n.86.7), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=44}
+  %lt.20.3 = pred[32815104]{0} compare(%select_n.87.5, %broadcast.27.166), direction=LT, metadata={op_name="jit(run)/while/body/lt" stack_frame_id=51}
+  %sub.16.13 = f64[32815104]{0} subtract(%broadcast.27.166, %select_n.87.5), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=47}
+  %ge.8.3 = pred[32815104]{0} compare(%select_n.87.5, %broadcast.30.58), direction=GE, metadata={op_name="jit(run)/while/body/ge" stack_frame_id=50}
+  %sub.17.15 = f64[32815104]{0} subtract(%broadcast.31.118, %select_n.87.5), metadata={op_name="jit(run)/while/body/sub" stack_frame_id=46}
+  %select_n.88.13 = f64[32815104]{0} select(%ge.8.3, %sub.17.15, %select_n.87.5), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=45}
+  %select_n.89.11 = f64[32815104]{0} select(%lt.20.3, %sub.16.13, %select_n.88.13), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=44}
+  %multiply.5.11 = f64[32815104]{0} multiply(%select_n.89.11, %broadcast.35.29), metadata={op_name="jit(run)/while/body/div" stack_frame_id=43}
+  %floor.2.9 = f64[32815104]{0} floor(%multiply.5.11), metadata={op_name="jit(run)/while/body/floor" stack_frame_id=41}
+  %convert_element_type.15.7 = s32[32815104]{0} convert(%floor.2.9), metadata={op_name="jit(run)/while/body/convert_element_type" stack_frame_id=41}
+  %clamp.5.5 = s32[32815104]{0} clamp(%max.12.14, %convert_element_type.15.7, %min.13.8), metadata={op_name="jit(run)/while/body/jit(clip)/min" stack_frame_id=29}
+  %constant_67_1 = s32[] constant(160)
+  %broadcast.32.3 = s32[32815104]{0} broadcast(%constant_67_1), dimensions={}
+  %mul.4.3 = s32[32815104]{0} multiply(%clamp.5.5, %broadcast.32.3), metadata={op_name="jit(run)/while/body/mul" stack_frame_id=49}
+  %add.6.3 = s32[32815104]{0} add(%clamp.4.5, %mul.4.3), metadata={op_name="jit(run)/while/body/add" stack_frame_id=48}
+  %constant_68_1 = s32[] constant(128)
+  %broadcast.33.5 = s32[32815104]{0} broadcast(%constant_68_1), dimensions={}
+  %mul.5.5 = s32[32815104]{0} multiply(%add.6.3, %broadcast.33.5), metadata={op_name="jit(run)/while/body/mul" stack_frame_id=40}
+  %add.7.3 = s32[32815104]{0} add(%clamp.3.5, %mul.5.5), metadata={op_name="jit(run)/while/body/add" stack_frame_id=39}
+  %select_n.103.1 = s32[32815104]{0} select(%lt.1.1.clone.1, %add.7.3, %param_0.341), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %or.7.1.clone.1 = pred[32815104]{0} or(%lt.9.9, %ge.7.9), metadata={op_name="jit(run)/while/body/or" stack_frame_id=52}
+  %or.8.1.clone.1 = pred[32815104]{0} or(%lt.8.11, %ge.6.11), metadata={op_name="jit(run)/while/body/or" stack_frame_id=52}
+  %or.6.1.clone.1 = pred[32815104]{0} or(%lt.20.3, %ge.8.3), metadata={op_name="jit(run)/while/body/or" stack_frame_id=52}
+  %select_n.90.1.clone.1 = f64[32815104]{0} select(%lt.1.1.clone.1, %select_n.89.11, %param_1.440), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=54}
+  %or.4.1.clone.1 = pred[32815104]{0} or(%lt.6.9, %ge.4.9), metadata={op_name="jit(run)/while/body/or" stack_frame_id=52}
+  %or.5.1.clone.1 = pred[32815104]{0} or(%lt.5.11, %ge.3.11), metadata={op_name="jit(run)/while/body/or" stack_frame_id=52}
+  %or.3.1.clone.1 = pred[32815104]{0} or(%lt.7.3, %ge.5.3), metadata={op_name="jit(run)/while/body/or" stack_frame_id=52}
+  %select_n.83.1.clone.1 = f64[32815104]{0} select(%lt.1.1.clone.1, %select_n.82.11, %param_4.248), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=58}
+  %or.1.1.clone.1 = pred[32815104]{0} or(%lt.3.9, %ge.1.9), metadata={op_name="jit(run)/while/body/or" stack_frame_id=52}
+  %or.2.1.clone.1 = pred[32815104]{0} or(%lt.2.11, %ge.0.11), metadata={op_name="jit(run)/while/body/or" stack_frame_id=52}
+  %or.0.1.clone.1 = pred[32815104]{0} or(%lt.4.3, %ge.2.3), metadata={op_name="jit(run)/while/body/or" stack_frame_id=52}
+  %select_n.76.1.clone.1 = f64[32815104]{0} select(%lt.1.1.clone.1, %select_n.75.11, %param_6.212), metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=60}
+  ROOT %tuple.25 = (s32[32815104]{0}, pred[32815104]{0}, pred[32815104]{0}, pred[32815104]{0}, f64[32815104]{0}, /*index=5*/pred[32815104]{0}, pred[32815104]{0}, pred[32815104]{0}, f64[32815104]{0}, pred[32815104]{0}, /*index=10*/pred[32815104]{0}, pred[32815104]{0}, f64[32815104]{0}, pred[32815104]{0}) tuple(%select_n.103.1, %or.7.1.clone.1, %or.8.1.clone.1, %or.6.1.clone.1, %select_n.90.1.clone.1, /*index=5*/%or.4.1.clone.1, %or.5.1.clone.1, %or.3.1.clone.1, %select_n.83.1.clone.1, %or.1.1.clone.1, /*index=10*/%or.2.1.clone.1, %or.0.1.clone.1, %select_n.76.1.clone.1, %lt.1.1.clone.1)
+}
+
+%fused_add (param_0.327: s64[]) -> s64[] {
+  %param_0.327 = s64[] parameter(0)
+  %constant_59_1 = s64[] constant(1)
+  ROOT %add.2.1 = s64[] add(%param_0.327, %constant_59_1), metadata={op_name="jit(run)/while/body/add" stack_frame_id=7}
+}
+
+%fused_reduce (param_0.337: s64[5376]) -> s64[] {
+  %param_0.337 = s64[5376]{0} parameter(0)
+  %constant_66_1 = s64[] constant(0)
+  ROOT %reduce_sum.0.1 = s64[] reduce(%param_0.337, %constant_66_1), dimensions={0}, to_apply=%region_1.5, metadata={op_name="jit(run)/while/body/reduce_sum" stack_frame_id=11}
+}
+
+%fused_dynamic_update_slice.3 (param_0.339: s32[200], param_1.439: s64[]) -> s32[200] {
+  %param_0.339 = s32[200]{0} parameter(0)
+  %constant_77_1 = s32[1]{0} constant({0}), metadata={stack_frame_id=15}
+  %param_1.439 = s64[] parameter(1)
+  ROOT %dynamic_update_slice.10.1 = s32[200]{0} dynamic-update-slice(%param_0.339, %constant_77_1, %param_1.439), metadata={op_name="jit(run)/while/body/jit(dynamic_update_index_in_dim)/dynamic_update_slice" stack_frame_id=12}, backend_config={"device_type":"DEVICE_TYPE_INVALID","dynamic_slice_config":{"byte_offset":"0","byte_stride":"0","linear":{"byte_offset":"0","byte_stride":"4"},"loop_index":"0"},"force_earliest_schedule":false,"operation_queue_id":"0","reification_cost":[]}
+}
+
+%region_0.8.clone (arg_tuple.2: (s64[], f64[32815104], f64[32815104], f64[32815104], f64[32815104], /*index=5*/f64[32815104], f64[32815104], s32[32815104], s32[3276802], s32[200], /*index=10*/s32[200], s32[200], f64[])) -> (s64[], f64[32815104], f64[32815104], f64[32815104], f64[32815104], /*index=5*/f64[32815104], f64[32815104], s32[32815104], s32[3276802], s32[200], /*index=10*/s32[200], s32[200], f64[]) {
+  %arg_tuple.2 = (s64[], f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, /*index=5*/f64[32815104]{0}, f64[32815104]{0}, s32[32815104]{0}, s32[3276802]{0}, s32[200]{0}, /*index=10*/s32[200]{0}, s32[200]{0}, f64[]) parameter(0)
+  %get-tuple-element.104 = s64[] get-tuple-element(%arg_tuple.2), index=0
+  %get-tuple-element.129 = f64[] get-tuple-element(%arg_tuple.2), index=12
+  %get-tuple-element.108 = f64[32815104]{0} get-tuple-element(%arg_tuple.2), index=4
+  %get-tuple-element.109 = f64[32815104]{0} get-tuple-element(%arg_tuple.2), index=5
+  %get-tuple-element.110 = f64[32815104]{0} get-tuple-element(%arg_tuple.2), index=6
+  %get-tuple-element.105 = f64[32815104]{0} get-tuple-element(%arg_tuple.2), index=1
+  %get-tuple-element.106 = f64[32815104]{0} get-tuple-element(%arg_tuple.2), index=2
+  %get-tuple-element.107 = f64[32815104]{0} get-tuple-element(%arg_tuple.2), index=3
+  %get-tuple-element.111 = s32[32815104]{0} get-tuple-element(%arg_tuple.2), index=7
+  %get-tuple-element.112 = s32[3276802]{0} get-tuple-element(%arg_tuple.2), index=8
+  %get-tuple-element.113 = s32[200]{0} get-tuple-element(%arg_tuple.2), index=9
+  %get-tuple-element.114 = s32[200]{0} get-tuple-element(%arg_tuple.2), index=10
+  %get-tuple-element.115 = s32[200]{0} get-tuple-element(%arg_tuple.2), index=11
+  %loop_dynamic_update_slice_fusion.3 = s32[200]{0} fusion(%get-tuple-element.113, %get-tuple-element.104), kind=kLoop, calls=%fused_dynamic_update_slice.3, metadata={op_name="jit(run)/while/body/jit(dynamic_update_index_in_dim)/dynamic_update_slice" stack_frame_id=12}, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+  %loop_compare_or_select_fusion = (s32[32815104]{0}, pred[32815104]{0}, pred[32815104]{0}, pred[32815104]{0}, f64[32815104]{0}, /*index=5*/pred[32815104]{0}, pred[32815104]{0}, pred[32815104]{0}, f64[32815104]{0}, pred[32815104]{0}, /*index=10*/pred[32815104]{0}, pred[32815104]{0}, f64[32815104]{0}, pred[32815104]{0}) fusion(%get-tuple-element.111, %get-tuple-element.107, %get-tuple-element.110, %get-tuple-element.129, %get-tuple-element.106, /*index=5*/%get-tuple-element.109, %get-tuple-element.105, %get-tuple-element.108), kind=kLoop, calls=%fused_compare_or_select, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+  %get-tuple-element.90 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=13, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.118 = f64[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=12, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.88 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=11, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.87 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=10, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.86 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=9, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.119 = f64[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=8, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.84 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=7, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.83 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=6, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.82 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=5, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.120 = f64[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=4, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.80 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=3, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.79 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=2, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.78 = pred[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=1, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %get-tuple-element.124 = s32[32815104]{0} get-tuple-element(%loop_compare_or_select_fusion), index=0, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=37}
+  %input_reduce_select_fusion = (f64[32815104]{0}, s64[5376]{0}, f64[32815104]{0}, f64[32815104]{0}) fusion(%get-tuple-element.90, %get-tuple-element.110, %get-tuple-element.80, %get-tuple-element.78, %get-tuple-element.79, /*index=5*/%get-tuple-element.84, %get-tuple-element.82, %get-tuple-element.83, %get-tuple-element.88, %get-tuple-element.86, /*index=10*/%get-tuple-element.87, %get-tuple-element.109, %get-tuple-element.108), kind=kInput, calls=%fused_reduce_select, control-predecessors={%loop_compare_or_select_fusion}, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=19}, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+  %get-tuple-element.121 = f64[32815104]{0} get-tuple-element(%input_reduce_select_fusion), index=3, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=19}
+  %get-tuple-element.122 = f64[32815104]{0} get-tuple-element(%input_reduce_select_fusion), index=2, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=19}
+  %get-tuple-element.74 = s64[5376]{0} get-tuple-element(%input_reduce_select_fusion), index=1, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=19}
+  %input_reduce_fusion = s64[] fusion(%get-tuple-element.74), kind=kInput, calls=%fused_reduce, metadata={op_name="jit(run)/while/body/reduce_sum" stack_frame_id=11}, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+  %get-tuple-element.123 = f64[32815104]{0} get-tuple-element(%input_reduce_select_fusion), index=0, metadata={op_name="jit(run)/while/body/jit(_where)/select_n" stack_frame_id=19}
+  %loop_dynamic_update_slice_fusion.2 = s32[200]{0} fusion(%get-tuple-element.115, %get-tuple-element.104, %input_reduce_fusion), kind=kLoop, calls=%fused_dynamic_update_slice.2, metadata={op_name="jit(run)/while/body/jit(dynamic_update_index_in_dim)/dynamic_update_slice" stack_frame_id=12}, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+  %loop_dynamic_update_slice_fusion = s32[200]{0} fusion(%get-tuple-element.114, %get-tuple-element.104, %input_reduce_fusion), kind=kLoop, calls=%fused_dynamic_update_slice, metadata={op_name="jit(run)/while/body/jit(dynamic_update_index_in_dim)/dynamic_update_slice" stack_frame_id=12}, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+  %loop_add_fusion = s64[] fusion(%get-tuple-element.104), kind=kLoop, calls=%fused_add, control-predecessors={%loop_dynamic_update_slice_fusion.3, %loop_dynamic_update_slice_fusion, %loop_dynamic_update_slice_fusion.2}, metadata={op_name="jit(run)/while/body/add" stack_frame_id=7}, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+  %loop_dynamic_update_slice_fusion.1 = s32[3276802]{0} fusion(%get-tuple-element.112, %input_reduce_fusion), kind=kLoop, calls=%fused_dynamic_update_slice.1, metadata={op_name="jit(run)/while/body/scatter" stack_frame_id=15}, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+  ROOT %tuple.28 = (s64[], f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, /*index=5*/f64[32815104]{0}, f64[32815104]{0}, s32[32815104]{0}, s32[3276802]{0}, s32[200]{0}, /*index=10*/s32[200]{0}, s32[200]{0}, f64[]) tuple(%loop_add_fusion, %get-tuple-element.118, %get-tuple-element.119, %get-tuple-element.120, %get-tuple-element.121, /*index=5*/%get-tuple-element.122, %get-tuple-element.123, %get-tuple-element.124, %loop_dynamic_update_slice_fusion.1, %loop_dynamic_update_slice_fusion.3, /*index=10*/%loop_dynamic_update_slice_fusion, %loop_dynamic_update_slice_fusion.2, %get-tuple-element.129)
+}
+
+%fused_compare (param_0: s64[]) -> pred[] {
+  %param_0 = s64[] parameter(0)
+  %constant_58_1 = s64[] constant(200)
+  ROOT %lt.0.1 = pred[] compare(%param_0, %constant_58_1), direction=LT, metadata={op_name="jit(run)/while/cond/lt" stack_frame_id=7}
+}
+
+%region_3.9.clone (arg_tuple.0: (s64[], f64[32815104], f64[32815104], f64[32815104], f64[32815104], /*index=5*/f64[32815104], f64[32815104], s32[32815104], s32[3276802], s32[200], /*index=10*/s32[200], s32[200], f64[])) -> pred[] {
+  %arg_tuple.0 = (s64[], f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, /*index=5*/f64[32815104]{0}, f64[32815104]{0}, s32[32815104]{0}, s32[3276802]{0}, s32[200]{0}, /*index=10*/s32[200]{0}, s32[200]{0}, f64[]) parameter(0)
+  %get-tuple-element.13.0 = s64[] get-tuple-element(%arg_tuple.0), index=0
+  ROOT %loop_compare_fusion = pred[] fusion(%get-tuple-element.13.0), kind=kLoop, calls=%fused_compare, metadata={op_name="jit(run)/while/cond/lt" stack_frame_id=7}, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+}
+
+%fused_broadcast () -> (s32[200], s32[200], s32[200]) {
+  %constant_41_1 = s32[] constant(0)
+  %broadcast.21.1 = s32[200]{0} broadcast(%constant_41_1), dimensions={}
+  %copy.67 = s32[200]{0} copy(%broadcast.21.1)
+  %copy.68 = s32[200]{0} copy(%broadcast.21.1)
+  ROOT %tuple.31 = (s32[200]{0}, s32[200]{0}, s32[200]{0}) tuple(%broadcast.21.1, %copy.67, %copy.68)
+}
+
+ENTRY %main.10 (st_x.1: f64[32815104], st_y.1: f64[32815104], st_z.1: f64[32815104], st_vx.1: f64[32815104], st_vy.1: f64[32815104], st_vz.1: f64[32815104], st_cell.1: s32[32815104], st_order.1: s32[32815104], st_start.1: s32[3276802], st_ftop.1: s32[], st_vremax.1: f64[3276800], st_remain.1: f64[3276800], dt.1: f64[]) -> (f64[32815104], f64[32815104], f64[32815104], f64[32815104], f64[32815104], /*index=5*/f64[32815104], s32[32815104], s32[32815104], s32[3276802], s32[], /*index=10*/f64[3276800], f64[3276800], s32[200], s32[200], s32[200], /*index=15*/s32[200], s32[200]) {
+  %st_ftop.1 = s32[] parameter(9), metadata={op_name="st.ftop"}
+  %dt.1 = f64[] parameter(12), metadata={op_name="dt"}
+  %constant_40_0 = s64[] constant(0)
+  %copy.69 = s64[] copy(%constant_40_0)
+  %st_remain.1 = f64[3276800]{0} parameter(11), metadata={op_name="st.remain"}
+  %st_vremax.1 = f64[3276800]{0} parameter(10), metadata={op_name="st.vremax"}
+  %st_order.1 = s32[32815104]{0} parameter(7), metadata={op_name="st.order"}
+  %st_start.1 = s32[3276802]{0} parameter(8), metadata={op_name="st.start"}
+  %st_cell.1 = s32[32815104]{0} parameter(6), metadata={op_name="st.cell"}
+  %st_vz.1 = f64[32815104]{0} parameter(5), metadata={op_name="st.vz"}
+  %st_vy.1 = f64[32815104]{0} parameter(4), metadata={op_name="st.vy"}
+  %st_vx.1 = f64[32815104]{0} parameter(3), metadata={op_name="st.vx"}
+  %st_z.1 = f64[32815104]{0} parameter(2), metadata={op_name="st.z"}
+  %st_y.1 = f64[32815104]{0} parameter(1), metadata={op_name="st.y"}
+  %st_x.1 = f64[32815104]{0} parameter(0), metadata={op_name="st.x"}
+  %loop_broadcast_fusion = (s32[200]{0}, s32[200]{0}, s32[200]{0}) fusion(), kind=kLoop, calls=%fused_broadcast, backend_config={"device_type":"DEVICE_TYPE_INVALID","force_earliest_schedule":false,"native_emitter_backend_config":{"type":"NATIVE_EMITTER_TYPE_INVALID","unroll_factor":0},"operation_queue_id":"0","reification_cost":[]}
+  %get-tuple-element.166 = s32[200]{0} get-tuple-element(%loop_broadcast_fusion), index=2
+  %get-tuple-element.164 = s32[200]{0} get-tuple-element(%loop_broadcast_fusion), index=0
+  %get-tuple-element.165 = s32[200]{0} get-tuple-element(%loop_broadcast_fusion), index=1
+  %tuple.26 = (s64[], f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, /*index=5*/f64[32815104]{0}, f64[32815104]{0}, s32[32815104]{0}, s32[3276802]{0}, s32[200]{0}, /*index=10*/s32[200]{0}, s32[200]{0}, f64[]) tuple(%copy.69, %st_x.1, %st_y.1, %st_z.1, %st_vx.1, /*index=5*/%st_vy.1, %st_vz.1, %st_cell.1, %st_start.1, %get-tuple-element.164, /*index=10*/%get-tuple-element.166, %get-tuple-element.165, %dt.1)
+  %while.1 = (s64[], f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, /*index=5*/f64[32815104]{0}, f64[32815104]{0}, s32[32815104]{0}, s32[3276802]{0}, s32[200]{0}, /*index=10*/s32[200]{0}, s32[200]{0}, f64[]) while(%tuple.26), condition=%region_3.9.clone, body=%region_0.8.clone, metadata={op_name="jit(run)/while" stack_frame_id=6}, backend_config={"dynamic_variables":[],"known_induction_variable":{"tuple_index":"0"},"known_init_step":{"init":"0","step":"1"},"known_trip_count":{"n":"200"}}
+  %get-tuple-element.182 = s32[200]{0} get-tuple-element(%while.1), index=9, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.180 = s32[200]{0} get-tuple-element(%while.1), index=10, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.175 = s32[3276802]{0} get-tuple-element(%while.1), index=8, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.173 = s32[32815104]{0} get-tuple-element(%while.1), index=7, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.172 = f64[32815104]{0} get-tuple-element(%while.1), index=6, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.171 = f64[32815104]{0} get-tuple-element(%while.1), index=5, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.170 = f64[32815104]{0} get-tuple-element(%while.1), index=4, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.169 = f64[32815104]{0} get-tuple-element(%while.1), index=3, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.168 = f64[32815104]{0} get-tuple-element(%while.1), index=2, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.167 = f64[32815104]{0} get-tuple-element(%while.1), index=1, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %get-tuple-element.183 = s32[200]{0} get-tuple-element(%while.1), index=11, metadata={op_name="jit(run)/while" stack_frame_id=6}
+  %copy.70 = s32[200]{0} copy(%get-tuple-element.182)
+  %copy.71 = s32[200]{0} copy(%get-tuple-element.182)
+  ROOT %tuple.32 = (f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, f64[32815104]{0}, /*index=5*/f64[32815104]{0}, s32[32815104]{0}, s32[32815104]{0}, s32[3276802]{0}, s32[], /*index=10*/f64[3276800]{0}, f64[3276800]{0}, s32[200]{0}, s32[200]{0}, s32[200]{0}, /*index=15*/s32[200]{0}, s32[200]{0}) tuple(%get-tuple-element.167, %get-tuple-element.168, %get-tuple-element.169, %get-tuple-element.170, %get-tuple-element.171, /*index=5*/%get-tuple-element.172, %get-tuple-element.173, %st_order.1, %get-tuple-element.175, %st_ftop.1, /*index=10*/%st_vremax.1, %st_remain.1, %get-tuple-element.182, %get-tuple-element.180, %copy.70, /*index=15*/%copy.71, %get-tuple-element.183)
+}
+
