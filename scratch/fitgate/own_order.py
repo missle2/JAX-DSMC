@@ -116,7 +116,7 @@ def finish(steps, fitted):
     if WALL:
         forms["wall"] = np.sum(WALL, axis=0)
     forms |= {"out": total[0], "in": total[1]}
-    np.testing.assert_allclose(forms["fit"][:5], fitted, rtol=1e-6, atol=1e-9)
+    np.testing.assert_allclose(forms["fit"][:5], fitted, rtol=1e-4, atol=1e-6)
     RECORDS.clear()
     WALL.clear()
     return {

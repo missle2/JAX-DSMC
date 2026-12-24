@@ -487,6 +487,12 @@ def main():
 
             def measure(dev, rec, grid, mesh):
                 collision = dev.cell_collision.sum(0)
+                if args.own_order:
+                    # every collision cell's increment, for cell_rate.py's forward test
+                    cells = args.out / "cells"
+                    cells.mkdir(exist_ok=True)
+                    np.savez(cells / f"{tag}_s{seed}.npz", collision=np.asarray(collision),
+                             volume=np.asarray(grid.volume), steps=cfg["steps"])  # fmt: skip
                 rate["cut_rate"] = float((collision * cut_rate_mask(grid)).sum())
                 rate["volume_parts"] = {}
                 for control in ("radius", "mode2"):

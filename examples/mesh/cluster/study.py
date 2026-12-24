@@ -2066,17 +2066,17 @@ def _leveldensity_jobs(gpus_per_node: int) -> dict[str, str]:
 
 
 def _levelnext_jobs(gpus_per_node: int) -> dict[str, str]:
-    """The specular 3-D gates with the wall slope's next ballistic hit exact, beside the plain
-    slope on the same trajectories, at 16 per free cell (~20 GiB; 48 GB cards).  The sphere is
-    the control: a convex body has no next hit.  FDs exist (``walllevelfd``, ``leveldensity``)."""
+    """The drag-optimised body with the wall slope's next ballistic hit exact, beside the plain
+    slope on the same trajectories, at 16 per free cell (~20 GiB, 40 GB cards).  One seed per
+    task: a Perlmutter node runs four in ~30 min.  FDs exist (``walllevelfd``, ``leveldensity``);
+    a convex body has no next hit, so no sphere."""
     del gpus_per_node
     return {
-        f"{label}_next_s{a}": (
-            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py {label} flight "
-            f"--next-hit --fnum 1 --seeds {a} {a + 2}"
+        f"drag_next_s{a}": (
+            "OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py drag flight "
+            f"--next-hit --fnum 1 --seeds {a} {a + 1}"
         )
-        for label, seeds in (("drag", 12), ("ldfl", 8), ("sphere", 2))
-        for a in range(2560, 2560 + seeds, 2)
+        for a in range(2560, 2568)
     }
 
 
@@ -2193,6 +2193,41 @@ def _wallorderfd_jobs(gpus_per_node: int) -> dict[str, str]:
             ("diff3", "c10_diff_M3_kn02", 32, 8, 12),
         )
         for a in range(4096, 4096 + count, size)
+    }
+
+
+def _cellrate_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Own-order adjoints on fresh seeds, saving every collision cell's increment: what
+    ``cellratefd`` predicts (and more statistics for ``wallorder``)."""
+    del gpus_per_node
+    return {
+        f"{name}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/reference_gate.py --gate {gate} "
+            "--modes mapped_flight --signed-study --transfer --order-probe --own-order "
+            f"--seeds {a} {a + size}"
+        )
+        for name, gate, size in (
+            ("diff3", "c10_diff_M3_kn02", 4),
+            ("hot10", "c10_hot_m2", 4),
+            ("diff25", "c25_diff_m2", 2),
+        )
+        for a in range(520, 528, size)
+    }
+
+
+def _cellratefd_jobs(gpus_per_node: int) -> dict[str, str]:
+    """The collision-volume term from the forward alone (cell_rate.py): four rate patterns."""
+    del gpus_per_node
+    return {
+        f"{name}_s{a}": (
+            f"python3 scratch/fitgate/cell_rate.py --gate {gate} --reps 4 --seeds {a} {a + size}"
+        )
+        for name, gate, count, size in (
+            ("hot10", "c10_hot_m2", 64, 8),
+            ("diff25", "c25_diff_m2", 32, 4),
+            ("diff3", "c10_diff_M3_kn02", 64, 8),
+        )
+        for a in range(8192, 8192 + count, size)
     }
 
 
@@ -2960,6 +2995,8 @@ NEW_GROUPS = {
     "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),
     "wallorder": _wallorder_jobs,
     "wallorderfd": _wallorderfd_jobs,
+    "cellrate": _cellrate_jobs,
+    "cellratefd": _cellratefd_jobs,
     "walldepart": _walldepart_jobs,
     "walldepartfd": lambda n: _walldepart_jobs(n, fd=True),
     "wallsigned": _wallsigned_jobs,
