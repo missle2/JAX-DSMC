@@ -1,0 +1,38 @@
+[runtime] alp-l40 on c3gpu-a9-u19-1: jax env /projects/aaja8389/jax-env-313 (0.12.1), spa /projects/aaja8389/sparta-scaling/builds/sparta-alp-l40-default/spa
+[2026-12-23T20:46:46-07:00] job 38343000 lowprec-alp-l40: 1 node(s) c3gpu-a9-u19-1...
+plan /projects/aaja8389/JAX-DSMC-sparta/bench/plans/alp-l40/lowprec-alp-l40-AE-1223203335.plan: 1 runs
+[2026-12-23T20:46:46-07:00] run 1: timeout 1620 $(pf_launch 1 1 bind) python3 bench/lowprec_gate.py --out ${RESULTS_DIR}/lowprec --parts AE --sizes 4096000 32768000 65536000
+[  37.6 s] A deck=free n=4096000 variant=today mpsps=3612.19 speedup=1 ns_per_step_particle=0.27684 nattempt=0 ncoll=0 nbound=4432534
+[  38.6 s] A deck=free n=4096000 variant=f64one mpsps=4178.99 speedup=1.15691 ns_per_step_particle=0.239292 nattempt=0 nbound=4432534 nclip=0 ncoll=0
+[  39.4 s] A deck=free n=4096000 variant=f32 mpsps=9339.68 speedup=2.5856 ns_per_step_particle=0.10707 nattempt=0 nbound=4432534 nclip=0 ncoll=0
+[  40.0 s] A deck=free n=4096000 variant=p32v64 mpsps=72965.5 speedup=20.1998 ns_per_step_particle=0.0137051 nattempt=0 nbound=4432546 nclip=0 ncoll=0
+[  40.6 s] A deck=free n=4096000 variant=p32v32 mpsps=82140.8 speedup=22.7399 ns_per_step_particle=0.0121742 nattempt=0 nbound=4432344 nclip=0 ncoll=0
+[  49.0 s] A deck=collide n=4096000 variant=today mpsps=1351.02 speedup=1 ns_per_step_particle=0.740183 nattempt=84483349 ncoll=57891815 nbound=4430832
+[  52.6 s] A deck=collide n=4096000 variant=f32 mpsps=2399.38 speedup=1.77598 ns_per_step_particle=0.416774 nattempt=84493817 nbound=4431827 nclip=0 ncoll=57890724
+[  56.9 s] A deck=collide n=4096000 variant=p32v64 mpsps=2760.66 speedup=2.04339 ns_per_step_particle=0.362233 nattempt=84481112 nbound=4432928 nclip=0 ncoll=57894010
+[  61.4 s] A deck=collide n=4096000 variant=p32v32 mpsps=3010.49 speedup=2.22831 ns_per_step_particle=0.332172 nattempt=84490760 nbound=4431342 nclip=0 ncoll=57897240
+[  69.8 s] A deck=free n=32768000 variant=today mpsps=4108.7 speedup=1 ns_per_step_particle=0.243386 nattempt=0 ncoll=0 nbound=17728382
+[  76.0 s] A deck=free n=32768000 variant=f64one mpsps=4430.77 speedup=1.07839 ns_per_step_particle=0.225694 nattempt=0 nbound=17728382 nclip=0 ncoll=0
+[  80.8 s] A deck=free n=32768000 variant=f32 mpsps=6187.57 speedup=1.50597 ns_per_step_particle=0.161614 nattempt=0 nbound=17728376 nclip=0 ncoll=0
+[  84.2 s] A deck=free n=32768000 variant=p32v64 mpsps=10001.1 speedup=2.43413 ns_per_step_particle=0.0999891 nattempt=0 nbound=17728396 nclip=0 ncoll=0
+[  87.2 s] A deck=free n=32768000 variant=p32v32 mpsps=12053.6 speedup=2.93367 ns_per_step_particle=0.082963 nattempt=0 nbound=17729072 nclip=0 ncoll=0
+[ 118.6 s] A deck=collide n=32768000 variant=today mpsps=1247.14 speedup=1 ns_per_step_particle=0.801834 nattempt=675966708 ncoll=463227246 nbound=17732232
+[ 139.5 s] A deck=collide n=32768000 variant=f32 mpsps=1471.17 speedup=1.17964 ns_per_step_particle=0.67973 nattempt=675980853 nbound=17735713 nclip=0 ncoll=463219367
+[ 156.7 s] A deck=collide n=32768000 variant=p32v64 mpsps=1936.27 speedup=1.55257 ns_per_step_particle=0.516457 nattempt=675946317 nbound=17733315 nclip=0 ncoll=463217095
+[ 175.0 s] A deck=collide n=32768000 variant=p32v32 mpsps=1791.43 speedup=1.43643 ns_per_step_particle=0.558213 nattempt=675969345 nbound=17729362 nclip=0 ncoll=463212544
+[ 190.9 s] A deck=free n=65536000 variant=today mpsps=3907.05 speedup=1 ns_per_step_particle=0.255947 nattempt=0 ncoll=0 nbound=28652806
+[ 203.4 s] A deck=free n=65536000 variant=f64one mpsps=4269.44 speedup=1.09275 ns_per_step_particle=0.234223 nattempt=0 nbound=28652806 nclip=0 ncoll=0
+[ 212.8 s] A deck=free n=65536000 variant=f32 mpsps=5867.47 speedup=1.50176 ns_per_step_particle=0.170431 nattempt=0 nbound=28652806 nclip=0 ncoll=0
+[ 218.8 s] A deck=free n=65536000 variant=p32v64 mpsps=9670.61 speedup=2.47517 ns_per_step_particle=0.103406 nattempt=0 nbound=28652816 nclip=0 ncoll=0
+[ 223.7 s] A deck=free n=65536000 variant=p32v32 mpsps=11907.6 speedup=3.04773 ns_per_step_particle=0.0839796 nattempt=0 nbound=28651993 nclip=0 ncoll=0
+[ 283.4 s] A deck=collide n=65536000 variant=today mpsps=1208.35 speedup=1 ns_per_step_particle=0.827576 nattempt=1351927602 ncoll=926421580 nbound=28642564
+[ 324.4 s] A deck=collide n=65536000 variant=f32 mpsps=1392.99 speedup=1.1528 ns_per_step_particle=0.717881 nattempt=1351965849 nbound=28641089 nclip=0 ncoll=926451622
+[ 364.9 s] A deck=collide n=65536000 variant=p32v64 mpsps=1429.27 speedup=1.18283 ns_per_step_particle=0.699657 nattempt=1351920994 nbound=28644732 nclip=0 ncoll=926424948
+[ 398.1 s] A deck=collide n=65536000 variant=p32v32 mpsps=1797.99 speedup=1.48798 ns_per_step_particle=0.556175 nattempt=1351903958 nbound=28645030 nclip=0 ncoll=926421109
+[ 399.0 s] E what=cell starts now_ms=0.649873 fixed_ms=0.082199 identical=True
+[ 399.3 s] E what=attempt counts, search now_ms=0.218232 fixed_ms=0.301908 identical=True
+[ 400.4 s] E what=attempt counts, compare_all now_ms=0.217077 fixed_ms=0.0777809 identical=True
+[ 400.5 s] E what=attempt counts, drop zeros now_ms=0.217674 fixed_ms=0.0711581 identical=True
+failed parts: none
+[2026-12-23T20:53:40-07:00] run 1 done in 414 s
+[2026-12-23T20:53:40-07:00] 1 runs, 0 failed, 0 skipped
