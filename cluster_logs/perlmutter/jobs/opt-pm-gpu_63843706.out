@@ -1,0 +1,39 @@
+[runtime] pm-gpu on nid003761: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-12-24T13:14:50-08:00] job 63843706 opt-pm-gpu: 1 node(s) nid003761...
+plan /global/homes/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/opt-pm-gpu-KR-1224130759.plan: 1 runs
+[2026-12-24T13:14:50-08:00] run 1: timeout 1080 $(pf_launch 1 1 bind) python3 bench/opt_gate.py --out ${RESULTS_DIR}/opt
+K what=collide 33M sort=full starts=scatter ms=3.444 identical=True
+K what=collide 33M sort=full starts=edges ms=2.9232 identical=True
+K what=collide 33M sort=narrow starts=scatter ms=4.5369 identical=True
+K what=collide 33M sort=pack starts=scatter ms=5.5793 identical=True
+K what=collide 33M sort=cells by count, int64 ms=0.53224
+K what=collide 33M sort=cells by count, uint32 ms=0.31054
+K what=sphere 4M sort=full starts=scatter ms=0.57516 identical=True
+K what=sphere 4M sort=full starts=edges ms=0.51721 identical=True
+K what=sphere 4M sort=narrow starts=scatter ms=0.91571 identical=True
+K what=sphere 4M sort=pack starts=scatter ms=0.93782 identical=True
+K what=sphere 4M sort=cells by count, int64 ms=0.14643
+K what=sphere 4M sort=cells by count, uint32 ms=0.11312
+R deck=collide n=32768000 options={} ms_per_step=13.316 speedup=1 ncoll=1851082547 identical=True exact_expected=True
+R deck=collide n=32768000 options={'starts': 'edges'} ms_per_step=12.782 speedup=1.0417 ncoll=1851082547 identical=True exact_expected=True
+R deck=collide n=32768000 options={'sort': 'narrow'} ms_per_step=14.433 speedup=0.92257 ncoll=1851082547 identical=True exact_expected=True
+R deck=collide n=32768000 options={'hits': 'store'} ms_per_step=13.372 speedup=0.9958 ncoll=1851082547 identical=True exact_expected=True
+R deck=collide n=32768000 options={'collide_ladder': 4} ms_per_step=13.416 speedup=0.99253 ncoll=1851082547 identical=True exact_expected=True
+R deck=collide n=32768000 options={'collide_tail': 4} ms_per_step=13.262 speedup=1.0041 ncoll=1851082547 identical=True exact_expected=True
+R deck=collide n=32768000 options={'collide_scatter': 'one'} ms_per_step=13.495 speedup=0.98672 ncoll=1851082547 identical=True exact_expected=True
+R deck=collide n=32768000 options={'starts': 'edges', 'hits': 'store', 'collide_ladder': 4, 'collide_tail': 4} ms_per_step=12.818 speedup=1.0388 ncoll=1851082547 identical=True exact_expected=True
+R deck=collide n=32768000 options={'starts': 'edges', 'hits': 'store', 'collide_ladder': 4, 'collide_tail': 4, 'collide_scatter': 'one'} ms_per_step=13.014 speedup=1.0232 ncoll=1851082547 identical=True exact_expected=True
+R deck=collide n=32768000 options={'starts': 'edges', 'hits': 'store', 'collide_ladder': 4, 'collide_tail': 4, 'reorder_every': 1} ms_per_step=19.092 speedup=0.69744 ncoll=1851066548 identical=False exact_expected=False
+R deck=collide n=32768000 options={'starts': 'edges', 'hits': 'store', 'collide_ladder': 4, 'collide_tail': 4, 'reorder_every': 10} ms_per_step=15.422 speedup=0.86343 ncoll=1851102019 identical=False exact_expected=False
+R deck=sphere n=4096000 options={} ms_per_step=3.8816 speedup=1 ncoll=37760055 identical=True exact_expected=True
+R deck=sphere n=4096000 options={'starts': 'edges'} ms_per_step=4.1401 speedup=0.93756 ncoll=37760055 identical=True exact_expected=True
+R deck=sphere n=4096000 options={'sort': 'narrow'} ms_per_step=4.6255 speedup=0.83918 ncoll=37760055 identical=True exact_expected=True
+R deck=sphere n=4096000 options={'collide_ladder': 4} ms_per_step=3.898 speedup=0.99579 ncoll=37760055 identical=True exact_expected=True
+R deck=sphere n=4096000 options={'collide_tail': 4} ms_per_step=3.4109 speedup=1.138 ncoll=37760055 identical=True exact_expected=True
+R deck=sphere n=4096000 options={'collide_scatter': 'one'} ms_per_step=3.6451 speedup=1.0649 ncoll=37760055 identical=True exact_expected=True
+R deck=sphere n=4096000 options={'starts': 'edges', 'hits': 'store', 'collide_ladder': 4, 'collide_tail': 4} ms_per_step=3.7197 speedup=1.0435 ncoll=37760055 identical=True exact_expected=True
+R deck=sphere n=4096000 options={'starts': 'edges', 'hits': 'store', 'collide_ladder': 4, 'collide_tail': 4, 'collide_scatter': 'one'} ms_per_step=3.5848 speedup=1.0828 ncoll=37760055 identical=True exact_expected=True
+R deck=sphere n=4096000 options={'starts': 'edges', 'hits': 'store', 'collide_ladder': 4, 'collide_tail': 4, 'reorder_every': 1} ms_per_step=3.8781 speedup=1.0009 ncoll=37767204 identical=False exact_expected=False
+R deck=sphere n=4096000 options={'starts': 'edges', 'hits': 'store', 'collide_ladder': 4, 'collide_tail': 4, 'reorder_every': 10} ms_per_step=3.9242 speedup=0.98915 ncoll=37768274 identical=False exact_expected=False
+[2026-12-24T13:19:17-08:00] run 1 done in 267 s
+[2026-12-24T13:19:17-08:00] 1 runs, 0 failed, 0 skipped
