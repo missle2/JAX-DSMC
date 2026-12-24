@@ -19,7 +19,7 @@ The existing results are unchanged.
   - the build environment of each new machine in "How to build SPARTA and run the benchmarks", in the site's format (compilers, modules, and the build script `bench/build_sparta.2026.sh` in place of a Makefile).
 - **Input scripts:** `bench/in.{free,collide,sphere}.2026`, the scripts the run commands use.
 
-**Reproducibility material** (not part of this PR): [missle2/JAX-DSMC/tree/sparta-match/bench/sparta_site](https://github.com/missle2/JAX-DSMC/tree/sparta-match/bench/sparta_site).
+**Reproducibility material** (not part of this PR): [missle2/JAX-DSMC/tree/d8a6bf1a/bench/sparta_site](https://github.com/missle2/JAX-DSMC/tree/d8a6bf1a/bench/sparta_site).
 - `build_sparta.sh`: the builds (modules, CMake presets, Kokkos architectures);
 - `runs/run_<column>.sh`: every run command, with its value and log file;
 - `README_repro.md`: the run protocol and how the values were computed;
@@ -37,7 +37,7 @@ The rest of that repository is unrelated to these results.
 **Not included: AMD MI100.**
 - With the HIP build, Sphere aborts on the device ("Surf_collide tsurf <= 0.0").
 - Free and Collide run, but spend about 10× longer in `Move` than on the NVIDIA GPUs.
-- We don't think those numbers represent SPARTA on that GPU, so we reported them separately as an issue: sparta/sparta#<issue>.
+- We don't think those numbers represent SPARTA on that GPU, so we reported them separately as an issue: sparta/sparta#707.
 
 **Checks**
 - **Published values unchanged:** all 786 published table values are identical before and after. The new columns are appended, and the existing run-command sections are kept verbatim.

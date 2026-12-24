@@ -11,7 +11,7 @@ docs/sparta_devs/mi100_bug_report.md).  New "machines" (columns) on the site's e
   A100-1        one A100 of a Perlmutter GPU node (node)
   H200-1, RTX PRO 6000-1, L40-1   one GPU of a CU Boulder Alpine node (node)
 
-What it does (idempotent: it starts from the clone's git HEAD versions of the files it edits):
+What it does (idempotent: it starts from the published versions of the files it edits, at the merge-base with origin/master):
   * src/bench/plot_<deck>_<mode>[_<size>]_best.rst: our columns appended to the published table
     (the site's values are kept verbatim), plus "Run commands and logfile links" sections;
   * bench/plot_<deck>_<mode>[_<size>]_best.jpg and _small.jpg: regenerated from the table (the
@@ -485,12 +485,18 @@ def repro(site, all_points, roots):
 # ---------------------------------------------------------------------------------------------
 
 
+def base(site):
+    """The site as published: where this branch left origin/master (HEAD may already hold our pages)."""
+    return subprocess.run(["git", "-C", site, "merge-base", "HEAD", "origin/master"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
 def restore(site):
-    """The clone's committed versions of what this script edits, and none of its own output."""
+    """The published versions of what this script edits, and none of its own output."""
     files = EDITED + [f"src/bench/plot_{d}_{p}_best.rst" for d in DECKS for p in PAGE_TITLE]
     files += [f"bench/plot_{d}_{p}_best{s}.jpg" for d in DECKS for p in PAGE_TITLE for s in ("", "_small")]
     have = subprocess.run(["git", "-C", site, "ls-files", *files], capture_output=True, text=True).stdout.split()
-    subprocess.run(["git", "-C", site, "checkout", "HEAD", "--", *have], check=True)
+    subprocess.run(["git", "-C", site, "restore", f"--source={base(site)}", "--worktree", "--", *have], check=True)
     machines = {m for _c, _p, _d, m, _h, _t in COLUMNS}
     pats = ["bench/repro_2026", f"bench/log.sparta.date={DATE}.*", "bench/in.*.2026", "bench/build_sparta.2026.sh"]
     pats += [f"{d}/plot_*_{m}_*" for d in ("src/bench", "bench") for m in machines]
@@ -502,7 +508,7 @@ def check(site):
     ok = True
     for deck, page, col, x in (("free", "strong_8M", "SandyBridge", "1"), ("collide", "node", "P100-1", "1024000"),
                                ("sphere", "weak_16M", "Haswell", "4")):
-        text = subprocess.run(["git", "-C", site, "show", f"HEAD:src/bench/plot_{deck}_{page}_best.rst"],
+        text = subprocess.run(["git", "-C", site, "show", f"{base(site)}:src/bench/plot_{deck}_{page}_best.rst"],
                               capture_output=True, text=True, check=True).stdout
         lines, s, e = first_table(text)
         t = parse_grid(lines[s:e])

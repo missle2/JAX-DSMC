@@ -24,6 +24,7 @@ The metric is million particle-steps per second (Mpsps), as on [bench.html](http
 | `prep.py` | login-node work: geometry caches, the compile gate, the device-less AOT probe |
 | `pick_best.py` | tuning rows → `configs/<platform>.json`, which later phases read |
 | `validate.py` | sparta_jax against SPARTA, per-move event rates over 8 seeds |
+| `figdata.py` | the one row-selection layer: results → tidy CSVs and the paper's `numbers.tex`; `slide_figs.py`, `scaling_fig.py`, `prelim_gpu.py` plot from it |
 | `parse_logs.py`, `plot.py`, `report.py` | results → `results.csv` → figures → tables in the format of bench.html |
 
 ## Workflow (per platform)
