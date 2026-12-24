@@ -1,0 +1,76 @@
+[runtime] pm-gpu on nid002705: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-12-23T18:12:40-08:00] job 63796314 lowprec-pm-gpu: 1 node(s) nid002705...
+plan /global/homes/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/lowprec-AEFDBC-1223180111.plan: 1 runs
+[2026-12-23T18:12:40-08:00] run 1: timeout 1080 $(pf_launch 1 1 bind) python3 bench/lowprec_gate.py --out "${RESULTS_DIR}/lowprec" --parts AEFDBC
+[   4.2 s] A deck=free n=4096000 variant=today mpsps=7144.24 speedup=1 ns_per_step_particle=0.139973 nattempt=0 ncoll=0 nbound=4432534
+[   4.9 s] A deck=free n=4096000 variant=f64one mpsps=8000.04 speedup=1.11979 ns_per_step_particle=0.124999 nattempt=0 nbound=4432534 nclip=0 ncoll=0
+[   5.6 s] A deck=free n=4096000 variant=f32 mpsps=12329.3 speedup=1.72576 ns_per_step_particle=0.0811078 nattempt=0 nbound=4432534 nclip=0 ncoll=0
+[   6.4 s] A deck=free n=4096000 variant=p32v64 mpsps=13365.6 speedup=1.87083 ns_per_step_particle=0.0748187 nattempt=0 nbound=4432546 nclip=0 ncoll=0
+[   7.1 s] A deck=free n=4096000 variant=p32v32 mpsps=12999.5 speedup=1.81957 ns_per_step_particle=0.0769262 nattempt=0 nbound=4432344 nclip=0 ncoll=0
+[  13.6 s] A deck=collide n=4096000 variant=today mpsps=1689.22 speedup=1 ns_per_step_particle=0.591988 nattempt=84483349 ncoll=57891815 nbound=4430832
+[  17.2 s] A deck=collide n=4096000 variant=f32 mpsps=2030.19 speedup=1.20185 ns_per_step_particle=0.492565 nattempt=84493817 nbound=4431827 nclip=0 ncoll=57890724
+[  21.6 s] A deck=collide n=4096000 variant=p32v64 mpsps=2226.69 speedup=1.31818 ns_per_step_particle=0.449096 nattempt=84481112 nbound=4432928 nclip=0 ncoll=57894010
+[  26.1 s] A deck=collide n=4096000 variant=p32v32 mpsps=2174.21 speedup=1.28711 ns_per_step_particle=0.459938 nattempt=84490760 nbound=4431342 nclip=0 ncoll=57897240
+[  30.7 s] A deck=free n=32768000 variant=today mpsps=8452.34 speedup=1 ns_per_step_particle=0.11831 nattempt=0 ncoll=0 nbound=17728382
+[  33.9 s] A deck=free n=32768000 variant=f64one mpsps=9018.94 speedup=1.06704 ns_per_step_particle=0.110878 nattempt=0 nbound=17728382 nclip=0 ncoll=0
+[  36.4 s] A deck=free n=32768000 variant=f32 mpsps=13132.7 speedup=1.55374 ns_per_step_particle=0.0761457 nattempt=0 nbound=17728376 nclip=0 ncoll=0
+[  38.5 s] A deck=free n=32768000 variant=p32v64 mpsps=20516.4 speedup=2.42731 ns_per_step_particle=0.0487415 nattempt=0 nbound=17728396 nclip=0 ncoll=0
+[  40.8 s] A deck=free n=32768000 variant=p32v32 mpsps=19497.3 speedup=2.30673 ns_per_step_particle=0.0512892 nattempt=0 nbound=17729072 nclip=0 ncoll=0
+[  60.2 s] A deck=collide n=32768000 variant=today mpsps=2139.99 speedup=1 ns_per_step_particle=0.467291 nattempt=675966708 ncoll=463227246 nbound=17732232
+[  73.2 s] A deck=collide n=32768000 variant=f32 mpsps=2433.41 speedup=1.13711 ns_per_step_particle=0.410946 nattempt=675980853 nbound=17735713 nclip=0 ncoll=463219367
+[  85.1 s] A deck=collide n=32768000 variant=p32v64 mpsps=3113.02 speedup=1.45469 ns_per_step_particle=0.321232 nattempt=675946317 nbound=17733315 nclip=0 ncoll=463217095
+[  97.1 s] A deck=collide n=32768000 variant=p32v32 mpsps=3091.27 speedup=1.44453 ns_per_step_particle=0.323491 nattempt=675969345 nbound=17729362 nclip=0 ncoll=463212544
+[  97.6 s] E what=cell starts now_ms=0.985059 fixed_ms=0.113005 identical=True
+[  97.8 s] E what=attempt counts now_ms=0.339375 fixed_ms=0.305209 identical=True
+[  98.9 s] F bits=10 points=20000000 in_flow=12255433 inside=1559 predicted=1754.45
+[  98.9 s] F bits=21 points=20000000 in_flow=12255433 inside=0 predicted=0.856666
+[  98.9 s] F bits=31 points=20000000 in_flow=12255433 inside=0 predicted=0.000836588
+[ 100.7 s] D variant=p32v64 steps=1000 rms_delta=0.682782 mean_delta=-0.000168142 max_delta_no_wall=1.00672 max_delta=5.77488 cell_differs=0.00134985
+[ 101.8 s] D variant=p32v64-plainround steps=1000 rms_delta=288.162 mean_delta=-0.0707885 max_delta_no_wall=499.982 max_delta=499.982 cell_differs=0.562078
+[ 103.5 s] D variant=f32 steps=1000 rms_delta=0.0104893 mean_delta=-3.20828e-05 max_delta_no_wall=0.030513 max_delta=0.0634521 cell_differs=2.39258e-05
+[ 108.3 s] B seed=1 variant=today nclip=0 dT=0 kurt=0.999646 count_var=1.00041 coll_rate=0.0706202 att_rate=0.101195
+[ 112.3 s] B seed=1 variant=f32 nclip=0 dT=-2.38986e-08 kurt=1.00074 count_var=0.999466 coll_rate=0.0706184 att_rate=0.1012
+[ 117.0 s] B seed=1 variant=p32v64 nclip=0 dT=-1.75746e-06 kurt=1.00031 count_var=0.997325 coll_rate=0.0706187 att_rate=0.101193
+[ 121.8 s] B seed=1 variant=p32v32 nclip=0 dT=-1.20313e-05 kurt=1.00044 count_var=1.00038 coll_rate=0.0706226 att_rate=0.101202
+[ 124.6 s] B seed=2 variant=today nclip=0 dT=0 kurt=1.00088 count_var=1.00752 coll_rate=0.0706249 att_rate=0.101204
+[ 126.6 s] B seed=2 variant=f32 nclip=0 dT=-2.31013e-08 kurt=0.999901 count_var=1.00594 coll_rate=0.0706271 att_rate=0.1012
+[ 128.5 s] B seed=2 variant=p32v64 nclip=0 dT=-1.79456e-06 kurt=1.00075 count_var=0.999666 coll_rate=0.0706252 att_rate=0.101202
+[ 130.4 s] B seed=2 variant=p32v32 nclip=0 dT=1.58102e-05 kurt=0.999684 count_var=0.998643 coll_rate=0.070624 att_rate=0.1012
+[ 133.1 s] B seed=3 variant=today nclip=0 dT=2.22045e-16 kurt=1.00037 count_var=0.997978 coll_rate=0.0706304 att_rate=0.101214
+[ 135.2 s] B seed=3 variant=f32 nclip=0 dT=-2.47027e-08 kurt=0.999999 count_var=0.996458 coll_rate=0.0706322 att_rate=0.101211
+[ 137.0 s] B seed=3 variant=p32v64 nclip=0 dT=-1.63483e-06 kurt=0.999308 count_var=0.999466 coll_rate=0.0706343 att_rate=0.101228
+[ 138.9 s] B seed=3 variant=p32v32 nclip=0 dT=4.52517e-05 kurt=1.00069 count_var=0.997788 coll_rate=0.0706352 att_rate=0.101206
+[ 141.6 s] B seed=4 variant=today nclip=0 dT=0 kurt=1.00034 count_var=1.00015 coll_rate=0.0706261 att_rate=0.101196
+[ 143.7 s] B seed=4 variant=f32 nclip=0 dT=-2.38256e-08 kurt=1.00011 count_var=0.999176 coll_rate=0.0706271 att_rate=0.101205
+[ 145.5 s] B seed=4 variant=p32v64 nclip=0 dT=-1.80248e-06 kurt=1.00041 count_var=0.99939 coll_rate=0.0706257 att_rate=0.101206
+[ 147.4 s] B seed=4 variant=p32v32 nclip=0 dT=-5.97654e-06 kurt=1.00022 count_var=0.996254 coll_rate=0.0706264 att_rate=0.101216
+[ 147.4 s] B-summary variant=f32 quantity=dT diff=-2.3882e-08 se=3.27432e-10 t=-72.9374 today=5.55112e-17 seeds=4
+[ 147.4 s] B-summary variant=f32 quantity=kurt diff=-0.000121924 se=0.000437684 t=-0.278567 today=1.00031 seeds=4
+[ 147.4 s] B-summary variant=f32 quantity=count_var diff=-0.00125488 se=0.000169051 t=-7.42311 today=1.00152 seeds=4
+[ 147.4 s] B-summary variant=f32 quantity=coll_rate diff=7.96387e-07 se=9.06563e-07 t=0.878468 today=0.0706254 seeds=4
+[ 147.4 s] B-summary variant=f32 quantity=att_rate diff=1.86163e-06 se=3.12584e-06 t=0.595562 today=0.101202 seeds=4
+[ 147.4 s] B-summary variant=p32v64 quantity=dT diff=-1.74733e-06 se=3.87632e-08 t=-45.0771 today=5.55112e-17 seeds=4
+[ 147.4 s] B-summary variant=p32v64 quantity=kurt diff=-0.000119725 se=0.00035808 t=-0.334352 today=1.00031 seeds=4
+[ 147.4 s] B-summary variant=p32v64 quantity=count_var diff=-0.00255383 se=0.00199791 t=-1.27826 today=1.00152 seeds=4
+[ 147.4 s] B-summary variant=p32v64 quantity=coll_rate diff=5.96619e-07 se=1.16837e-06 t=0.510643 today=0.0706254 seeds=4
+[ 147.4 s] B-summary variant=p32v64 quantity=att_rate diff=4.8949e-06 se=4.03315e-06 t=1.21367 today=0.101202 seeds=4
+[ 147.4 s] B-summary variant=p32v32 quantity=dT diff=1.07635e-05 se=1.29574e-05 t=0.830682 today=5.55112e-17 seeds=4
+[ 147.4 s] B-summary variant=p32v32 quantity=kurt diff=-5.12455e-05 se=0.000426214 t=-0.120234 today=1.00031 seeds=4
+[ 147.4 s] B-summary variant=p32v32 quantity=count_var diff=-0.00324878 se=0.00207753 t=-1.56377 today=1.00152 seeds=4
+[ 147.4 s] B-summary variant=p32v32 quantity=coll_rate diff=1.6153e-06 se=1.25469e-06 t=1.28741 today=0.0706254 seeds=4
+[ 147.4 s] B-summary variant=p32v32 quantity=att_rate diff=3.85449e-06 se=6.25892e-06 t=0.61584 today=0.101202 seeds=4
+[ 152.3 s] C variant=p32v32-nocorr steps=1000 dT=0.00287468 predicted=0.00287437 nclip=0
+[ 159.8 s] C variant=p32v32-nocorr steps=5000 dT=0.0142692 predicted=0.0143966 nclip=0
+[ 169.5 s] C variant=p32v32-nocorr steps=10000 dT=0.0288455 predicted=0.0288349 nclip=0
+[ 171.4 s] C variant=p32v32 steps=1000 dT=-1.20313e-05 predicted=0 nclip=0
+[ 179.0 s] C variant=p32v32 steps=5000 dT=-7.43894e-05 predicted=0 nclip=0
+[ 188.6 s] C variant=p32v32 steps=10000 dT=-0.000144384 predicted=0 nclip=0
+[ 190.5 s] C variant=p32v64 steps=1000 dT=-1.75746e-06 predicted=0 nclip=0
+[ 197.8 s] C variant=p32v64 steps=5000 dT=-8.86526e-06 predicted=0 nclip=0
+[ 207.0 s] C variant=p32v64 steps=10000 dT=-1.76773e-05 predicted=0 nclip=0
+[ 209.0 s] C variant=f32 steps=1000 dT=-2.38986e-08 predicted=0 nclip=0
+[ 217.2 s] C variant=f32 steps=5000 dT=-1.22374e-07 predicted=0 nclip=0
+[ 227.5 s] C variant=f32 steps=10000 dT=-2.43458e-07 predicted=0 nclip=0
+failed parts: none
+[2026-12-23T18:16:31-08:00] run 1 done in 231 s
+[2026-12-23T18:16:31-08:00] 1 runs, 0 failed, 0 skipped
