@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import types
 
 import jax
 import jax.numpy as jnp
@@ -177,11 +178,72 @@ def test_collide_variants_are_bitwise_identical():
     state = S.reset_vremax(state, cfg)
     state, _ = S.run(state, 0, d.runs[0].dt, 11, consts, cfg, 10)  # large dt: many attempts per cell
     outs = []
-    for kw in ({}, {"collide_mode": "prefix"}, {"collide_unroll": 3}, {"sort": "full"}):
+    for kw in ({}, {"collide_mode": "prefix"}, {"collide_unroll": 3}, {"sort": "full"}, {"sort": "full", "starts": "edges"},
+               {"sort": "narrow"}, {"collide_mode": "prefix", "sort": "narrow"}, {"hits": "store"},
+               {"collide_mode": "prefix", "collide_ladder": 4, "collide_tail": 3, "collide_scatter": "one"}):
         c2 = dataclasses.replace(cfg, **kw)
-        st, stats = S.run(jax.tree.map(jnp.copy, state), 10, d.runs[0].dt, 11, consts, c2, 5)
-        outs.append((np.asarray(st.vx), np.asarray(st.vremax), np.asarray(stats.ncoll)))
+        st = jax.tree.map(jnp.copy, state)
+        if c2.hits == "store":
+            st = st._replace(hits=jnp.zeros(cfg.capacity, jnp.int8))
+        st, stats = S.run(st, 10, d.runs[0].dt, 11, consts, c2, 5)
+        outs.append((np.asarray(st.vx), np.asarray(st.vremax), np.asarray(stats.ncoll), np.asarray(stats.nbound)))
     assert outs[0][2].sum() > 100
     for o in outs[1:]:
         for a, b in zip(outs[0], o, strict=True):
             assert np.array_equal(a, b)
+
+
+def test_prefix_loops_cover_every_attempt():
+    """Cells ordered by attempt count, and each loop's prefix holds all cells it must serve."""
+    r = np.random.default_rng(0)
+    for Cl, lam in ((600_000, 1.0), (5000, 20.0), (3000, 90.0), (300, 0.0)):
+        n = r.poisson(lam, Cl).astype(np.int32)
+        cells, m = (np.asarray(q) for q in S._prefix_order(jnp.asarray(n), Cl))
+        assert np.array_equal(np.sort(cells), np.arange(Cl))
+        assert np.array_equal(m, [(n > k).sum() for k in range(64)])
+        for per4 in (1, 4):
+            sizes = S._prefix_sizes(Cl, per4)
+            k = 0
+            for size, stop in zip(sizes, np.asarray(S._prefix_stops(jnp.asarray(m), n.max(), sizes)), strict=True):
+                for k in range(k, stop):  # noqa: B020, PLW2901
+                    assert (n[cells[:size]] > k).sum() == (n > k).sum()
+                k = max(k + 1, stop) if stop else k
+            assert stop == n.max()
+
+
+@pytest.mark.parametrize("Cl, N, dead", [(1, 40, 0.3), (300, 5000, 0.0), (300, 5000, 1.0), (65535, 9000, 0.2), (200_000, 150_000, 0.3)])
+def test_sort_options_give_the_same_order_and_starts(Cl, N, dead):
+    """Every ``sort`` / ``starts`` option against numpy's stable sort (empty cells, free slots)."""
+    r = np.random.default_rng(1)
+    cell = np.where(r.random(N) < dead, Cl, r.integers(0, Cl, N)).astype(np.int32)
+    order = np.argsort(cell, kind="stable")
+    start = np.append(np.searchsorted(cell[order], np.arange(Cl + 1)), N)
+    st = S.State(*[None] * len(S.State._fields))._replace(cell=jnp.asarray(cell))
+    for sort, starts in (("pack", "scatter"), ("full", "scatter"), ("full", "search"), ("full", "edges"), ("narrow", "scatter")):
+        cfg = types.SimpleNamespace(capacity=N, ncell_local=Cl, sort=sort, starts=starts)
+        o = S.sort_full(st, cfg)
+        assert np.array_equal(o.order, order) and np.array_equal(o.start, start), (sort, starts)
+        assert int(o.ftop) == start[Cl]
+
+
+def test_reorder_moves_particles_into_cell_order():
+    """The permutation keeps every particle, and a run with it (emission, walls, free slots) is clean
+    and has the same flux as without."""
+    d = _small(D.sphere(10, 10, 10), 100)
+    geo, cfg, consts, state, _ = driver.setup(d, seed=5)
+    out = {}
+    for n in (0, 3):
+        c = dataclasses.replace(cfg, reorder_every=n)
+        st, stats = S.run(jax.tree.map(jnp.copy, state), 0, d.runs[-1].dt, 5, consts, c, 300)
+        tot = {k: int(np.asarray(v, np.int64).sum()) for k, v in stats._asdict().items()}
+        assert tot["overflow"] == tot["emit_fail"] == tot["nstuck"] == 0
+        assert tot["ncoll"] > 0 and tot["nscoll"] > 0
+        out[n] = tot, st
+    assert abs(out[3][0]["ninsert"] - out[0][0]["ninsert"]) < 5 * np.sqrt(2 * out[0][0]["ninsert"])
+    st = out[0][1]
+    new = S._to_cell_order(st)
+    cell, p = np.asarray(new.cell), np.asarray(st.order)
+    assert (np.diff(np.minimum(cell, cfg.ncell_local)) >= 0).all()
+    for f in ("x", "y", "z", "vx", "vy", "vz", "cell"):
+        assert np.array_equal(getattr(new, f), np.asarray(getattr(st, f))[p])
+    assert np.array_equal(new.order, np.arange(len(p)))

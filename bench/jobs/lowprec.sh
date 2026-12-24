@@ -1,18 +1,21 @@
 #!/bin/bash
 # Submit the packed-storage gate (bench/lowprec_gate.py) on one GPU of a shared node.  From the
 # repository root on the cluster (DRY=1: print the plan and the sbatch line, submit nothing):
-#   ACCOUNT=m1234_g bash bench/jobs/lowprec.sh             # Perlmutter A100, all parts
-#   ACCOUNT=m1234_g PROFILE=1 bash bench/jobs/lowprec.sh   # Perlmutter A100, what the move costs:
+#   bash bench/jobs/lowprec.sh             # Perlmutter A100, all parts
+#   PROFILE=1 bash bench/jobs/lowprec.sh   # Perlmutter A100, what the move costs:
 #                       # speed with and without the counters, then Nsight kernel times and the
 #                       # compiled program per storage (at most 0.13 node-hours)
-#   ACCOUNT=m1234_g COUNTERS=1 bash bench/jobs/lowprec.sh  # ways to keep the hit counters in the
+#   COUNTERS=1 bash bench/jobs/lowprec.sh  # ways to keep the hit counters in the
 #                       # move's kernel, and the attempt counts (at most 0.07 node-hours)
+#   OPT=1 bash bench/jobs/lowprec.sh       # today's fp64 code: speed options of the sort, the
+#                       # collision loop and the counters, collide 33M and sphere 4M (<= 0.09 node-hours)
 #   PLATFORM=alp-h200 bash bench/jobs/lowprec.sh           # Alpine (also alp-l40): speed at 4M, 33M,
 #                       # 66M and the histograms
 # PARTS=AE: other parts.  Results: ${RESULTS_DIR}/lowprec (PROFILE: lowprec/profile).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 export PLATFORM="${PLATFORM:-pm-gpu}"
+[ "${PLATFORM}" != pm-gpu ] || export ACCOUNT="${ACCOUNT:-m1266_g}"
 PROFILE="${PROFILE:-0}"
 case "${PLATFORM}" in
   pm-gpu) PARTS="${PARTS:-AEFDBC}"; args=""; limit=00:20:00; tmo=1080 ;;
@@ -40,8 +43,11 @@ mkdir -p joblogs "bench/plans/${PLATFORM}"
     PARTS=AE; name="lowprec-counters-${PLATFORM}"; limit=00:15:00
     p32v64='p32v64 p32v64-nocount p32v64-pack p32v64-fold p32v64-fold-pack'
     lines=("mkdir -p ${out}/counters"
-      "timeout 420 ${launch} ${gate} --out ${out}/counters --parts AE --decks free --sizes 32768000 --hlo --variants today f64one f64one-nocount f64one-pack f64one-lag ${p32v64} p32v64-lag p32v64-fold-lag p32v32 p32v32-nocount p32v32-fold-pack p32v32-fold-lag"
-      "timeout 420 ${launch} ${gate} --out ${out}/counters --parts A --decks collide --sizes 32768000 --variants today ${p32v64} p32v32 p32v32-fold-pack")
+      "timeout 420 ${launch} ${gate} --out ${out}/counters --parts AE --decks free --sizes 32768000 --hlo --variants today today-store f64one f64one-nocount f64one-pack f64one-lag ${p32v64} p32v64-lag p32v64-fold-lag p32v32 p32v32-nocount p32v32-fold-pack p32v32-fold-lag"
+      "timeout 420 ${launch} ${gate} --out ${out}/counters --parts A --decks collide --sizes 32768000 --variants today today-store ${p32v64} p32v32 p32v32-fold-pack")
+  elif [ "${OPT:-0}" = 1 ]; then
+    PARTS=KR; name="opt-${PLATFORM}"; limit=00:20:00
+    lines=("timeout 1080 ${launch} python3 bench/opt_gate.py --out \${RESULTS_DIR}/opt")
   else
     lines=("timeout ${tmo} ${launch} ${gate} --out ${out} --parts ${PARTS}${args}")
   fi

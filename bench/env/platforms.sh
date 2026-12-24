@@ -141,11 +141,12 @@ pf_alpine_share() {  # $1 = GPUs -> sbatch resource flags for that many GPUs of 
   echo "${SB_ARGS} -N 1 --ntasks=$1 --cpus-per-task=${c} --mem=$(( m * $1 ))M --gres=gpu:${GRES}:$1$(pf_mail)"
 }
 
-# Jobs mail the user when they fail or hit their time limit (bench.sbatch exits 1 when any run
-# failed or was skipped); MAIL_TYPE=END,FAIL for every job end, MAIL_USER= (empty) for none.
+# Jobs mail the user when they start and when they end; the subject says COMPLETED or FAILED
+# (bench.sbatch exits 1 when any run failed or was skipped) or TIMEOUT.  MAIL_TYPE=FAIL for
+# failures only, MAIL_USER= (empty) for none.
 pf_mail() {
   local u="${MAIL_USER-aakash.jain@colorado.edu}"
-  [ -n "${u}" ] && echo " --mail-user=${u} --mail-type=${MAIL_TYPE:-FAIL,TIME_LIMIT}"
+  [ -n "${u}" ] && echo " --mail-user=${u} --mail-type=${MAIL_TYPE:-BEGIN,END,FAIL}"
 }
 
 pf_resources() {  # $1 = nodes

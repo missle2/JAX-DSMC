@@ -27,6 +27,8 @@
 #SBATCH --time=06:00:00
 #SBATCH --output=build_alpine_%j.out
 #SBATCH --export=NONE
+#SBATCH --mail-user=aakash.jain@colorado.edu
+#SBATCH --mail-type=BEGIN,END,FAIL
 set -uo pipefail
 for kv in "$@"; do  # VAR=value overrides (the environment is not inherited)
   case "${kv}" in *=*) export "${kv?}" ;; *) echo "ignoring argument '${kv}' (want VAR=value)" ;; esac

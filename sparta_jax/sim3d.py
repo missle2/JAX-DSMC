@@ -89,8 +89,17 @@ class Config:
     lane2: int = 1024
     lane3: int = 128
     max_walk: int = 1000
-    sort: str = "pack"  # "pack": one int64 key (cell << 32 | slot); "full": (cell, slot) pairs
-    starts: str = "scatter"  # bucket starts: "scatter" (histogram + prefix sum) | "search" (binary search)
+    # "pack": one int64 key (cell << 32 | slot), 8 radix passes; "full": (cell, slot) int32 pairs, 4
+    # passes; "narrow": a 16-bit then an 8-bit pair sort, 3 passes (XLA always sorts all bits of the
+    # key type).  Same order.  CUB has its fast one-sweep path for keys below 32 bits on SM90+ only
+    # (H200, Blackwell): no gain expected from "narrow" on A100 / L40.
+    sort: str = "pack"
+    # bucket starts: "scatter" (histogram + prefix sum) | "search" (binary search) | "edges" (written
+    # where the sorted key changes: no atomics; needs the sorted keys, so not with "narrow").  Same result.
+    starts: str = "scatter"
+    # every n-th step move the particles themselves into cell order (0: never).  Statistically
+    # equivalent only: ties within a cell are ordered by slot, so later pairs differ.
+    reorder_every: int = 0
     # "all": attempt k on every cell (masked) | "prefix": only on the cells with > k attempts
     # (cells ordered by attempt count; one while_loop per static prefix size).  Same results.
     collide_mode: str = "all"
@@ -99,6 +108,19 @@ class Config:
     # loops, unroll 8 cost A100 collide 45 % at 8-64M particles (1150 vs 2130 Mpsps at 32M, unroll
     # 0 single-GPU sweep, 2026-11-29) -- use 0 with prefix.
     collide_unroll: int = 0
+    # "prefix" only, same results: prefix lengths per factor 4 above 2^18 cells (1 leaves 45 % of
+    # the slots of the A100 collide deck's attempts idle, 4 leaves 14 %; more loops to compile);
+    # attempts per iteration of the last, shortest loop (fewer host round trips); one scatter per
+    # velocity component ("one") instead of one per partner ("two")
+    collide_ladder: int = 1
+    collide_tail: int = 1
+    collide_scatter: str = "two"
+    # "sum": the wall-hit counter reduces the mirror count directly.  XLA:GPU then splits the move
+    # of a reflecting box into two kernels that hand over 10 boolean arrays (A100 free, fp64: 148
+    # bytes per particle-step instead of 104, job 63800652).  "store": the hits are an int8 array of
+    # the State, written by the move like ``cell`` and summed from there -- the form of the alive
+    # count, which XLA does keep in the move's kernel (+1 byte per slot).  Same results.
+    hits: str = "sum"
 
     @property
     def ncell_local(self):
@@ -146,6 +168,7 @@ class State(NamedTuple):
     ftop: jax.Array  # () int32: order[ftop:] are free slots (a stack: emit/arrivals pop, departures push)
     vremax: jax.Array  # (Cl,)
     remain: jax.Array  # (Cl,)
+    hits: jax.Array | None = None  # (N,) int8 wall hits of the last move (Config.hits == "store")
 
 
 class Stats(NamedTuple):
@@ -328,6 +351,7 @@ def empty_state(cfg: Config) -> State:
         ftop=jnp.int32(0),
         vremax=jnp.full(Cl, cfg.vremax0),
         remain=jnp.zeros(Cl),
+        hits=jnp.zeros(N, jnp.int8) if cfg.hits == "store" else None,
     )
 
 
@@ -608,8 +632,11 @@ def dense_move(state: State, dt, consts: Consts, cfg: Config):
         vz=jnp.where(keep, state.vz, vn[2]),
         cell=new_cell.astype(jnp.int32),
     )
-    nbound = _isum(jnp.where(alive & safe, nb, 0))
-    return st, nbound
+    hits = jnp.where(alive & safe, nb, 0)
+    if cfg.hits == "store":
+        st = st._replace(hits=hits.astype(jnp.int8))  # at most 3 mirrors per axis
+        return st, _isum(st.hits)
+    return st, _isum(hits)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -734,6 +761,10 @@ def _normal_beta(s, r, q, valid, key, cfg: Config):
     R = cfg.trials
     carry = (jnp.zeros(q.shape), ~valid, jnp.int32(0))
     body = functools.partial(_beta_round, s=s, r=r, q=q, key=key, R=R)
+    # ~0.17 % of the inserts fail a round of 32: with thousands of them two rounds always run, so
+    # run them without the loop's host-side predicate (a finished round changes nothing)
+    for _ in range(2 if q.shape[0] >= 1024 else 0):
+        carry = body(carry)
     beta1, done, _ = jax.lax.while_loop(functools.partial(_beta_cond, max_rounds=64), body, carry)
     return beta1, ~done
 
@@ -1015,19 +1046,30 @@ def _take(a, idx, fill):
     return jnp.take(a, idx, axis=0, mode="fill", fill_value=fill)
 
 
+def _pack_walk(w: Walk):
+    """The lane as two arrays, (B, 10) fp64 and (B, 2) int32: the later stages gather and scatter
+    a row per entry in 4 GPU kernels instead of one kernel per field (24), each a launch of
+    ~4 us for a few thousand entries."""
+    return jnp.stack(w[:10], axis=1), jnp.stack(w[10:], axis=1)
+
+
+def _unpack_walk(f, i):
+    return Walk(*(f[:, a] for a in range(10)), *(i[:, a] for a in range(2)))
+
+
 def _later_stage(carry, slots, seed, istep, size, consts: Consts, cfg: Config):
-    w, it, cnt = carry
-    idx = _compact(_status(w.flags) == ACTIVE, size)
-    part = Walk(*(_take(a, idx, 0) for a in w))  # empty entries: flags 0 = DONE
+    f, i, it, cnt = carry
+    idx = _compact(_status(i[:, 1]) == ACTIVE, size)
+    part = _unpack_walk(_take(f, idx, 0), _take(i, idx, 0))  # empty entries: flags 0 = DONE
     slot = _take(slots, idx, cfg.capacity)
     part, c = _walk_stage(part, slot, seed, istep, it, consts, cfg)
-    w = Walk(*(a.at[idx].set(b, mode="drop") for a, b in zip(w, part, strict=True)))
-    return w, it + 1, cnt + c
+    pf, pi = _pack_walk(part)
+    return f.at[idx].set(pf, mode="drop"), i.at[idx].set(pi, mode="drop"), it + 1, cnt + c
 
 
 def _later_cond(carry, cfg: Config):
-    w, it, _cnt = carry
-    return jnp.any(_status(w.flags) == ACTIVE) & (it < cfg.max_walk)
+    _f, i, it, _cnt = carry
+    return jnp.any(_status(i[:, 1]) == ACTIVE) & (it < cfg.max_walk)
 
 
 def _lane_gather(state: State, c, rank, near, dt, inserts, consts: Consts, cfg: Config):
@@ -1075,9 +1117,10 @@ def _lane_walk(carry, slots, w: Walk, seed, istep, consts: Consts, cfg: Config):
     state, c, cnt, iters = carry
     w, cnt1 = _walk_stage(w, slots, seed, istep, jnp.int32(0), consts, cfg)
     stage = functools.partial(_later_stage, slots=slots, seed=seed, istep=istep, consts=consts, cfg=cfg)
-    carry = stage((w, jnp.int32(1), cnt1), size=cfg.lane2)
+    carry = stage((*_pack_walk(w), jnp.int32(1), cnt1), size=cfg.lane2)
     small = functools.partial(stage, size=cfg.lane3)
-    w, it, cnt_w = jax.lax.while_loop(functools.partial(_later_cond, cfg=cfg), small, carry)
+    f, i, it, cnt_w = jax.lax.while_loop(functools.partial(_later_cond, cfg=cfg), small, carry)
+    w = _unpack_walk(f, i)
     put = functools.partial(_put, slots)
     g = _unravel_gid(w.gid, cfg)
     lc, inb = _local_index(g, consts, cfg)
@@ -1133,19 +1176,51 @@ def walk(state: State, dt, seed, istep, consts: Consts, cfg: Config, inserts=Non
 # ---------------------------------------------------------------------------------------------
 
 
+def _sort_narrow(key, N, Cl):
+    """Slots by ``key`` (<= Cl), stable: LSD radix by hand, the low 16 bits (uint16 keys), then the
+    rest (uint8 keys).  The rest travels in the spare high bits of the first sort's payload."""
+    kbits, sbits = int(Cl).bit_length(), max(1, int(N - 1).bit_length())
+    if kbits > 24 or max(kbits - 16, 0) + sbits > 32:
+        raise ValueError(f'sort="narrow" needs <= 24 cell bits and 32 bits for slot + high cell bits: {Cl=} {N=}')
+    k = key.astype(jnp.uint32)
+    slot = jnp.arange(N, dtype=jnp.uint32)
+    lo = (k & np.uint32(0xFFFF)).astype(jnp.uint16)
+    if kbits <= 16:
+        return jax.lax.sort((lo, slot), num_keys=1)[1].astype(jnp.int32)
+    _, p = jax.lax.sort((lo, slot | ((k >> np.uint32(16)) << np.uint32(sbits))), num_keys=1)
+    hi = (p >> np.uint32(sbits)).astype(jnp.uint8)
+    return jax.lax.sort((hi, p & np.uint32((1 << sbits) - 1)), num_keys=1)[1].astype(jnp.int32)
+
+
+def _starts_edges(skey, N, Cl):
+    """(Cl + 1,) first position of a key >= c in the sorted keys: written where the key changes,
+    empty cells filled from the right."""
+    first = skey != jnp.concatenate([jnp.full(1, -1, jnp.int32), skey[:-1]])
+    s = jnp.full(Cl + 1, N, jnp.int32)
+    s = s.at[jnp.where(first, skey, Cl + 1)].set(jnp.arange(N, dtype=jnp.int32), mode="drop")
+    return jax.lax.cummin(s, reverse=True)
+
+
 def sort_full(state: State, cfg: Config):
     """Particle::sort: slots ordered by local cell (dead last) and the bucket starts."""
     N, Cl = cfg.capacity, cfg.ncell_local
     key = jnp.minimum(state.cell, Cl)  # DEAD (and any stray code) last
+    skey = None
     if cfg.sort == "pack":  # one int64 key (cell << 32 | slot): a single-operand radix sort
         packed = jnp.sort((key.astype(jnp.int64) << 32) | jnp.arange(N, dtype=jnp.int64))
         order = (packed & 0xFFFFFFFF).astype(jnp.int32)
         skey = (packed >> 32).astype(jnp.int32)
+    elif cfg.sort == "narrow":
+        order = _sort_narrow(key, N, Cl)
     else:  # "full": (key, slot) pairs sorted by key
         skey, order = jax.lax.sort((key, jnp.arange(N, dtype=jnp.int32)), num_keys=1)
+    if skey is None and cfg.starts != "scatter":
+        raise ValueError(f'starts="{cfg.starts}" reads the sorted keys, which sort="{cfg.sort}" does not return')
     if cfg.starts == "search":  # bucket starts by binary search in the sorted keys
         start = jnp.searchsorted(skey, jnp.arange(Cl + 1, dtype=jnp.int32), side="left").astype(jnp.int32)
         start = jnp.concatenate([start, jnp.full(1, N, jnp.int32)])
+    elif cfg.starts == "edges":
+        start = jnp.concatenate([_starts_edges(skey, N, Cl), jnp.full(1, N, jnp.int32)])
     else:  # "scatter": histogram by scatter-add, then a prefix sum
         # dead slots (key Cl) are out of range and dropped: counting them all in one bucket is a
         # contended atomic (A100, sphere 4M: 0.99 ms -> 0.11 ms per step, job 63796314)
@@ -1155,9 +1230,31 @@ def sort_full(state: State, cfg: Config):
     return state._replace(order=order, start=start, ftop=start[Cl])
 
 
+def _to_cell_order(state: State):
+    """The particles moved into ``order`` (free slots last): slot = sorted position afterwards."""
+    p = state.order
+    new = {f: getattr(state, f)[p] for f in ("x", "y", "z", "vx", "vy", "vz", "cell")}
+    return state._replace(order=jnp.arange(p.shape[0], dtype=p.dtype), **new)
+
+
+def reorder(state: State, istep, cfg: Config):
+    """Every ``reorder_every``-th step, after the sort."""
+    return jax.lax.cond(istep % cfg.reorder_every == 0, _to_cell_order, lambda s: s, state)
+
+
 # ---------------------------------------------------------------------------------------------
 # 4. collisions: Collide::collisions_one + CollideVSS (argon: no internal energy)
 # ---------------------------------------------------------------------------------------------
+
+
+def _put_pair(v, accept, pi, pj, a, b, cfg: Config):
+    """v[pi] = a, v[pj] = b where ``accept``.  The two partners differ and the cells are disjoint."""
+    N = cfg.capacity
+    if cfg.collide_scatter == "one":  # one scatter; rejected pairs get distinct slots past the end
+        idx, ok = jnp.concatenate([pi, pj]), jnp.concatenate([accept, accept])
+        idx = jnp.where(ok, idx, N + jnp.arange(idx.shape[0], dtype=jnp.int32))
+        return v.at[idx].set(jnp.concatenate([a, b]), mode="drop", unique_indices=True)
+    return v.at[jnp.where(accept, pi, N)].set(a, mode="drop").at[jnp.where(accept, pj, N)].set(b, mode="drop")
 
 
 def _attempt_cells(vx, vy, vz, vremax, cells, act, k, state: State, npc, seed, istep, cfg: Config):
@@ -1195,12 +1292,10 @@ def _attempt_cells(vx, vy, vz, vremax, cells, act, k, state: State, npc, seed, i
     ua = jnp.where(big, cosx * du + sinx * d * se, cosx * du)
     vb = jnp.where(big, cosx * dv + sinx * (vr * dw * ce - du * dv * se) / d, sinx * du * ce)
     wc = jnp.where(big, cosx * dw - sinx * (vr * dv * ce + du * dw * se) / d, sinx * du * se)
-    pi_w, pj_w = jnp.where(accept, pi, N), jnp.where(accept, pj, N)
-    vx = vx.at[pi_w].set(ucm + 0.5 * ua, mode="drop").at[pj_w].set(ucm - 0.5 * ua, mode="drop")
-    vy = vy.at[pi_w].set(vcm + 0.5 * vb, mode="drop").at[pj_w].set(vcm - 0.5 * vb, mode="drop")
-    vz = vz.at[pi_w].set(wcm + 0.5 * wc, mode="drop").at[pj_w].set(wcm - 0.5 * wc, mode="drop")
+    a = ((vx, ucm, ua), (vy, vcm, vb), (vz, wcm, wc))
+    vx, vy, vz = (_put_pair(v, accept, pi, pj, c + 0.5 * g, c - 0.5 * g, cfg) for v, c, g in a)
     vremax = vremax.at[jnp.where(act, cells, Cl)].set(vm, mode="drop")
-    return vx, vy, vz, vremax, _isum(accept)
+    return vx, vy, vz, vremax, accept
 
 
 def _collide_attempt(carry, state: State, npc, nattempt, seed, istep, cfg: Config):
@@ -1208,52 +1303,73 @@ def _collide_attempt(carry, state: State, npc, nattempt, seed, istep, cfg: Confi
     vx, vy, vz, vremax, k, ncoll = carry
     cells = jnp.arange(cfg.ncell_local, dtype=jnp.int32)
     vx, vy, vz, vremax, nc = _attempt_cells(vx, vy, vz, vremax, cells, k < nattempt, k, state, npc, seed, istep, cfg)
-    return vx, vy, vz, vremax, k + 1, ncoll + nc
+    return vx, vy, vz, vremax, k + 1, ncoll + _isum(nc)
 
 
-def _prefix_counts(packed, Cl):
-    """m[k] = number of cells with more than k attempts, k < 64, from the ascending sorted keys
-    (-attempts << 32 | cell).  Read off where the sorted count drops: a histogram of the counts
-    puts every cell in a few buckets, a contended atomic (A100: 1.6 ms of the 17 ms collide step
-    at 33M particles, 0.34 ms of sphere's 4 at 4M; jobs 63800652, 63796314)."""
-    n = (-(packed >> 32)).astype(jnp.int32)  # descending
+def _prefix_order(nattempt, Cl):
+    """(cells by attempt count, descending; m_of_k).  Counts beyond 64 share a key: which cells
+    have more than k attempts matters for k < 64 only, and the cells of one attempt are independent.
+    One uint32 key (7 bits of count, 25 of cell) sorts in 4 radix passes instead of int64's 8."""
+    if Cl <= 1 << 25:
+        n = jnp.minimum(nattempt, 64).astype(jnp.uint32)
+        key = jnp.sort(((np.uint32(64) - n) << np.uint32(25)) | jnp.arange(Cl, dtype=jnp.uint32))
+        cells = (key & np.uint32((1 << 25) - 1)).astype(jnp.int32)
+        n = 64 - (key >> np.uint32(25)).astype(jnp.int32)
+    else:
+        key = jnp.sort(((-nattempt).astype(jnp.int64) << 32) | jnp.arange(Cl, dtype=jnp.int64))
+        cells = (key & 0xFFFFFFFF).astype(jnp.int32)
+        n = (-(key >> 32)).astype(jnp.int32)
+    return cells, _prefix_counts(n)
+
+
+def _prefix_counts(n):
+    """m[k] = number of cells with more than k attempts, k < 64, from the counts in descending
+    order.  Read off where the sorted count drops: a histogram of the counts puts every cell in a
+    few buckets, a contended atomic (A100: 1.6 ms of the 17 ms collide step at 33M particles,
+    0.34 ms of sphere's 4 at 4M; jobs 63800652, 63796314)."""
     last = n > jnp.concatenate([n[1:], jnp.zeros(1, jnp.int32)])  # last cell of each nonzero count
     bucket = jnp.where(last, jnp.minimum(n, 64) - 1, 64)  # 64: dropped
-    m = jnp.zeros(64, jnp.int32).at[bucket].max(jnp.arange(1, Cl + 1, dtype=jnp.int32), mode="drop")
+    m = jnp.zeros(64, jnp.int32).at[bucket].max(jnp.arange(1, n.shape[0] + 1, dtype=jnp.int32), mode="drop")
     return jax.lax.cummax(m, reverse=True)
 
 
-def _prefix_sizes(Cl):
-    """Static prefix lengths of the cell list: Cl, Cl/4, Cl/16, ... down to 256."""
+def _prefix_sizes(Cl, per4=1):
+    """Static prefix lengths of the cell list: Cl, Cl/4, Cl/16, ... down to 256, and above 2^18
+    ``per4`` geometric steps per factor 4."""
     sizes = [Cl]
     while sizes[-1] > 1024:
-        sizes.append(_round_up(sizes[-1] // 4, 256))
+        top = sizes[-1]
+        sizes += [n for q in range(1, per4) if (n := _round_up(int(top / 4 ** (q / per4)), 256)) > 1 << 18]
+        sizes.append(_round_up(top // 4, 256))
     return sizes
 
 
-def _prefix_branch(vx, vy, vz, vremax, k, m, state, npc, nattempt, by_count, seed, istep, size, cfg):
-    cells = by_count[:size]
-    act = (jnp.arange(size, dtype=jnp.int32) < m) & (k < nattempt[cells])
-    return _attempt_cells(vx, vy, vz, vremax, cells, act, k, state, npc, seed, istep, cfg)
+def _prefix_stops(m_of_k, kmax, sizes):
+    """stop[b]: attempts k < stop[b] need a prefix longer than sizes[b + 1] (m_k never grows with
+    k), so loop b runs k = stop[b - 1] .. stop[b] - 1.  Beyond k = 63 the k = 63 count stands in, an
+    over-estimate of the prefix.  Known before the loops: their predicate is one comparison."""
+    need = jnp.asarray((*sizes[1:], 0), jnp.int32)
+    k = jnp.sum(m_of_k[None, :] > need[:, None], axis=1, dtype=jnp.int32)
+    return jnp.where(k == m_of_k.shape[0], kmax, jnp.minimum(k, kmax)).at[-1].set(kmax)
 
 
-def _collide_prefix(carry, state: State, npc, nattempt, by_count, m_of_k, seed, istep, size, cfg: Config):
-    """("prefix") attempt k on the cells with more than k attempts: they are the first m_k
-    entries of the cells ordered by attempt count (descending); this attempt runs on the static
+def _collide_prefix(carry, state: State, npc, nattempt, by_count, seed, istep, size, reps, cfg: Config):
+    """("prefix") attempts k .. k + reps - 1 on the cells with more than k attempts: they are the
+    first m_k entries of the cells ordered by attempt count (descending); these run on the static
     prefix ``size`` (>= m_k).  Draws are keyed by (cell, k), so any prefix that holds the m_k
-    cells gives the same result."""
+    cells gives the same result, and attempts past a cell's count are masked."""
     vx, vy, vz, vremax, k, ncoll = carry
-    m = m_of_k[jnp.minimum(k, m_of_k.shape[0] - 1)]
-    vx, vy, vz, vremax, nc = _prefix_branch(vx, vy, vz, vremax, k, m, state, npc, nattempt, by_count, seed, istep, size, cfg)
-    return vx, vy, vz, vremax, k + 1, ncoll + nc
+    cells = by_count[:size]
+    n = nattempt[cells]
+    nc = 0
+    for r in range(reps):
+        vx, vy, vz, vremax, ok = _attempt_cells(vx, vy, vz, vremax, cells, k + r < n, k + r, state, npc, seed, istep, cfg)
+        nc = nc + ok.astype(jnp.int32)
+    return vx, vy, vz, vremax, k + reps, ncoll + _isum(nc)
 
 
-def _prefix_cond(carry, kmax, m_of_k, sizes, b):
-    """Attempt k still to run, and its smallest static prefix is sizes[b]."""
-    k = carry[4]
-    m = m_of_k[jnp.minimum(k, m_of_k.shape[0] - 1)]
-    branch = jnp.sum((jnp.asarray(sizes[1:], jnp.int32) >= m).astype(jnp.int32))  # smallest size >= m
-    return (k < kmax) & (branch == b)
+def _prefix_cond(carry, stop):
+    return carry[4] < stop
 
 
 def _collide_cond(carry, kmax):
@@ -1274,28 +1390,23 @@ def collide(state: State, dt, seed, istep, consts: Consts, cfg: Config):
     kmax = jnp.max(nattempt)
     carry = (state.vx, state.vy, state.vz, state.vremax, jnp.int32(0), jnp.int32(0))
     if cfg.collide_mode == "prefix":
-        # cells by attempt count, descending (one packed int64 sort of Cl keys)
-        packed = jnp.sort(((-nattempt).astype(jnp.int64) << 32) | jnp.arange(Cl, dtype=jnp.int64))
-        by_count = (packed & 0xFFFFFFFF).astype(jnp.int32)
-        # m_k = number of cells with more than k attempts, exact for k < 64; beyond, the k = 63
-        # count (an over-estimate of the prefix; the per-cell k < nattempt test is exact)
-        m_of_k = _prefix_counts(packed, Cl)
-        sizes = _prefix_sizes(Cl)
+        by_count, m_of_k = _prefix_order(nattempt, Cl)
+        sizes = _prefix_sizes(Cl, cfg.collide_ladder)
+        stops = _prefix_stops(m_of_k, kmax, sizes)
         step = functools.partial(
-            _collide_prefix, state=state, npc=npc, nattempt=nattempt, by_count=by_count, m_of_k=m_of_k,
-            seed=seed, istep=istep, cfg=cfg,
+            _collide_prefix, state=state, npc=npc, nattempt=nattempt, by_count=by_count, seed=seed, istep=istep, cfg=cfg
         )
         for _ in range(cfg.collide_unroll):  # masked when k >= nattempt: exact either way
-            carry = step(carry, size=sizes[0])
+            carry = step(carry, size=sizes[0], reps=1)
         # m_k never grows with k, so the prefix only shrinks: one while_loop per static prefix
         # size, in order, runs the same attempts as one loop over a lax.switch -- without the
         # switch, whose branches XLA gave a full copy of a velocity array per attempt at some
         # sizes (4-GPU sphere, 16M / 64M particles: 6.5 s / 37 s of device copies per profile
         # vs 0.9 s at 32M; HLO dump 62204231, 2026-11-29)
         for b, sz in enumerate(sizes):
+            reps = cfg.collide_tail if b == len(sizes) - 1 else 1
             carry = jax.lax.while_loop(
-                functools.partial(_prefix_cond, kmax=kmax, m_of_k=m_of_k, sizes=tuple(sizes), b=b),
-                functools.partial(step, size=sz), carry,
+                functools.partial(_prefix_cond, stop=stops[b]), functools.partial(step, size=sz, reps=reps), carry
             )
         vx, vy, vz, vremax, _k, ncoll = carry
     else:
@@ -1359,11 +1470,14 @@ def step(state: State, istep, dt, seed, consts: Consts, cfg: Config, migrate=Non
     if cfg.collide:
         with jax.named_scope("sort"):
             state = sort_full(state, cfg)
+            if cfg.reorder_every:
+                state = reorder(state, istep, cfg)
         with jax.named_scope("collide"):
             state, nattempt, ncoll = collide(state, dt, seed, istep, consts, cfg)
-    else:
+    elif cfg.boundary != "r" or cfg.emit or cfg.has_surf or migrate is not None:
         # no sort in SPARTA without collisions (the free slots are kept by ``ftop``); keep
-        # ``start[Cl]`` (the alive count) current for the stats
+        # ``start[Cl]`` (the alive count) current for the stats.  In a closed box (mirrors only,
+        # no emission, body or migration) it cannot change
         alive = _isum(state.cell < Cl)
         state = state._replace(start=state.start.at[Cl].set(alive))
     n_after = state.start[Cl]

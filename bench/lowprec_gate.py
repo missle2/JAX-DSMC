@@ -23,6 +23,7 @@ one JSON row, appended (and printed) as soon as it exists.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import functools
 import json
 import math
@@ -75,7 +76,8 @@ V_32 = Variant("p32v32", "p32v32")
 #   lag      hits stored as int8 (-1 dead), summed at the next step from the stored array (free only:
 #            it borrows State.order)
 COUNTS = ("nocount", "pack", "lag")
-SPEED = {"today": None, "f64one": V_F64, "f32": V_F32, "p32v64": V_64, "p32v32": V_32}  # None: sim3d.run
+# today-store: sim3d.run with Config.hits = "store" (hits kept in the State, summed in the move)
+SPEED = {"today": None, "today-store": None, "f64one": V_F64, "f32": V_F32, "p32v64": V_64, "p32v32": V_32}  # None: sim3d.run
 for _v in (V_F64, V_64, V_32):
     SPEED |= {f"{_v.name}-{c}": _v._replace(name=f"{_v.name}-{c}", count=c) for c in COUNTS}
 for _v in (V_64, V_32):
@@ -325,7 +327,7 @@ def attempt(vel, vremax, cells, act, k, st, npc, seed, istep, cfg, V):
     vm = jnp.where(act, jnp.maximum(vre, vm), vm)
     accept = act & (vm > 0.0) & (vre / jnp.where(vm > 0.0, vm, 1.0) >= u[2])
     gn = scatter_vss(*g, vr2, u[3], u[4], cfg)
-    clipped = jnp.zeros((), I32)
+    clipped = jnp.zeros(cells.shape, bool)
     if packed:
         if V.sheppard:  # rounding adds sum(dl^2) / 3 to |g|^2 on average: take it out first
             s2 = F32(sum(q * q for q in dl) / 3.0)
@@ -335,15 +337,14 @@ def attempt(vel, vremax, cells, act, k, st, npc, seed, istep, cfg, V):
         bn = [P[q] - an[q] for q in range(3)]  # momentum exact
         an, c1 = clip_v(an, V.store)
         bn, c2 = clip_v(bn, V.store)
-        clipped = S._isum(accept & (c1 | c2))
+        clipped = accept & (c1 | c2)
         an, bn = [pack_v(an, V.store)], [pack_v(bn, V.store)]
     else:
         cm = [0.5 * (a[q] + b[q]) for q in range(3)]
         an, bn = [cm[q] + 0.5 * gn[q] for q in range(3)], [cm[q] - 0.5 * gn[q] for q in range(3)]
-    pw, qw = jnp.where(accept, pi, N), jnp.where(accept, pj, N)
-    vel = tuple(v.at[pw].set(p, mode="drop").at[qw].set(q, mode="drop") for v, p, q in zip(vel, an, bn, strict=True))
+    vel = tuple(S._put_pair(v, accept, pi, pj, p, q, cfg) for v, p, q in zip(vel, an, bn, strict=True))
     vremax = vremax.at[jnp.where(act, cells, Cl)].set(vm, mode="drop")
-    return vel, vremax, S._isum(accept), clipped
+    return vel, vremax, accept, clipped
 
 
 def collide(st: S.State, dt, seed, istep, consts, cfg: S.Config, V: Variant):
@@ -357,25 +358,27 @@ def collide(st: S.State, dt, seed, istep, consts, cfg: S.Config, V: Variant):
     natt = jnp.where(live, fl, 0.0).astype(I32)
     remain = jnp.where(live, att - fl, st.remain)
     kmax = jnp.max(natt)
-    packed = jnp.sort(((-natt).astype(jnp.int64) << 32) | jnp.arange(Cl, dtype=jnp.int64))
-    by_count = (packed & 0xFFFFFFFF).astype(I32)
-    m_of_k = S._prefix_counts(packed, Cl)
-    sizes = tuple(S._prefix_sizes(Cl))
+    by_count, m_of_k = S._prefix_order(natt, Cl)
+    sizes = S._prefix_sizes(Cl, cfg.collide_ladder)
+    stops = S._prefix_stops(m_of_k, kmax, sizes)
     vel = (st.vx,) if V.store != "f32" else (st.vx, st.vy, st.vz)
     # carry[4] must be k: sim3d._prefix_cond reads it
     carry = (vel, st.vremax, jnp.int32(0), jnp.int32(0), jnp.int32(0))
 
-    def body(c, size):
+    def body(c, size, reps):
         vel, vremax, nc, ncl, k = c
-        m = m_of_k[jnp.minimum(k, 63)]
         cells = by_count[:size]
-        act = (jnp.arange(size, dtype=I32) < m) & (k < natt[cells])
-        vel, vremax, a, b = attempt(vel, vremax, cells, act, k, st, npc, seed, istep, cfg, V)
-        return vel, vremax, nc + a, ncl + b, k + 1
+        n, ok, clip = natt[cells], 0, 0
+        for r in range(reps):
+            vel, vremax, a, b = attempt(vel, vremax, cells, k + r < n, k + r, st, npc, seed, istep, cfg, V)
+            ok, clip = ok + a.astype(I32), clip + b.astype(I32)
+        return vel, vremax, nc + S._isum(ok), ncl + S._isum(clip), k + reps
 
     for b, size in enumerate(sizes):
-        cond = functools.partial(S._prefix_cond, kmax=kmax, m_of_k=m_of_k, sizes=sizes, b=b)
-        carry = jax.lax.while_loop(cond, functools.partial(body, size=size), carry)
+        reps = cfg.collide_tail if b == len(sizes) - 1 else 1
+        carry = jax.lax.while_loop(
+            functools.partial(S._prefix_cond, stop=stops[b]), functools.partial(body, size=size, reps=reps), carry
+        )
     vel, vremax, nc, ncl, _k = carry
     st = st._replace(vx=vel[0], vremax=vremax, remain=remain)
     if V.store == "f32":
@@ -468,14 +471,18 @@ def host(stats):
 def part_a(out, a):
     for n in a.sizes:
         for name in a.decks:
-            deck, cfg, consts, st0 = start(name, n, 1)
+            deck, cfg0, consts, st0 = start(name, n, 1)
             dt, base = deck.runs[-1].dt, None
             for vname in a.variants:
                 V = SPEED[vname]
                 if V is not None and name != "free" and (V.store == "f64one" or V.count == "lag"):
                     continue
                 store = "f64one" if V is None else V.store
-                st, best, s0 = to_store(st0, cfg, store), math.inf, 30
+                st, best, s0 = to_store(st0, cfg0, store), math.inf, 30
+                cfg = cfg0
+                if vname == "today-store":
+                    cfg = dataclasses.replace(cfg0, hits="store")
+                    st = st._replace(hits=jnp.zeros(cfg.capacity, jnp.int8))
                 for rep in range(4):  # the first compiles
                     jax.block_until_ready(st)
                     t = time.perf_counter()
@@ -487,7 +494,7 @@ def part_a(out, a):
                 if (V is None or V.count != "nocount") and int(np.asarray(stats["np"])[-1]) != deck.n_particles:
                     raise RuntimeError(f"{V}: particle count changed")
                 mps = deck.n_particles * a.steps_a / best / 1e6
-                base = mps if V is None else base
+                base = mps if vname == "today" else base
                 out("A", deck=name, n=n, variant=vname, mpsps=mps, speedup=mps / base if base else None,
                     ns_per_step_particle=1e3 / mps, **host(stats))
                 if a.hlo:
@@ -611,7 +618,14 @@ def part_e(out, a):
         return jnp.sort(((-natt).astype(jnp.int64) << 32) | jnp.arange(len(natt), dtype=jnp.int64))
 
     def edges(packed):  # what sim3d does now: read off where the sorted count drops
-        return S._prefix_counts(packed, packed.shape[0])
+        return S._prefix_counts((-(packed >> 32)).astype(I32))
+
+    def order64(natt):  # cells by attempt count: the int64 keys sim3d sorted before
+        p = pack(natt)
+        return (p & 0xFFFFFFFF).astype(I32), edges(p)
+
+    def order32(natt):
+        return S._prefix_order(natt, natt.shape[0])
 
     neg = jnp.sort(-natt)
     big = jnp.asarray(r.poisson(1.0, a.cells_big), I32)  # the collide deck at 33M: 1 attempt per cell
@@ -620,10 +634,12 @@ def part_e(out, a):
                              ("attempt counts, drop zeros", hist, dropzero, natt, natt),
                              ("attempt counts, edges", hist, edges, natt, pack(natt)),
                              ("collide 33M, compare_all", hist, compare, big, jnp.sort(-big)),
-                             ("collide 33M, edges", hist, edges, big, pack(big))):
+                             ("collide 33M, edges", hist, edges, big, pack(big)),
+                             ("cells by count, uint32 keys", order64, order32, natt, natt),
+                             ("collide 33M, cells by count, uint32 keys", order64, order32, big, big)):
         Cl = len(x) if x is not key else a.sphere[1]
         (p, tp), (q, tq) = timed(f, x), timed(g, y)
-        out("E", what=what, now_ms=tp, fixed_ms=tq, identical=bool(np.array_equal(np.asarray(p), np.asarray(q))))
+        out("E", what=what, now_ms=tp, fixed_ms=tq, identical=all(np.array_equal(u, v) for u, v in zip(jax.tree.leaves(p), jax.tree.leaves(q), strict=True)))
 
 
 def part_f(out, a):
@@ -666,6 +682,7 @@ def main():
     p.add_argument("--decks", nargs="+", default=["free", "collide"], choices=["free", "collide"])
     p.add_argument("--sizes", nargs="+", type=int, help="particles of part A (default 4096000 32768000)")
     p.add_argument("--variants", nargs="+", default=["today", "f64one", "f32", "p32v64", "p32v32"], choices=list(SPEED))
+    p.add_argument("--set", nargs="+", default=[], metavar="KEY=VALUE", help="sim3d.Config settings of parts A-D")
     p.add_argument("--hlo", action="store_true", help="save each compiled part-A program in --out")
     a = p.parse_args()
     sizes = a.sizes
@@ -677,6 +694,9 @@ def main():
         a.sizes, a.steps_a, a.n_acc, a.steps_b, a.seeds, a.chunks_c = (10_000,), 10, 10_000, 50, 2, 2
         a.sphere, a.n_wall, a.points_f = (12_000, 1000, 9_700), 10_000, 250_000
     a.sizes = sizes or a.sizes
+    for kv in a.set:
+        k, v = kv.split("=")
+        TUNED[k] = type(S.Config.__dataclass_fields__[k].default)(v)
     out, failed = Out(a.out), []
     for c in a.parts:
         try:
