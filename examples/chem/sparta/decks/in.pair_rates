@@ -1,0 +1,76 @@
+# Per-pair collision rates in a 5-species mixture at equilibrium (Bird section 11.2, eq. 4.78).
+# vars: seed datadir temp nrho fnum npart dt eq steps groups (all = one group, species = five)
+#       remain (default yes, SPARTA's default: carry the fractional attempt to the next step)
+seed            ${seed}
+dimension       3
+global          gridcut 1.0e-5 comm/sort yes nrho ${nrho} fnum ${fnum}
+boundary        rr rr rr
+create_box      0 1e-4 0 1e-4 0 1e-4
+create_grid     10 10 10
+species         ${datadir}/air.species N2 O2 N O NO
+mixture         all vstream 0 0 0 temp ${temp}
+mixture         species vstream 0 0 0 temp ${temp}   # sets the first vremax of species groups
+mixture         gas N2 frac 0.55
+mixture         gas O2 frac 0.20
+mixture         gas N frac 0.10
+mixture         gas O frac 0.13
+mixture         gas NO frac 0.02
+mixture         gas vstream 0 0 0 temp ${temp}
+collide         vss ${groups} ${datadir}/air.vss
+variable        remain index yes
+collide_modify  remain ${remain}
+create_particles gas n ${npart} twopass
+timestep        ${dt}
+run             ${eq}
+compute         count count N2 O2 N O NO
+compute         temp temp
+mixture         m_N2_N2 N2
+compute         g_N2_N2 gas/collision/grid all m_N2_N2
+compute         r_N2_N2 reduce sum c_g_N2_N2
+mixture         m_N2_O2 N2 O2
+compute         g_N2_O2 gas/collision/grid all m_N2_O2
+compute         r_N2_O2 reduce sum c_g_N2_O2
+mixture         m_N2_N N2 N
+compute         g_N2_N gas/collision/grid all m_N2_N
+compute         r_N2_N reduce sum c_g_N2_N
+mixture         m_N2_O N2 O
+compute         g_N2_O gas/collision/grid all m_N2_O
+compute         r_N2_O reduce sum c_g_N2_O
+mixture         m_N2_NO N2 NO
+compute         g_N2_NO gas/collision/grid all m_N2_NO
+compute         r_N2_NO reduce sum c_g_N2_NO
+mixture         m_O2_O2 O2
+compute         g_O2_O2 gas/collision/grid all m_O2_O2
+compute         r_O2_O2 reduce sum c_g_O2_O2
+mixture         m_O2_N O2 N
+compute         g_O2_N gas/collision/grid all m_O2_N
+compute         r_O2_N reduce sum c_g_O2_N
+mixture         m_O2_O O2 O
+compute         g_O2_O gas/collision/grid all m_O2_O
+compute         r_O2_O reduce sum c_g_O2_O
+mixture         m_O2_NO O2 NO
+compute         g_O2_NO gas/collision/grid all m_O2_NO
+compute         r_O2_NO reduce sum c_g_O2_NO
+mixture         m_N_N N
+compute         g_N_N gas/collision/grid all m_N_N
+compute         r_N_N reduce sum c_g_N_N
+mixture         m_N_O N O
+compute         g_N_O gas/collision/grid all m_N_O
+compute         r_N_O reduce sum c_g_N_O
+mixture         m_N_NO N NO
+compute         g_N_NO gas/collision/grid all m_N_NO
+compute         r_N_NO reduce sum c_g_N_NO
+mixture         m_O_O O
+compute         g_O_O gas/collision/grid all m_O_O
+compute         r_O_O reduce sum c_g_O_O
+mixture         m_O_NO O NO
+compute         g_O_NO gas/collision/grid all m_O_NO
+compute         r_O_NO reduce sum c_g_O_NO
+mixture         m_NO_NO NO
+compute         g_NO_NO gas/collision/grid all m_NO_NO
+compute         r_NO_NO reduce sum c_g_NO_NO
+reset_timestep  0
+fix             avg ave/time 1 ${steps} ${steps} c_temp c_r_N2_N2 c_r_N2_O2 c_r_N2_N c_r_N2_O c_r_N2_NO c_r_O2_O2 c_r_O2_N c_r_O2_O c_r_O2_NO c_r_N_N c_r_N_O c_r_N_NO c_r_O_O c_r_O_NO c_r_NO_NO
+stats           ${steps}
+stats_style     step cpu np nattempt ncoll c_count[*] f_avg[*]
+run             ${steps}

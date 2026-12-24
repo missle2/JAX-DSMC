@@ -1,0 +1,37 @@
+# 0-D H2/O2 ignition in a closed box (stoichiometric, no diluent).
+# Run from this directory; override with -var, e.g. -var n0 1e24 -var T 2000 -var npart 20000 -var steps 4000
+variable n0 index 1.0e24
+variable T index 2000
+variable npart index 20000
+variable dt index 1.0e-10
+variable steps index 2000
+variable every index 200
+variable L index 1.0e-5
+variable fnum equal ${n0}*${L}*${L}*${L}/${npart}
+
+seed 12345
+dimension 3
+global gridcut 0.0 comm/sort yes
+boundary p p p
+create_box 0 $L 0 $L 0 $L
+create_grid 4 4 4
+
+species h2o2.species H2 H O2 O OH H2O HO2 H2O2 AR vibfile h2o2.vib
+mixture gas H2 H O2 O OH H2O HO2 H2O2 AR vstream 0 0 0 temp $T trot $T tvib $T
+mixture gas H2 frac 0.6666667
+mixture gas O2 frac 0.3333333
+mixture gas H O OH H2O HO2 H2O2 AR frac 0.0
+global nrho ${n0} fnum ${fnum}
+
+collide vss all h2o2.vss
+collide_modify vibrate discrete rotate smooth
+react tce h2o2.tce
+fix vib vibmode
+create_particles gas n ${npart}
+
+compute c count H2 H O2 O OH H2O HO2 H2O2 AR
+compute t temp
+timestep ${dt}
+stats_style step np ncoll nreact c_t c_c[1] c_c[2] c_c[3] c_c[4] c_c[5] c_c[6] c_c[7] c_c[8] c_c[9]
+stats ${every}
+run ${steps}

@@ -8,8 +8,12 @@ import numpy as np
 
 
 def validate_inputs(sp, params, static):
-    if static.S != 1 or static.G != 1 or np.asarray(sp.mass).size != 1:
-        raise ValueError("Only one monatomic species/group is supported")
+    if static.G != 1:
+        raise ValueError("Only one collision group is supported")
+    if np.asarray(sp.mass).size != static.S or np.shape(sp.prefactor) != (static.S, static.S):
+        raise ValueError(f"The species tables do not hold S = {static.S} species")
+    if static.S > 1 and static.majorant_mode == "certified":
+        raise ValueError("The certified majorant assumes one species")
     weights = np.asarray(params.fnum)
     if not np.isfinite(weights).all() or np.any(weights <= 0) or np.any(weights != weights.flat[0]):
         raise ValueError("Finite positive uniform fnum is required; reweighting is not implemented")
@@ -17,6 +21,13 @@ def validate_inputs(sp, params, static):
         omega = np.asarray(sp.omega)
         if np.any((omega < 0.5) | (omega > 1)):
             raise ValueError("Certified VSS bound requires 0.5 <= omega <= 1")
+
+
+def require_single_species(record):
+    """The ensemble adjoint's pull-backs read species 0's tables for every pair: refuse the
+    record of a mixture instead of returning a wrong gradient."""
+    if getattr(record, "species", None) is not None:
+        raise NotImplementedError("the ensemble adjoint does not support mixtures yet")
 
 
 def require_valid(diagnostics, migration=None, *, gradients=False):
@@ -31,6 +42,9 @@ def require_valid(diagnostics, migration=None, *, gradients=False):
         value = np.asarray(getattr(diagnostics, name))
         if not np.isfinite(value).all() or np.any(value != 0):
             failures[name] = float(np.sum(value))
+    for name, value in (diagnostics.chem or {}).items():
+        if "overflow" in name and np.any(np.asarray(value) != 0):
+            failures[name] = float(np.sum(np.asarray(value)))
     margin = np.asarray(diagnostics.min_majorant_margin)
     if np.isnan(margin).any() or np.any(margin < 1):
         failures["min_majorant_margin"] = float(np.min(margin))

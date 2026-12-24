@@ -36,7 +36,7 @@ from jax_dsmc.constants import K_BOLTZ  # noqa: E402
 from jax_dsmc.geometry import surface_measure  # noqa: E402
 from jax_dsmc.rng import indexed_normal, indexed_uniform  # noqa: E402
 from jax_dsmc.safe import safe_log  # noqa: E402
-from jax_dsmc.state import ParticleState  # noqa: E402
+from jax_dsmc.state import INTERNAL_FIELDS, ParticleState, mass_column  # noqa: E402
 from jax_dsmc.wall_adjoint import (  # noqa: E402
     WallEvents,
     advance,
@@ -45,8 +45,10 @@ from jax_dsmc.wall_adjoint import (  # noqa: E402
     to_dense,
 )
 
-ACCUMULATOR_FIELDS = ("logh_acc",)
-"""Per-particle state that is a *history* and so must be reset on slot reuse.
+ACCUMULATOR_FIELDS = ("logh_acc", *INTERNAL_FIELDS)
+"""Per-particle state that belongs to a slot's owner and must not survive slot reuse:
+the score history, which is zeroed, and the optional internal energies, which take the
+newcomer's values (:func:`revive_slots` refuses a revival that does not give them).
 
 Listed explicitly so that adding a second accumulator is a one-line change here rather
 than a silent bug at every injection site.  If a field is added to
@@ -55,7 +57,22 @@ tuple; :func:`test_every_accumulator_is_registered` fails if one is missed.
 """
 
 
-def revive_slots(state: ParticleState, revive, x_new, v_new, species=None) -> ParticleState:
+def _new_internal(state, internal):
+    """The internal-energy fields ``state`` carries, taken from ``internal`` (``(erot, evib,
+    vlevel)``).  Refuses to leave the slot's previous owner's energy in place."""
+    names = [name for name in INTERNAL_FIELDS if getattr(state, name) is not None]
+    if names and internal is None:
+        raise ValueError("this state carries internal energy: a revived slot must be given its own")
+    return {name: internal[INTERNAL_FIELDS.index(name)] for name in names}
+
+
+def _where_rows(mask, new, old):
+    return jnp.where(mask.reshape((-1,) + (1,) * (old.ndim - 1)), new, old)
+
+
+def revive_slots(
+    state: ParticleState, revive, x_new, v_new, species=0, internal=None
+) -> ParticleState:
     """Bring dead slots back to life.  **The only sanctioned way to do so.**
 
     Args:
@@ -63,36 +80,49 @@ def revive_slots(state: ParticleState, revive, x_new, v_new, species=None) -> Pa
         revive: ``bool[N]``, true where a dead slot is to be filled.
         x_new: ``f64[N, D]`` positions to use where ``revive``.
         v_new: ``f64[N, 3]`` velocities to use where ``revive``.
-        species: optional ``i32[N]``; defaults to keeping the slot's existing species.
+        species: ``i32[N]`` or scalar, the newcomers' species (never the slot's old one).
+        internal: ``(erot, evib, vlevel)`` of the newcomers; required when ``state`` carries
+            internal energies.
 
-    Every field in :data:`ACCUMULATOR_FIELDS` is zeroed on the revived slots, in the
+    Every field in :data:`ACCUMULATOR_FIELDS` is reset on the revived slots, in the
     same update that sets ``alive`` -- that simultaneity is the whole point of gap U6.
     Slots not being revived are untouched, including their accumulators.
     """
     revive = revive & ~state.alive
     logh = jnp.where(revive, 0.0, state.logh_acc)
-    return ParticleState(
+    fresh = _new_internal(state, internal)
+    return dataclasses.replace(
+        state,
         x=jnp.where(revive[:, None], x_new, state.x),
         v=jnp.where(revive[:, None], v_new, state.v),
-        species=state.species if species is None else jnp.where(revive, species, state.species),
+        species=jnp.where(revive, species, state.species),
         alive=state.alive | revive,
         logh_acc=logh,
+        **{name: _where_rows(revive, a, getattr(state, name)) for name, a in fresh.items()},
     )
 
 
-def revive_at(state: ParticleState, slots, x_new, v_new) -> ParticleState:
+def revive_at(state: ParticleState, slots, x_new, v_new, species=0, internal=None) -> ParticleState:
     """:func:`revive_slots` for a list of slots: ``slots`` ``i32[M]`` distinct dead slots
     (``N`` = none), ``x_new`` ``f64[M, D]``, ``v_new`` ``f64[M, 3]``.  The same state,
     accumulators zeroed on the revived slots (gap U6), written at the ``M`` slots alone
-    instead of selected over all ``N``."""
+    instead of selected over all ``N``.  ``species`` (``i32[M]`` or scalar) and ``internal``
+    as there."""
     put = functools.partial(_put_at, slots=slots)
-    return ParticleState(
+    fresh = _new_internal(state, internal)
+    return dataclasses.replace(
+        state,
         x=put(state.x, x_new),
         v=put(state.v, v_new),
-        species=state.species,
+        species=put(state.species, species),
         alive=put(state.alive, True),
         logh_acc=put(state.logh_acc, 0.0),
+        **{name: put(getattr(state, name), a) for name, a in fresh.items()},
     )
+
+
+def _concatenate(*parts):
+    return jnp.concatenate(parts)
 
 
 def _put_at(target, values, slots):
@@ -183,6 +213,8 @@ class InflowParams:
         nrho:    ``f64[2D]`` reservoir number density.
         temp:    ``f64[2D]`` reservoir temperature.
         vstream: ``f64[2D, 3]`` reservoir bulk velocity.
+        fraction: ``f64[2D, S]`` number fractions of the reservoir (sum 1 per face), or
+            ``None`` for one species.
 
     Traced because these are the design variables an inflow sensitivity is taken with
     respect to -- and, per [P3] section 5, the ones whose perturbation changes particle
@@ -192,16 +224,21 @@ class InflowParams:
     nrho: jax.Array
     temp: jax.Array
     vstream: jax.Array
+    fraction: jax.Array | None = None
 
     @classmethod
-    def uniform(cls, dim, nrho, temp, vstream=None):
+    def uniform(cls, dim, nrho, temp, vstream=None, fraction=None):
         n = 2 * dim
         vs = (
             jnp.zeros((n, 3))
             if vstream is None
             else jnp.broadcast_to(jnp.asarray(vstream, dtype=jnp.float64), (n, 3))
         )
+        if fraction is not None:
+            fraction = jnp.asarray(fraction, dtype=jnp.float64)
+            fraction = jnp.broadcast_to(fraction, (n, fraction.shape[-1]))
         return cls(
+            fraction=fraction,
             nrho=jnp.full((n,), nrho, dtype=jnp.float64),
             temp=jnp.full((n,), temp, dtype=jnp.float64),
             vstream=jnp.asarray(vs, dtype=jnp.float64),
@@ -219,12 +256,33 @@ def target_count(res, grid, axis, side, mass, fnum, dt):
     ``nrho * vscale * mol_inflow(s) * A * dt / fnum``, with ``vscale = sqrt(2kT/m)``
     (Bird's most-probable speed, which is the scale ``mol_inflow`` is written in) and
     ``s`` the speed ratio along the **inward** normal.
+
+    ``mass`` ``f64[S]`` (a mixture, :func:`jax_dsmc.state.species_mass`) gives ``f64[S]``:
+    each species' own flux, with its own ``vscale`` and speed ratio and the density
+    ``fraction_s nrho`` (SPARTA ``fix_emit_face.cpp``, ``perspecies yes``).
     """
     f = 2 * axis + side
     inward = 1.0 if side == 0 else -1.0
     vscale = jnp.sqrt(2.0 * K_BOLTZ * res.temp[f] / mass)
     s = inward * res.vstream[f, axis] / vscale
-    return res.nrho[f] * vscale * flux_integral(s) * face_area(grid, axis) * dt / fnum
+    nrho = res.nrho[f] if jnp.ndim(mass) == 0 else res.nrho[f] * res.fraction[f]
+    return nrho * vscale * flux_integral(s) * face_area(grid, axis) * dt / fnum
+
+
+def species_counts(target, u, capacity):
+    """The integer births of one face of a mixture: each species' ``target`` (``f64[S]``)
+    rounded separately with its own uniform ``u`` (``f64[S]``).
+
+    Returns ``(n_emit, species, log_p)``: the total count, the species of each of the
+    ``capacity`` candidates (``i32``, blocks in species order) and the log-probability of
+    each species' rounding (``f64[S]``), the path by which density, fractions, ``dt`` and
+    ``fnum`` reach an objective."""
+    n = sampling.stochastic_round(target, u)
+    frac = target - jnp.floor(target)
+    log_p = jnp.where(u < frac, safe_log(frac), safe_log(1.0 - frac))
+    log_p = jnp.where(frac == 0, jax.lax.stop_gradient(log_p), log_p)
+    past = jnp.arange(capacity)[:, None] >= jnp.cumsum(n)[:-1]
+    return jnp.sum(n, dtype=jnp.int32), jnp.sum(past, axis=1, dtype=jnp.int32), log_p
 
 
 def flux_integral(s):
@@ -382,11 +440,28 @@ def _flux_quantile_jvp(primals, tangents):
     return y, (du - fs * ds) / jnp.maximum(fy, jnp.finfo(y.dtype).tiny)
 
 
+def _birth_counts(target, u, mass, capacity):
+    """One face's births: ``(n_emit, species, mass, log_p_birth, log_p_count)`` -- the count,
+    the candidates' species and mass, the count score each entrant carries and their sum over
+    the independent roundings.  One species (scalar ``mass``): every candidate the same."""
+    if jnp.ndim(mass) == 1:
+        n_emit, species, log_p = species_counts(target, u, capacity)
+        return n_emit, species, mass[species], log_p[species], jnp.sum(log_p)
+    n_emit = sampling.stochastic_round(target, u).astype(jnp.int32)
+    # P(round up) = frac(target); the realised direction is data, the probability of it is
+    # what depends on `nrho`
+    frac = target - jnp.floor(target)
+    log_p = jnp.where(u < frac, safe_log(frac), safe_log(1.0 - frac))
+    log_p = jnp.where(frac == 0, jax.lax.stop_gradient(log_p), log_p)
+    return n_emit, jnp.zeros(capacity, jnp.int32), mass, log_p, log_p
+
+
 def sample_surface_velocities(key, n, temperature, stream, normal, mass):
     """Drifting isotropic reservoir flux through an arbitrary inward unit normal.
 
     Gaussian tangents are projected directly, avoiding frame branches. The normal
     flux speed uses the implicit inverse CDF. Shape/support corrections are separate.
+    ``mass``: scalar, or ``f64[n]`` (each candidate its own speed ratio).
     """
     vscale = jnp.sqrt(2 * K_BOLTZ * temperature / mass)
     drift = jnp.dot(stream, normal)
@@ -395,7 +470,7 @@ def sample_surface_velocities(key, n, temperature, stream, normal, mass):
     u = jnp.clip(indexed_uniform(kn, n), jnp.finfo(jnp.float64).eps, 1 - jnp.finfo(jnp.float64).eps)
     speed = flux_quantile(u, s)
     accepted = jnp.isfinite(speed) & (jnp.abs(flux_cdf(speed, s) - u) < 1e-10)
-    gaussian = indexed_normal(kt, n, (3,)) * vscale / jnp.sqrt(2.0) + stream
+    gaussian = indexed_normal(kt, n, (3,)) * mass_column(vscale) / jnp.sqrt(2.0) + stream
     velocity = gaussian + (speed * vscale - jnp.sum(gaussian * normal, axis=1))[:, None] * normal
     return velocity, accepted
 
@@ -457,6 +532,8 @@ def inject(  # noqa: PLR0915 -- source accounting remains one replayable event
     mesh=None,
     tracker="stencil",
     max_walk=8,
+    internal_fn=None,
+    internal_params=None,
 ):
     """Emit through every ``INFLOW`` face into dead slots.  Static shapes throughout.
 
@@ -476,7 +553,16 @@ def inject(  # noqa: PLR0915 -- source accounting remains one replayable event
     (``fix_emit_face.cpp:600``, [DF] ``dsmcFreeStreamInflowPatch.C``) and are placed at
     ``x_face + dtremain * v``.  Without it every entrant would sit exactly on the face
     at the start of the step and produce an artificial density spike there.
+
+    ``mass`` ``f64[S]`` (:func:`jax_dsmc.state.species_mass`) injects a mixture of
+    composition ``res.fraction``: the counts are rounded per species
+    (:func:`species_counts`), ``capacity`` bounds their total per face, and an entrant
+    carries its own species' count score.  ``internal_fn(key, species, temp,
+    internal_params) -> (erot, evib, vlevel)`` gives the entrants' internal energies at the
+    reservoir temperature; required when ``state`` carries them.
     """
+    if jnp.ndim(mass) == 1 and res.fraction is None:
+        raise ValueError("A mixture needs InflowParams.fraction")
     # the walk records one event row per iteration, the stencil one per pass
     k_events = max_walk if (mesh is not None and tracker == "walk") else max_bounces
 
@@ -516,16 +602,13 @@ def inject(  # noqa: PLR0915 -- source accounting remains one replayable event
             f = 2 * axis + side
             k_n, k_x, k_v, k_t = jax.random.split(jax.random.fold_in(key, f), 4)
             target = target_count(res, grid, axis, side, mass, fnum, dt)
-            u_round = jax.random.uniform(k_n, (), dtype=jnp.float64)
-            n_emit = sampling.stochastic_round(target, u_round).astype(jnp.int32)
-            # P(round up) = frac(target); the realised direction is data, the probability
-            # of it is what depends on `nrho`
-            frac = target - jnp.floor(target)
-            log_p_count = jnp.where(u_round < frac, safe_log(frac), safe_log(1.0 - frac))
-            log_p_count = jnp.where(frac == 0, jax.lax.stop_gradient(log_p_count), log_p_count)
+            u_round = jax.random.uniform(k_n, jnp.shape(target), dtype=jnp.float64)
+            n_emit, born_species, born_mass, log_p_birth, log_p_count = _birth_counts(
+                target, u_round, mass, capacity
+            )
 
             xf = sample_face_positions(k_x, capacity, grid, axis, side)
-            vf, accepted = sample_face_velocities(k_v, capacity, res, axis, side, mass)
+            vf, accepted = sample_face_velocities(k_v, capacity, res, axis, side, born_mass)
             v_sampled = vf
             sampler_failed = jnp.sum((jnp.arange(capacity) < n_emit) & ~accepted, dtype=jnp.int32)
             exhausted = jnp.int32(0)
@@ -542,7 +625,7 @@ def inject(  # noqa: PLR0915 -- source accounting remains one replayable event
                     grid,
                     faces,
                     wall,
-                    mass,
+                    born_mass,
                     frac,
                     jax.random.fold_in(k_t, 1),
                     epsilon=epsilon,
@@ -582,7 +665,11 @@ def inject(  # noqa: PLR0915 -- source accounting remains one replayable event
             slots = jnp.where(take, order[jnp.clip(rank, 0, dead_size - 1)], n_part)
             # An entrant's own birth-step wall events belong to it (paper mode); the
             # trajectory scalar already carries them in `trajectory`.
-            births.append((slots, xf, vf, log_p_count + boundary_score))
+            internal = None
+            if internal_fn is not None:
+                k_int = jax.random.fold_in(k_t, 2)
+                internal = tuple(internal_fn(k_int, born_species, res.temp[f], internal_params))
+            births.append((slots, xf, vf, log_p_birth + boundary_score, born_species, internal))
             inserted = jnp.sum(take, dtype=jnp.int32)
             injected = injected + inserted
             used = used + inserted
@@ -607,10 +694,10 @@ def inject(  # noqa: PLR0915 -- source accounting remains one replayable event
             )
 
     if births:
-        slots, xf, vf, logh_birth = (jnp.concatenate(parts) for parts in zip(*births, strict=True))
+        slots, xf, vf, logh_birth, species, internal = jax.tree.map(_concatenate, *births)
         # AFTER `revive_at`, which zeroes the accumulator for revived slots (gap U6): an
         # entrant has no inherited history, but the decision that created it is its own.
-        state = revive_at(state, slots, xf, vf)
+        state = revive_at(state, slots, xf, vf, species, internal)
         logh = state.logh_acc.at[slots].add(logh_birth, mode="drop")
     else:
         logh = state.logh_acc

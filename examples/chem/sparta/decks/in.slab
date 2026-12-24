@@ -1,0 +1,41 @@
+# Gas between two diffuse walls in y: Couette (uwall > 0) or Fourier (tlo != thi).
+# The fluxes of tangential momentum and of translational energy are uniform across the slab, so
+# they are averaged over all particles; the wall fluxes are a second estimate, and the only one
+# that contains the internal energy.
+# vars: seed datadir spfile vssfile spA spB fracA nrho fnum ly ny uwall tlo thi dt eq every nrep steps
+seed            ${seed}
+dimension       2
+global          gridcut 0.0 comm/sort yes nrho ${nrho} fnum ${fnum}
+boundary        p ss p
+create_box      0 ${lx} 0 ${ly} -0.5 0.5
+create_grid     1 ${ny} 1
+species         ${datadir}/${spfile} ${spA} ${spB}
+variable        fracB equal 1.0-${fracA}
+variable        tmean equal 0.5*(${tlo}+${thi})
+mixture         gas ${spA} frac ${fracA}
+mixture         gas ${spB} frac ${fracB}
+mixture         gas ${spA} ${spB} group all vstream 0 0 0 temp ${tmean}
+surf_collide    lo diffuse ${tlo} 1.0 translate -${uwall} 0 0
+surf_collide    hi diffuse ${thi} 1.0 translate ${uwall} 0 0
+bound_modify    ylo collide lo
+bound_modify    yhi collide hi
+collide         vss all ${datadir}/${vssfile}
+create_particles gas n 0 twopass
+timestep        ${dt}
+run             ${eq}
+reset_timestep  0
+variable        pxy particle mass*vx*vy
+variable        ey particle 0.5*mass*(vx*vx+vy*vy+vz*vz)*vy
+compute         flux reduce sum v_pxy v_ey
+compute         wall boundary gas shx etot
+fix             avg ave/time ${every} ${nrep} ${steps} c_flux[*]
+fix             wav ave/time 1 ${steps} ${steps} c_wall[*] mode vector
+compute         g grid all gas nrho u
+compute         t thermal/grid all gas temp
+compute         s grid all species nrho
+fix             gav ave/grid all ${every} ${nrep} ${steps} c_g[*] c_t[*] c_s[*]
+dump            1 grid all ${steps} grid.out id yc f_gav[*]
+dump_modify     1 first no
+stats           ${steps}
+stats_style     step cpu np nattempt ncoll f_avg[*] f_wav[3][1] f_wav[3][2] f_wav[4][1] f_wav[4][2]
+run             ${steps}

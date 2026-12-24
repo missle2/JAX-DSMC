@@ -21,7 +21,7 @@ from jax import lax, random
 
 from jax_dsmc.constants import K_BOLTZ
 from jax_dsmc.safe import safe_sqrt
-from jax_dsmc.state import GridSpec
+from jax_dsmc.state import GridSpec, mass_column
 
 jax.config.update("jax_enable_x64", True)  # section 0.3: f64 throughout
 
@@ -190,9 +190,9 @@ def diffuse_velocity_from_draws(z, r, temp_wall, mass, axis, inward, vwall):
     """Diffuse re-emission from standard draws; reparameterised in ``temp_wall``.
 
     ``temp_wall`` is a scalar or three per-component temperatures ([P3] Test 3);
-    the normal component uses ``temp_wall[axis]``.
+    the normal component uses ``temp_wall[axis]``.  ``mass`` is a scalar or ``f64[n]``.
     """
-    tangential = thermal_speed(temp_wall, mass) * z
+    tangential = thermal_speed(temp_wall, mass_column(mass)) * z
     normal_temp = temp_wall if jnp.ndim(temp_wall) == 0 else temp_wall[axis]
     v_perp = inward * thermal_speed(normal_temp, mass) * r
     return tangential.at[:, axis].set(v_perp) + vwall

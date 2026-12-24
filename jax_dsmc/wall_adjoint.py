@@ -19,7 +19,7 @@ from jax_dsmc.geometry import first_hit
 from jax_dsmc.grid import cell_of
 from jax_dsmc.mesh import geometry as mesh_geometry
 from jax_dsmc.safe import safe_log
-from jax_dsmc.state import lane_capacity
+from jax_dsmc.state import lane_capacity, mass_column, mass_rows
 from jax_dsmc.surface import SurfaceTallies, zero
 
 
@@ -275,7 +275,8 @@ def _trace_hit(events, k, selected, x_hit, v_in, normal):
 
 def _face_tally(tally, f, selected, incident, outgoing, mass, velocity_wall):
     """Extensive momentum / energy / heat transferred to face ``f`` by ``selected``."""
-    impulse = jnp.where(selected[:, None], mass * (incident - outgoing), 0.0).sum(axis=0)
+    momentum = mass_column(mass) * (incident - outgoing)
+    impulse = jnp.where(selected[:, None], momentum, 0.0).sum(axis=0)
     energy = jnp.where(
         selected,
         0.5 * mass * (jnp.sum(incident**2, axis=1) - jnp.sum(outgoing**2, axis=1)),
@@ -308,6 +309,7 @@ def _compact_face_tallies(tally, rows, slot, mass, velocity_wall):
     take = jnp.maximum(slot, 0)
     valid = slot >= 0
     surface, incident, v, alive = surface[take], incident[take], v[take], alive[take]
+    mass = mass_rows(mass, take)
     outgoing = jnp.where(alive[:, None], v, 0.0)
     for f, vw in enumerate(velocity_wall):
         tally = _face_tally(tally, f, valid & (surface == f), incident, outgoing, mass, vw)
@@ -333,7 +335,7 @@ def _box_tallies(tally, rows, hit_slot, faces, wall, mass):
 
 def _surface_tally(tally, surface, selected, incident, outgoing, mass, velocity_wall):
     """:func:`_face_tally` for a per-particle surface id (scatter-add over ``surface``)."""
-    impulse = jnp.where(selected[:, None], mass * (incident - outgoing), 0.0)
+    impulse = jnp.where(selected[:, None], mass_column(mass) * (incident - outgoing), 0.0)
     energy = jnp.where(
         selected,
         0.5 * mass * (jnp.sum(incident**2, axis=1) - jnp.sum(outgoing**2, axis=1)),
@@ -358,7 +360,8 @@ def _reemission(rows, mass):
     (``normal``, wall ``temp`` and ``vwall``, incident ``v``), ``f64[R, 3]``."""
     normal, v, u_z, u_r, temp, vwall = rows
     z, r = sampling.diffuse_draws_from_uniforms(u_z, u_r)
-    return sampling.diffuse_velocity_general(z, r, normal, temp[:, None], mass, vwall, v)
+    m = mass_column(mass)
+    return sampling.diffuse_velocity_general(z, r, normal, temp[:, None], m, vwall, v)
 
 
 def _hit_rows(rows, grid, wall, mass, acc_delta, mesh):
@@ -456,6 +459,7 @@ def _elements_compact(state, rows, slot, k, operands):
     put = jnp.where(valid, slot, n)
     draws = [a[take] for a in draws]
     normal = None if normal is None else normal[take]
+    mass = mass_rows(mass, take)
     e, normal, took_diffuse, w, v_out, log_p, fresh_traced, v_spec, vwall = _hit_rows(
         (x_at, vt, surface, *draws, normal), grid, wall, mass, acc_delta, mesh
     )
@@ -908,7 +912,7 @@ def _put_row(target, values, put):
     return target.at[0, put].set(values[0], mode="drop")
 
 
-def _near_chunk(c, state, init, rank, near, size, body, trace_dim):
+def _near_chunk(c, state, init, rank, near, size, body, trace_dim, mass):
     """Pass 0 of the stencil tracker on chunk ``c`` of the near lane (the slots the dense
     pass could not finish), from their pre-move state ``init``; the results scattered into
     ``state`` (the tracker carry less ``budget``).  Returns ``(state, slot)``."""
@@ -933,10 +937,11 @@ def _near_chunk(c, state, init, rank, near, size, body, trace_dim):
         jnp.zeros(size, bool),
         n_surf,
     )
+    body = functools.partial(body, draw_slot=take, mass=mass_rows(mass, take))
     if size >= COMPACT_MIN:
-        lane, _hits = body(0, lane, draw_slot=take, with_slot=True)
+        lane, _hits = body(0, lane, with_slot=True)
     else:
-        lane = body(0, lane, draw_slot=take)
+        lane = body(0, lane)
     lx, lv, la, le, llp, lh, tally, events, _, lex, lover, n_surf = lane
     put = _drop_slot(slot, n)
     state = (
@@ -1020,6 +1025,7 @@ def _box_compact(args, grid, faces, wall, mass, tallies):
     valid = slot >= 0
     take = jnp.maximum(slot, 0)
     bx, bv, balive, bbudget = x[take], v[take], alive[take] & valid, budget[take]
+    mass = mass_rows(mass, take)
     used, hit, face, full = _box_events(bx, bv, balive, bbudget, grid, faces)
     x_at, v_out, alive_out, _full = _box_rules(bx, bv, balive, used, hit, face, faces)
     dense_hit = hit & ~full
@@ -1093,7 +1099,14 @@ def _first_pass_routed(init, body, grid, faces, wall, mass, tallies, mesh, table
     # 2. the near lane, chunk 0 unconditionally, further chunks only when it overflows
     chunk = near_lane_size(n)
     run = functools.partial(
-        _near_chunk, init=init, rank=rank, near=near, size=chunk, body=body, trace_dim=trace
+        _near_chunk,
+        init=init,
+        rank=rank,
+        near=near,
+        size=chunk,
+        body=body,
+        trace_dim=trace,
+        mass=mass,
     )
     state, slot0 = run(0, state)
     n_chunks = -(-n // chunk)
@@ -1214,7 +1227,9 @@ def _lane_passes(
         jnp.zeros(size, bool),
         n_surf,
     )
-    pass_body = functools.partial(body, row_shift=1, draw_slot=take, draw_n=n)
+    pass_body = functools.partial(
+        body, row_shift=1, draw_slot=take, draw_n=n, mass=mass_rows(mass, take)
+    )
     if trace_dim is None:
         # an untraced move (the forward) stops after the last pass any lane particle needs;
         # the traced replay (differentiated) keeps the fixed trip count with skipped passes
@@ -1293,7 +1308,8 @@ def _advance_impl(  # noqa: PLR0915 -- the three trackers' dispatch and one shar
     Specular, diffuse, periodic and absorbing faces participate in the same
     chronological event search in any ``D``. ``recrossed`` reports exhausted event
     capacity.  All parameters use physical units, including the wall temperature in
-    kelvin.  The conditional-time estimator is validated by one-particle quadrature
+    kelvin; ``mass`` is a scalar or ``f64[N]``, one per particle.  The conditional-time
+    estimator is validated by one-particle quadrature
     in 1-D; the deterministic tracking agrees with the legacy fold path in D=1,2,3.
 
     With ``mesh`` (a :class:`jax_dsmc.mesh.types.Mesh`) the embedded surface joins the

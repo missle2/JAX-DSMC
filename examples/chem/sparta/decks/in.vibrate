@@ -1,0 +1,29 @@
+# CO2/N2 with discrete vibration: SPARTA's vibrate deck with a seed and a run long enough to
+# approach equilibrium.
+# vars: seed datadir fnum steps every
+seed            ${seed}
+dimension       3
+timestep        5e-9
+global          nrho 1.E22 fnum ${fnum} comm/sort yes
+boundary        r r r
+create_box      0 1e-5 0 1e-5 0 1e-5
+create_grid     2 2 2
+species         ${datadir}/co2.species N2 CO2 vibfile ${datadir}/co2.species.vib
+mixture         mix CO2 frac 0.9
+mixture         mix N2 frac 0.1
+mixture         mix group all
+mixture         mix vstream 0 0 0 temp 20000 trot 20000.00 tvib 10.0
+collide         vss all ${datadir}/co2.vss
+collide_modify  vibrate discrete rotate smooth
+fix             1 vibmode
+create_particles mix n 0 twopass
+compute         count count N2 CO2
+compute         tr thermal/grid all all temp
+compute         ttr reduce ave c_tr[1]
+compute         ro grid all all trot erot
+compute         trot reduce ave c_ro[1]
+compute         ev grid all species evib
+compute         evib reduce ave c_ev[*]
+stats_style     step cpu np nattempt ncoll c_count[*] c_ttr c_trot c_evib[*]
+stats           ${every}
+run             ${steps}

@@ -1,0 +1,20 @@
+# Initial vibrational excitation of N2 from cold modes at temperature T, variable collision
+# number (C1, C2 of air.vss). The gas is uniform, so the large time step is harmless.
+# vars: seed datadir temp vibrate npart fnum dt every steps
+seed            ${seed}
+dimension       3
+global          gridcut 1.0e-5 comm/sort yes nrho 7.07043E22 fnum ${fnum}
+boundary        rr rr rr
+create_box      0 1e-4 0 1e-4 0 1e-4
+create_grid     3 3 3
+species         ${datadir}/air.species N2
+mixture         gas N2 vstream 0 0 0 temp ${temp} trot ${temp} tvib 1.0
+collide         vss gas ${datadir}/air.vss relax variable
+collide_modify  rotate smooth vibrate ${vibrate}
+create_particles gas n ${npart} twopass
+compute         temp temp
+compute         evib reduce ave evib
+timestep        ${dt}
+stats           ${every}
+stats_style     step cpu np nattempt ncoll c_temp c_evib
+run             ${steps}

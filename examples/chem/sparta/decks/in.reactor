@@ -1,0 +1,25 @@
+# Adiabatic 0-D reactor with SPARTA's default TCE settings (partial energy, recombination on).
+# vars: seed datadir temp vibrate npart fnum dt every steps fN2 fO2
+seed            ${seed}
+dimension       3
+global          gridcut 1.0e-5 comm/sort yes nrho 7.07043E22 fnum ${fnum}
+boundary        rr rr rr
+create_box      0 1e-4 0 1e-4 0 1e-4
+create_grid     10 10 10
+species         ${datadir}/air.species N2 O2 N O NO
+mixture         gas N2 frac ${fN2}
+mixture         gas O2 frac ${fO2}
+mixture         gas N O NO frac 0.0
+mixture         gas group all vstream 0 0 0 temp ${temp}
+collide         vss all ${datadir}/air.vss
+collide_modify  rotate smooth vibrate ${vibrate}
+react           tce ${datadir}/air.tce
+create_particles gas n ${npart} twopass
+compute         count count N2 O2 N O NO
+compute         temp temp
+compute         ke reduce sum ke
+compute         eint reduce sum erot evib
+timestep        ${dt}
+stats           ${every}
+stats_style     step cpu np nattempt ncoll nreact c_count[*] c_temp c_ke c_eint[*]
+run             ${steps}

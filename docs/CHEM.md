@@ -48,25 +48,72 @@ holds what code must agree on. Project rules are in `HANDOFF.md` and `PLAN.md`.
 `ChemStatic` (in `energy.py`): `rotate = "smooth" | "no"`, `vibrate = "no" | "smooth" | "discrete"`,
 `relax = "constant" | "variable"`, `partial_energy = True`, `recomb_boost = 1000.0`,
 `dissociation_scatter = "sparta" | "two_stage"`, `channel_choice = "sparta" | "normalised"`,
-`max_level`, `spare_rows`.
+`cap_margin`, `spare_rows`.
 
 ## File ownership while the parts are built in parallel
 
-| Part | Files | Branch |
-|---|---|---|
-| F0/F1 plumbing, inert mixtures, inflow | every existing file under `jax_dsmc/`, `tests/test_chem_mixture.py`, `tests/test_chem_gate.py` | `chem/mixture` |
-| F2 internal energy | `chem/energy.py`, `tests/test_chem_energy.py` | `chem/energy` |
-| F3 gas chemistry | `chem/tce.py`, `chem/collide.py`, `tests/test_chem_tce.py`, `tests/test_chem_collide.py` | `chem/gas` |
-| F5/F5b/F6 surfaces | `chem/surface.py`, `chem/adsorb.py`, `tests/test_chem_surface.py`, `tests/test_chem_adsorb.py` | `chem/surface` |
-| SPARTA and Bird references | `examples/chem/sparta/`, `examples/chem/reference/` | `chem/reference` |
-| F4b H2/O2 mechanism | `examples/chem/h2o2/` | `chem/h2o2` |
-| Adjoint derivation | `docs/math/chem_adjoint.tex` | `chem/math` |
+All parts share this one worktree. Edit only your own files. **No git writes** (commit, add,
+branch, stash, checkout, worktree): the user runs those.
+
+| Part | Files |
+|---|---|
+| F0/F1 plumbing, inert mixtures, inflow | every existing file under `jax_dsmc/`, `tests/test_chem_mixture.py`, `tests/test_chem_gate.py`, `examples/chem/mixture.py` |
+| F2 internal energy | `chem/energy.py`, `tests/test_chem_energy.py` |
+| F3 gas chemistry | `chem/tce.py`, `chem/collide.py`, `tests/test_chem_tce.py`, `tests/test_chem_collide.py` |
+| F5/F5b/F6 surfaces | `chem/surface.py`, `chem/adsorb.py`, `tests/test_chem_surface.py`, `tests/test_chem_adsorb.py` |
+| SPARTA and Bird references | `examples/chem/sparta/`, `examples/chem/reference/` |
+| F4b H2/O2 mechanism | `examples/chem/h2o2/` |
+| Adjoint derivation | `docs/math/chem_adjoint.tex` (and its pdf) |
 
 `chem/tables.py`, `chem/sparta_files.py` and this file are shared: propose changes to the lead.
 
 ## Findings
 
-- The shipped `air.surf` gives O a total probability of 1.5 when O, N, O2, N2 and NO are all present;
-  SPARTA rejects that and so does the reader. The 5-species circle needs its own surface file.
+- The shipped `air.surf` gives O a total probability above 1 (1.25 with O2 and O, 1.5 with all of
+  O, N, O2, N2, NO); SPARTA rejects that and so does the reader. The circle needs its own file.
 - `react_qk.cpp` and `react_tce_qk.cpp` appear to accept exchange levels with probability `1 - p`:
   do not use SPARTA's QK as a reference.
+- **SPARTA's starting collision cap biases short transients.** `vremax` starts everywhere from the
+  temperature of the mixture given to `collide` (`all`: 273 K). In the cold end of the shock tube
+  there are too few attempts for it to catch up, so fast particles cross without colliding: 790 K
+  at the end wall instead of 455 K. `decks/in.shock_tube` now sets `mixture all temp 40000`. Our
+  collision step floors the cap by a bound at the cell temperature. Set the cap in any new
+  transient deck.
+
+## Status of the forward gates
+
+| Gate | Result |
+|---|---|
+| F1 slabs | Ar viscosity, Ar and Ar-He conductivity agree (8 seeds); Ar-He viscosity was +2.3 s.e. at 8 seeds, -0.3 s.e. with 16 new seeds, +0.9 s.e. with all 24. Diffusion not measured |
+| F3 N2/N reactor, 12 seeds | agrees at all 11 times |
+| F4a reacting tube, 64 seeds vs 96 of SPARTA | all profiles pass; 19 reaction counts agree (chi-square 15). Open: the coldest tenth of the tube is 4.5 % cooler than SPARTA (2.6 s.e. on the block mean, worst of ten blocks); not SPARTA's starting cap |
+| F4a inert tube, 16 seeds | all pass |
+
+## Speed
+
+`chem/rounds.py` replaces the scan over attempts (`chem/collide.py`, kept as the reference; same
+draws, same decisions, `tests/test_chem_rounds.py`). The collision cap now comes from the cell's
+own particle speeds times `cap_margin` (1.2): fewer attempts than SPARTA, but a noisier accept/reject
+score, so raise it for gradient runs if needed. Vibrational levels are drawn in closed form
+(`chem/levels.py`), without a highest level.
+
+Laptop, whole 500-step tube per seed, compilation (about 45 s, once per process) excluded:
+
+| Tube | SPARTA, 1 core | JAX, RTX 3050 Ti | Ratio | JAX before |
+|---|---|---|---|---|
+| reacting | 4.6 s | 11.2 s | 2.4 | 410 s |
+| inert | 3.5 s | 5.5 s | 1.6 | 130 s |
+
+The GPU time is launches and loop tests, not particles: lane sizes from 2^15 to 2^16 and more
+fixed-point iterations per loop test change nothing. No A100 measurement yet.
+
+Trace of steps 250-300 on the laptop (`examples/chem/bench/profile_gpu.py trace`):
+
+| Tube | ms/step | GPU busy | GPU idle | Kernels + copies per step |
+|---|---|---|---|---|
+| reacting | 21.0 | 6.9 | 14.1 | 1137 + 299 |
+| inert | 10.4 | 3.1 | 7.3 | 488 + 122 |
+
+Two thirds of a step is launch overhead, so fewer launches is what helps here. The A100 job is the
+`chemprof` group (`examples/chem/bench/groups.py`): traces, times at 1-64 times the tube length,
+lane sizes, and SPARTA Kokkos on the same steps, one line per GPU of a node.

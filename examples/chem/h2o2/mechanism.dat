@@ -1,0 +1,35 @@
+# H2/O2 mechanism of Burke, Chaos, Ju, Dryer & Klippenstein, Int. J. Chem. Kinet. 44 (2012) 444,
+# transcribed from the CHEMKIN listing in the authors' revised manuscript (pp. 107-109).
+# Argon-bath version; CO, CO2, He and N2 lines dropped.
+#
+# k = A T^b exp(-Ea/RT), units cm3, mol, s, cal, K.  Every reaction is reversible.
+# '+ M' reactions: 'eff' lists efficiencies relative to the tabulated k (default 1).
+#   'skip' = species with efficiency 0 there because a separate line covers it.
+# (+M) falloff reactions carry the LOW-pressure limit here, and 'kinf A b Ea Fc' for the integrator.
+#
+# id | equation                | A         b      Ea      | extras                               | source cited by Burke
+1  | H + O2 = O + OH           | 1.04e14   0.00   1.5286e4 |                                     | Hong et al. 2011
+2a | O + H2 = H + OH           | 3.818e12  0.00   7.948e3  |                                     | Baulch et al. 1992
+2b | O + H2 = H + OH           | 8.792e14  0.00   1.917e4  |                                     | Baulch et al. 1992
+3  | H2 + OH = H2O + H         | 2.16e8    1.51   3.43e3   |                                     | Michael & Sutherland 1988
+4  | OH + OH = O + H2O         | 3.34e4    2.42  -1.93e3   |                                     | Baulch et al. 1992
+5  | H2 + M = H + H + M        | 4.577e19 -1.40   1.0438e5 | eff H2 2.5 H2O 12 AR 0              | Tsang & Hampson 1986
+5a | H2 + AR = H + H + AR      | 5.840e18 -1.10   1.0438e5 |                                     | Tsang & Hampson 1986
+6  | O + O + M = O2 + M        | 6.165e15 -0.50   0.0      | eff H2 2.5 H2O 12 AR 0              | Tsang & Hampson 1986
+6a | O + O + AR = O2 + AR      | 1.886e13  0.00  -1.788e3  |                                     | Tsang & Hampson 1986
+7  | O + H + M = OH + M        | 4.714e18 -1.00   0.0      | eff H2 2.5 H2O 12 AR 0.75           | Tsang & Hampson 1986
+8  | H2O + M = H + OH + M      | 6.064e27 -3.322  1.2079e5 | eff H2 3.0 H2O 0 O2 1.5             | Srinivasan & Michael 2006
+8a | H2O + H2O = H + OH + H2O  | 1.006e26 -2.44   1.2018e5 |                                     | Srinivasan & Michael 2006
+9  | H + O2 + M = HO2 + M      | 9.042e19 -1.50   4.922e2  | eff H2 3.0 H2O 21 O2 1.1 kinf 4.65084e12 0.44 0 0.5 | Michael et al. 2002 (low), Troe 2000 (high)
+10 | HO2 + H = H2 + O2         | 2.750e6   2.09  -1.451e3  |                                     | Michael et al. 2000 x 0.75
+11 | HO2 + H = OH + OH         | 7.079e13  0.00   2.950e2  |                                     | Mueller et al. 1999
+12 | HO2 + O = O2 + OH         | 2.850e10  1.00  -7.2393e2 |                                     | Fernandez-Ramos & Varandas 2002 x 0.6
+13 | HO2 + OH = H2O + O2       | 2.890e13  0.00  -4.970e2  |                                     | Keyser 1988
+14a| HO2 + HO2 = H2O2 + O2     | 4.200e14  0.00   1.1982e4 |                                     | Hippler et al. 1990
+14b| HO2 + HO2 = H2O2 + O2     | 1.300e11  0.00  -1.6293e3 |                                     | Hippler et al. 1990
+15 | H2O2 + M = OH + OH + M    | 2.490e24 -2.30   4.8749e4 | eff H2O 7.5 O2 1.2 H2O2 7.7 H2 3.7 kinf 2.00e12 0.90 4.8749e4 0.43 | Troe 2011
+16 | H2O2 + H = H2O + OH       | 2.410e13  0.00   3.970e3  |                                     | Tsang & Hampson 1986
+17 | H2O2 + H = HO2 + H2       | 4.820e13  0.00   7.950e3  |                                     | Tsang & Hampson 1986
+18 | H2O2 + O = OH + HO2       | 9.550e6   2.00   3.970e3  |                                     | Tsang & Hampson 1986
+19a| H2O2 + OH = HO2 + H2O     | 1.740e12  0.00   3.180e2  |                                     | Hong et al. 2010
+19b| H2O2 + OH = HO2 + H2O     | 7.590e13  0.00   7.270e3  |                                     | Hong et al. 2010

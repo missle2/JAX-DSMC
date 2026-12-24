@@ -42,6 +42,8 @@ wide, so the 1-D cut costs nothing and is far easier to show correct.
 from __future__ import annotations
 
 import dataclasses
+import functools
+import operator
 
 import jax
 import jax.numpy as jnp
@@ -105,14 +107,12 @@ def _gather(state, idx):
     """Gather particles at ``idx`` (``-1`` yields a dead placeholder)."""
     valid = idx >= 0
     safe = jnp.maximum(idx, 0)
-    return dataclasses.replace(
-        state,
-        x=state.x[safe],
-        v=state.v[safe],
-        species=state.species[safe],
-        alive=state.alive[safe] & valid,
-        logh_acc=state.logh_acc[safe],
-    )
+    taken = jax.tree.map(operator.itemgetter(safe), state)  # every per-particle field
+    return dataclasses.replace(taken, alive=taken.alive & valid)
+
+
+def _put(target, values, slots):
+    return target.at[slots].set(values, mode="drop")
 
 
 def _drop_index(idx, valid, n):
@@ -133,17 +133,10 @@ def _scatter(state, slots, incoming):
     n = state.alive.shape[0]
     valid = (slots >= 0) & incoming.alive
     tgt = _drop_index(slots, valid, n)
-    kw = {"mode": "drop"}
-    return dataclasses.replace(
-        state,
-        x=state.x.at[tgt].set(incoming.x, **kw),
-        v=state.v.at[tgt].set(incoming.v, **kw),
-        species=state.species.at[tgt].set(incoming.species, **kw),
-        alive=state.alive.at[tgt].set(True, **kw),
-        # A slot being refilled must NOT inherit the score history of whoever held
-        # it (section 9.3, gap U6) -- the incoming particle brings its own.
-        logh_acc=state.logh_acc.at[tgt].set(incoming.logh_acc, **kw),
-    )
+    # Every field, `logh_acc` included: a slot being refilled must NOT inherit the score
+    # history of whoever held it (section 9.3, gap U6) -- the incoming particle brings its own.
+    # `alive` is true at every valid target.
+    return jax.tree.map(functools.partial(_put, slots=tgt), state, incoming)
 
 
 def migrate(state, grid, n_slabs, m_max, periodic=True):
@@ -369,8 +362,6 @@ def run_decomposed(
     which is what gradient checking needs; it does not hold across a change in
     device count, so a finite-difference check must keep ``P`` fixed.
     """
-    import functools  # noqa: PLC0415
-
     try:  # jax >= 0.7 moved it to the top level; 0.6 has the experimental module only
         from jax import shard_map  # noqa: PLC0415
     except ImportError:

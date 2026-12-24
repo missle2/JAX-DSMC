@@ -15,7 +15,7 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 
-from jax_dsmc.collide.ntc import vremax_init
+from jax_dsmc.collide.ntc import mixture_vremax_init, vremax_init
 from jax_dsmc.constants import K_BOLTZ
 from jax_dsmc.grid import cell_volume, num_cells
 from jax_dsmc.rng import STAGE_INIT, key_for, key_for_slot
@@ -28,6 +28,8 @@ from jax_dsmc.state import (
     SimStatic,
     SpeciesParams,
     check_fnum_uniform,
+    mass_column,
+    particle_mass,
 )
 
 jax.config.update("jax_enable_x64", True)  # section 0.3: f64 throughout
@@ -52,6 +54,8 @@ def initial_state(
     static: SimStatic,
     n_alive: int | None = None,
     vstream_fn=None,
+    internal_fn=None,
+    internal_params=None,
 ) -> ParticleState:
     """Uniform-in-space, Maxwellian-in-velocity initial particles.
 
@@ -59,7 +63,10 @@ def initial_state(
         base_key: the run's fixed ``PRNGKey``.
         flow: ``FlowParams``; ``temp`` and ``vstream`` TRACED.
         grid: ``GridSpec``.
-        sp: ``SpeciesParams`` -- ``mass[0]`` sets the thermal speed.
+        sp: ``SpeciesParams`` -- the mass sets the thermal speed.  With ``S > 1`` each
+            particle's species is drawn from ``flow.fraction``, as SPARTA's
+            ``create_particles`` does.  That draw is a frozen decision whose score is NOT
+            accumulated: a gradient with respect to ``fraction`` misses it.
         static: ``SimStatic``; ``N`` is the array capacity.
         n_alive: how many of the ``N`` slots start alive.  STATIC.  Defaults to
             all of them.  Fewer is the normal case once inflow exists (M5): the
@@ -71,6 +78,8 @@ def initial_state(
             It is a STATIC Python callable, and it is applied to the sampled
             positions, so gradients flow through it exactly like ``flow.vstream``
             does -- the reparameterisation is untouched.
+        internal_fn: optional ``(key, species, temp, internal_params) -> (erot, evib,
+            vlevel)`` giving the internal energies (:func:`jax_dsmc.simulate.run`).
 
     Returns:
         ``ParticleState`` with ``x f64[N, D]``, ``v f64[N, 3]``.
@@ -90,7 +99,13 @@ def initial_state(
     k_init = key_for(base_key, 0, STAGE_INIT)
     x = sample_positions(key_for_slot(k_init, 0), static.N, grid)
     vstream = flow.vstream if vstream_fn is None else vstream_fn(x)
-    v = sample_maxwellian(key_for_slot(k_init, 1), static.N, flow.temp, sp.mass[0], vstream)
+    species = _draw_species(key_for_slot(k_init, 2), flow, sp, static)
+    mass = mass_column(particle_mass(sp, species))
+    v = sample_maxwellian(key_for_slot(k_init, 1), static.N, flow.temp, mass, vstream)
+    erot = evib = vlevel = None
+    if internal_fn is not None:
+        k_int = key_for_slot(k_init, 3)
+        erot, evib, vlevel = internal_fn(k_int, species, flow.temp, internal_params)
 
     alive = jnp.arange(static.N) < n_alive
     x = jnp.where(alive[:, None], x, grid.lo)
@@ -99,10 +114,25 @@ def initial_state(
     return ParticleState(
         x=x,
         v=v,
-        species=jnp.zeros((static.N,), dtype=jnp.int32),
+        species=species,
         alive=alive,
         logh_acc=jnp.zeros((static.N,), dtype=jnp.float64),
+        erot=erot,
+        evib=evib,
+        vlevel=vlevel,
     )
+
+
+def _draw_species(key, flow, sp, static):
+    """``i32[N]`` species indices with number fractions ``flow.fraction``."""
+    n_species = sp.mass.shape[0]
+    if n_species == 1:
+        return jnp.zeros((static.N,), dtype=jnp.int32)
+    if flow.fraction is None:
+        raise ValueError("A mixture needs FlowParams.fraction")
+    u = jax.random.uniform(key, (static.N, 1), dtype=jnp.float64)
+    above = u * jnp.sum(flow.fraction) >= jnp.cumsum(flow.fraction)[:-1]
+    return jnp.sum(above, axis=1, dtype=jnp.int32)
 
 
 def initial_collide_state(
@@ -117,6 +147,8 @@ def initial_collide_state(
     attempt contributes a zero score and biases the gradient (section 7.2.1).
     """
     C = num_cells(grid)
+    if static.S > 1:
+        return CollideState(vremax=mixture_vremax_init(flow.temp, flow.fraction, sp, C))
     temp = jnp.full((C,), flow.temp)
     return CollideState(
         vremax=vremax_init(
@@ -153,22 +185,12 @@ def suggested_a_max(
     check_fnum_uniform(fnum)
     C = num_cells(grid)
     npc = float(target_particle_count(flow, grid, fnum)) / C
-    sigma = float(
-        vremax_init(
-            jnp.full((1,), flow.temp),
-            sp.omega[0, 0],
-            sp.tref[0, 0],
-            sp.mr[0, 0],
-            sp.prefactor[0, 0],
-            1,
-            1,
-        )[0, 0, 0]
-    )
+    sigma = float(mixture_vremax_init(flow.temp, flow.fraction, sp, 1)[0, 0, 0])
     vol = float(cell_volume(grid)[0])
     f = 0.5 * npc * (npc - 1.0) * sigma * float(dt) * float(fnum[0]) / vol
     return max(1, int(jnp.ceil(inflation * f)))
 
 
 def thermal_speed_of(flow: FlowParams, sp: SpeciesParams):
-    """``sqrt(k T / m)`` for the initial condition -- handy for timestep sizing."""
-    return jnp.sqrt(K_BOLTZ * flow.temp / sp.mass[0])
+    """``sqrt(k T / m)`` of the initial condition's lightest species, for timestep sizing."""
+    return jnp.sqrt(K_BOLTZ * flow.temp / jnp.min(sp.mass))

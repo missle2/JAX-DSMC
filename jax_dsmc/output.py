@@ -613,7 +613,7 @@ def write_pvtp(path: str, point_data: dict[str, Any], pieces: list[str]) -> str:
 
 def moment_fields(m: Any) -> dict[str, np.ndarray]:
     """Flatten a ``CellMoments`` into the name -> array dict the writers want."""
-    return {
+    fields = {
         "nrho": np.asarray(m.nrho),
         "u": np.asarray(m.u),
         "temp": np.asarray(m.temp),
@@ -621,6 +621,9 @@ def moment_fields(m: Any) -> dict[str, np.ndarray]:
         "q": np.asarray(m.q),
         "count": np.asarray(m.count),
     }
+    if getattr(m, "rho", None) is not None:
+        fields["rho"] = np.asarray(m.rho)
+    return fields
 
 
 def particle_fields(state: Any, idx: np.ndarray) -> dict[str, np.ndarray]:
@@ -630,7 +633,14 @@ def particle_fields(state: Any, idx: np.ndarray) -> dict[str, np.ndarray]:
         "species": np.asarray(state.species)[idx],
         "alive": np.asarray(state.alive)[idx].astype(np.uint8),
         "slot": idx.astype(np.int64),
+        **{name: np.asarray(a)[idx] for name, a in _internal_fields(state).items()},
     }
+
+
+def _internal_fields(state: Any) -> dict[str, Any]:
+    """The internal-energy fields ``state`` carries (none for a monatomic run)."""
+    fields = {name: getattr(state, name, None) for name in ("erot", "evib", "vlevel")}
+    return {name: a for name, a in fields.items() if a is not None}
 
 
 class VTKSeries:
@@ -757,6 +767,7 @@ def _checkpoint_arrays(
         out["species"] = np.asarray(state.species)
         out["alive"] = np.asarray(state.alive)
         out["logh_acc"] = np.asarray(state.logh_acc)
+        out.update({name: np.asarray(a) for name, a in _internal_fields(state).items()})
     if moments is not None:
         for name, arr in moment_fields(moments).items():
             out["moments/" + name] = arr

@@ -12,6 +12,8 @@ M5 replaces this with real particle tracking through cut cells; the interface
 
 from __future__ import annotations
 
+import dataclasses
+
 import jax
 
 from jax_dsmc import boundary
@@ -54,5 +56,5 @@ def move_with_decisions(state: ParticleState, grid: GridSpec, dt, bc: BC = BC.PE
     x_new = state.x + state.v[:, :D] * dt
     x, v, alive = boundary.apply(x_new, state.v, state.alive, grid, bc)
     idx = boundary.fold_index(x_new, grid, bc)
-    state = ParticleState(x=x, v=v, species=state.species, alive=alive, logh_acc=state.logh_acc)
+    state = dataclasses.replace(state, x=x, v=v, alive=alive)
     return state, idx

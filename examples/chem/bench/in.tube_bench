@@ -1,0 +1,30 @@
+# in.shock_tube without dumps or tallies, for timing: the three segments profile_gpu.py times.
+# vars: seed datadir nhi thi nlo tlo fnum lx nx dt chem
+seed            ${seed}
+dimension       2
+global          gridcut 0.0 comm/sort yes fnum ${fnum}
+boundary        r r p
+create_box      0 ${lx} 0 1e-4 -0.5 0.5
+create_grid     ${nx} 1 1
+variable        mid equal 0.5*${lx}
+region          hi block 0 ${mid} INF INF INF INF
+region          lo block ${mid} ${lx} INF INF INF INF
+species         ${datadir}/air.species N2 O2 N O NO
+mixture         left N2 frac 0.79
+mixture         left O2 frac 0.21
+mixture         left nrho ${nhi} vstream 0 0 0 temp ${thi}
+mixture         right N2 frac 0.79
+mixture         right O2 frac 0.21
+mixture         right nrho ${nlo} vstream 0 0 0 temp ${tlo}
+mixture         all temp 40000
+collide         vss all ${datadir}/air.vss
+collide_modify  rotate smooth vibrate discrete
+if              "${chem} == yes" then "react tce ${datadir}/air.tce"
+create_particles left n 0 region hi twopass
+create_particles right n 0 region lo twopass
+timestep        ${dt}
+stats           100
+stats_style     step cpu np nattempt ncoll nreact
+run             250
+run             100
+run             150

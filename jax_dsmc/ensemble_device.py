@@ -46,6 +46,7 @@ from jax_dsmc.grid import cell_neighbourhood as grid_neighbourhood
 from jax_dsmc.grid import collision_cell, spacing
 from jax_dsmc.mesh import analytic, flight
 from jax_dsmc.state import ParticleState
+from jax_dsmc.validation import require_single_species
 
 jax.config.update("jax_enable_x64", True)
 
@@ -356,6 +357,7 @@ def backward(
     post-move state; :func:`ensemble_backward.from_device` forms the per-hit weights
     ``lam + (rewards of the later hits of the step)`` from ``hit_reward``.
     """
+    require_single_species(records)
     mu = jnp.where(final_state.alive, phi_final, 0.0)
     body = functools.partial(_scan_body, grid=grid, npc_max=npc_max, scale=scale, k=k, basis=basis)
     mu0, (lam, four) = lax.scan(body, mu, (records, phi_step, hit_reward), reverse=True)
@@ -1491,6 +1493,7 @@ def backward_virtual(
     the first hit on a convex wall can set the static property ``zero_after_hit``
     to omit that reference from the equivalent outgoing start.
     """
+    require_single_species(records)
     mu = jnp.where(_per_slot(final_state.alive, phi_final), phi_final, 0.0)
     body = functools.partial(
         _step_pullback_virtual,

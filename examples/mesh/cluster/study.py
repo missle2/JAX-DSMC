@@ -187,6 +187,8 @@ from __future__ import annotations
 import argparse
 import functools
 
+from examples.chem.bench.groups import CHEM_GROUPS
+
 SEED_COUNTS = (1, 2, 4, 8)
 OPTIMIZERS = ("gd", "adam")
 SPHERE_SEEDS = 8
@@ -2988,6 +2990,7 @@ NEW_GROUPS = {
     "squashkn2": _squashkn2_jobs,
     "optckn": functools.partial(_keepout_jobs, collisional=True),
     "optc2": functools.partial(_keepout_jobs, collisional=False),
+    **CHEM_GROUPS,
 }
 
 

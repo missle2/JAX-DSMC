@@ -1,0 +1,16 @@
+# Sources: [G] GRI-Mech 3.0 transport data as shipped in Cantera data/h2o2.yaml (opened)
+#          [B] Bird 1994 Tables A1, A3, A5 (opened, OCR)   [N] NIST WebBook gas-phase values (opened)
+#          [S] SPARTA data/air.{species,vss}               [X] ASSUMED, no source found
+# LJ: diameter (A), well depth/k (K), dipole (D).  Zrot: constant rotational collision number.
+# bird: d (m), omega, alpha at 273.15 K used directly; '-' = derived from the LJ data by build_h2o2.py.
+# Pvib: SPARTA vibrel (inverse vibrational collision number).  modes: vibrational temperatures (K) or cm-1.
+# id | rotdof | LJ sig eps dip [G] | Zrot      | bird d omega alpha   | Pvib            | modes
+H2   | 2 | 2.92  38.0  0     | 280 [G]   | 2.88e-10 0.67 1.35 [B] | 0.01 [X]        | K 6159 [B]
+H    | 0 | 2.05  145.0 0     | 0         | -                      | 0               | -
+O2   | 2 | 3.458 107.4 0     | 5 [S]     | 3.96e-10 0.77 1.4 [S]  | 5.58659e-5 [S]  | K 2256 [B]
+O    | 0 | 2.75  80.0  0     | 0         | -                      | 0               | -
+OH   | 2 | 2.75  80.0  0     | 5 [X]     | -                      | 0.01 [X]        | K 5360 [B]
+H2O  | 3 | 2.605 572.4 1.844 | 4 [G]     | -                      | 0.01 [X]        | cm 3656.65 1594.59 3755.79 [N]
+HO2  | 3 | 3.458 107.4 0     | 1 [G]     | -                      | 0.01 [X]        | cm 3436.20 1391.75 1097.63 [N]
+H2O2 | 3 | 3.458 107.4 0     | 3.8 [G]   | -                      | 0.01 [X]        | cm 370.89 877.93 1273.68 1393.5 [N]
+AR   | 0 | 3.33  136.5 0     | 0         | 4.11e-10 0.81 1.40 [B] | 0               | -

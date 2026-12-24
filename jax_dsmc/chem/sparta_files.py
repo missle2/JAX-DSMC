@@ -22,6 +22,9 @@ from jax_dsmc.chem.tables import (
     SurfReactionData,
 )
 
+MAX_VIB_MODES = 4
+"""SPARTA's ``MAXVIBMODE``."""
+
 
 def _lines(path):
     with open(path) as f:
@@ -37,8 +40,47 @@ def _is_number(word):
     return True
 
 
-def read_species(species_path, vss_path, names) -> SpeciesData:
-    """The species ``names`` (their order is the species index) from the two files."""
+def _read_vibration(path):
+    """``{id: [(vibtemp, vibrel), ...]}``: a mode of degeneracy g becomes g oscillators."""
+    out = {}
+    for line in _lines(path):
+        w = line.split()
+        total, rest = int(w[1]), w[2:]
+        if len(rest) % 3:
+            raise ValueError(f"{path}: modes need (vibtemp vibrel degeneracy): {line!r}")
+        modes = []
+        for theta, rel, g in zip(rest[::3], rest[1::3], rest[2::3], strict=True):
+            if int(g) < 1:
+                raise ValueError(f"{path}: invalid degeneracy: {line!r}")
+            modes += [(float(theta), float(rel))] * int(g)
+        if not 1 <= total <= MAX_VIB_MODES or len(modes) != total:
+            raise ValueError(f"{path}: the degeneracies must sum to N <= 4: {line!r}")
+        out.setdefault(w[0], modes)
+    return out
+
+
+def _vibration_table(rows, names, vibdof, vib_path):
+    """``(vibrel, vibtemp)``, ``[S, M]``, from the species file and an optional vibfile.
+
+    Without a vibfile a polyatomic species has only its first mode set, which is enough for
+    the smooth style; :func:`jax_dsmc.chem.energy.check` rejects it for the discrete one.
+    """
+    vibrel, vibtemp = np.zeros((2, len(names), max(1, max(vibdof) // 2)))
+    listed = _read_vibration(vib_path) if vib_path else {}
+    for s, n in enumerate(names):
+        vibrel[s, 0], vibtemp[s, 0] = float(rows[n][6]), float(rows[n][7])
+        if n in listed:
+            if len(listed[n]) != vibdof[s] // 2:
+                raise ValueError(f"{vib_path}: {n} has vibdof {vibdof[s]} in the species file")
+            for m, (theta, rel) in enumerate(listed[n]):
+                vibtemp[s, m], vibrel[s, m] = theta, rel
+        elif vib_path and vibdof[s] > 2:
+            raise ValueError(f"{vib_path} has no line for {n}")
+    return vibrel, vibtemp
+
+
+def read_species(species_path, vss_path, names, vib_path=None) -> SpeciesData:
+    """The species ``names`` (their order is the species index) from SPARTA's files."""
     names = tuple(names)
     if len(set(names)) != len(names):
         raise ValueError(f"duplicate species in {names}")
@@ -57,11 +99,7 @@ def read_species(species_path, vss_path, names) -> SpeciesData:
     vibdof = tuple(int(rows[n][5]) for n in names)
     if any(d not in (0, 2, 3) for d in rotdof) or any(d < 0 or d % 2 for d in vibdof):
         raise ValueError(f"invalid rotational/vibrational dof {rotdof} / {vibdof}")
-    # the species file gives one mode; polyatomic modes come from a vibfile (not read yet)
-    modes = max(1, max(vibdof) // 2)
-    vibrel, vibtemp = np.zeros((2, len(names), modes))
-    for s, n in enumerate(names):
-        vibrel[s, 0], vibtemp[s, 0] = float(rows[n][6]), float(rows[n][7])
+    vibrel, vibtemp = _vibration_table(rows, names, vibdof, vib_path)
 
     s_count = len(names)
     own = np.full((8, s_count), np.nan)
@@ -198,8 +236,8 @@ def read_surface_reactions(path, species: SpeciesData) -> SurfReactionData:
     names = species.names
     n_products = {DISSOCIATION: 2, EXCHANGE: 1, RECOMBINATION: 0}
     formula, kind, reactant, products, coeff = [], [], [], [], []
-    for head, left, right, k, style, c in _read_reactions(path):
-        right = [] if right == ["NULL"] else right
+    for head, left, listed, k, style, c in _read_reactions(path):
+        right = [] if listed == ["NULL"] else listed
         if any(q not in names for q in left + right):
             continue
         if style != "S" or len(left) != 1 or n_products.get(k) != len(right):

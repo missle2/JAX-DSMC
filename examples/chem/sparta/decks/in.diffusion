@@ -1,0 +1,27 @@
+# Diffusion cell of Bird sections 12.5 and 12.6: reservoir of species A at x = 0 and of B at x = 1 m.
+# vars: seed datadir spA spB nrho fnum temp nx dt eq every nrep steps
+seed            ${seed}
+dimension       2
+global          gridcut 0.0 comm/sort yes nrho ${nrho} fnum ${fnum}
+boundary        o p p
+create_box      0 1 0 0.01 -0.5 0.5
+create_grid     ${nx} 1 1
+species         ${datadir}/arhe.species ${spA} ${spB}
+mixture         resA ${spA} vstream 0 0 0 temp ${temp}
+mixture         resB ${spB} vstream 0 0 0 temp ${temp}
+mixture         gas ${spA} ${spB} vstream 0 0 0 temp ${temp}
+collide         vss all ${datadir}/arhe.vss
+fix             inA emit/face resA xlo twopass
+fix             inB emit/face resB xhi twopass
+create_particles gas n 0 twopass
+timestep        ${dt}
+run             ${eq}
+reset_timestep  0
+compute         g grid all species nrho u
+compute         t thermal/grid all all temp
+fix             gav ave/grid all ${every} ${nrep} ${steps} c_g[*] c_t[*]
+dump            1 grid all ${steps} grid.out id xc f_gav[*]
+dump_modify     1 first no
+stats           ${steps}
+stats_style     step cpu np nattempt ncoll
+run             ${steps}

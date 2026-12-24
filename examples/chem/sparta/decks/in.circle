@@ -1,0 +1,44 @@
+# Hypersonic partly dissociated air over a circle of radius 0.3 m, 2-D.
+# vars: seed datadir nrho fnum temp vstream twall nx dt eq every nrep steps gas surf (yes or no)
+seed            ${seed}
+dimension       2
+global          gridcut 0.0 comm/sort yes nrho ${nrho} fnum ${fnum}
+boundary        o o p
+create_box      0 1 0 1 -0.5 0.5
+create_grid     ${nx} ${nx} 1
+species         ${datadir}/air.species N2 O2 N O NO
+mixture         gas N2 frac 0.70
+mixture         gas O2 frac 0.10
+mixture         gas N frac 0.05
+mixture         gas O frac 0.14
+mixture         gas NO frac 0.01
+mixture         gas vstream ${vstream} 0 0 temp ${temp}
+read_surf       ${datadir}/data.circle scale 0.1 0.1 1 origin 0 0 0
+surf_collide    1 diffuse ${twall} 1.0
+surf_modify     all collide 1
+if              "${surf} == yes" then "surf_react 1 prob ${datadir}/air_circle.surf" "surf_modify all collide 1 react 1"
+collide         vss all ${datadir}/air.vss
+collide_modify  rotate smooth vibrate discrete
+if              "${gas} == yes" then "react tce ${datadir}/air.tce"
+fix             in emit/face gas xlo ylo yhi twopass
+create_particles gas n 0 twopass
+timestep        ${dt}
+run             ${eq}
+reset_timestep  0
+compute         f surf all gas n fx fy ke erot evib echem etot norm flow
+fix             sav ave/surf all 1 ${steps} ${steps} c_f[*]
+compute         tot reduce sum f_sav[*]
+compute         sp surf all species n
+fix             spav ave/surf all 1 ${steps} ${steps} c_sp[*]
+compute         sptot reduce sum f_spav[*]
+compute         g grid all all nrho u v trot
+compute         t thermal/grid all all temp
+compute         s grid all species nrho
+fix             gav ave/grid all ${every} ${nrep} ${steps} c_g[*] c_t[*] c_s[*]
+dump            1 grid all ${steps} grid.out id xc yc f_gav[*]
+dump_modify     1 first no
+dump            2 surf all ${steps} surf.out id v1x v1y v2x v2y f_sav[*]
+dump_modify     2 first no
+stats           ${steps}
+stats_style     step cpu np nattempt ncoll nscoll nreact nsreact c_tot[*] c_sptot[*]
+run             ${steps}

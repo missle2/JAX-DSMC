@@ -1,0 +1,951 @@
+% docs/math/chem_adjoint.tex
+% The multispecies, reacting ensemble adjoint: derivation (2026-12-23).  Nothing here is
+% implemented yet unless a function is named as existing.  Notation follows
+% ensemble_adjoint.tex and shape_derivation_body.tex.  Equation numbers are section-scoped.
+% Build: latexmk -pdf chem_adjoint.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue]{hyperref}
+\numberwithin{equation}{section}
+\setlength{\textwidth}{16cm}
+\setlength{\oddsidemargin}{0cm}
+\setlength{\evensidemargin}{0cm}
+\setlength{\textheight}{24cm}
+\setlength{\topmargin}{-1cm}
+\emergencystretch=3em
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\pre}{\mathrm{pre}}
+\newcommand{\Lam}{\Lambda}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\el}{\mathrm{el}}
+\newcommand{\rec}{\mathrm{rec}}
+\newcommand{\Ea}{E_a}
+\newcommand{\Ec}{E_c}
+\newcommand{\kB}{k}
+\newcommand{\Lstar}{\mathcal{L}^*}
+\newcommand{\Fn}{F_{\mathrm{num}}}
+\newcommand{\natt}{n_{\mathrm{att},c}}
+\newcommand{\disc}{\par\smallskip\noindent\textbf{Discrete estimator.}\ }
+\newcommand{\checked}[1]{\par\smallskip\noindent\textbf{Checked numerically.}\ #1\par}
+\newtheorem*{conj}{Conjecture}
+
+\title{The adjoint of multispecies, reacting DSMC}
+\author{}
+\date{2026-12-23}
+
+\begin{document}
+\maketitle
+
+\noindent
+This note extends the particle-carried ensemble adjoint (\code{ensemble\_adjoint.tex}, ``EA'')
+and the shape gradient (\code{shape\_derivation\_body.tex}, ``SD'') to species, internal
+energy, gas reactions and surface reactions.  The forward is SPARTA's: NTC, VSS,
+Larsen--Borgnakke (LB), TCE, \code{surf\_react prob} and \code{adsorb}.  Kernel names are those
+of \code{docs/CHEM.md}.  Each result is boxed and followed by its estimator; statements without
+proof are marked as conjectures.  The checks are small NumPy scripts (quadrature, a Kac gas, a
+0-D rate equation); no check here uses the JAX-DSMC forward.
+
+\tableofcontents
+
+% =======================================================================================
+\section{The generalised collision operator and its adjoint}
+\label{sec:operator}
+
+\subsection{State, rates and assumptions}
+
+A particle is $z = (s, x, v, \varepsilon)$: species, position, velocity, and internal state
+$\varepsilon = (e_r, e_v)$ or $(e_r, n)$ with integer levels $n$.  \emph{For discrete vibration the
+state is the level $n$, not the energy $n\kB\theta$} (section~\ref{sec:levels}).  $\int\dd z$ sums
+over $s$ and $n$.  $f(t,z)$ is the expected number density of simulated particles times $\Fn$.
+For a pair $(z, z_*)$ let $E_t = \tfrac12 m_r g^2$, and
+\[
+q(z,z_*) = \sigma_T g = \frac{\pi d^2}{\Gamma(\frac52-\omega)}
+ \Big(\frac{2\kB T_{\mathrm{ref}}}{m_r}\Big)^{\omega-\frac12} (g^2)^{1-\omega}
+\]
+with the pair's $(d,\omega,T_{\mathrm{ref}},\alpha)$.  Given a collision, reaction $r$ happens with probability
+$p_r(z,z_*)$ (\code{tce.selection\_probabilities}), $P = \sum_r p_r$; otherwise the pair exchanges
+internal energy and scatters (``elastic'', $\el$).  Write
+\[
+\Psi_\el = \E_\el[\lambda(z') + \lambda(z_*')],\qquad
+\Psi_r = \E_r\Big[\sum_{p\,\in\,\text{products}}\lambda(z_p')\Big],
+\]
+expectations over the scattering and disposal uniforms at fixed $(z,z_*)$.
+
+\emph{Assumptions.} (A1) molecular chaos in a cell; (A2) the cell is homogeneous over its
+width, as NTC itself assumes; (A3) the majorant is not violated; (A4) the third body is drawn
+uniformly from the cell and changes the outcome only through its state after the merged
+molecule scatters from it.
+
+\subsection{Weak form}
+
+For a test function $\psi$, bimolecular reactions (2 or 3 products) and the elastic branch give
+\begin{equation}
+\label{eq:weak2}
+\langle Q_2(f,f),\psi\rangle = \tfrac12\iint f f_*\, q\,
+\Big[(1-P)\Psi_\el + \sum_r p_r\Psi_r - \psi - \psi_*\Big]\dd z\,\dd z_* .
+\end{equation}
+Recombination has $p_\rec = \int f(z_3)\,\pi(z,z_*\,|\,s_3)\,\dd z_3$, linear in the density of the
+third body, and products $AB''$ and $z_3''$.  Relative to the elastic branch it displaces,
+\begin{equation}
+\label{eq:weak3}
+\langle Q_3,\psi\rangle = \tfrac12\iiint f f_* f_3\; q\,\pi\;
+\Delta_\rec\;\dd z\,\dd z_*\,\dd z_3,\qquad
+\Delta_\rec = \E_\rec[\psi(AB'') + \psi(z_3'')] - \psi(z_3) - \Psi_\el(z,z_*) ,
+\end{equation}
+and $P$ in~\eqref{eq:weak2} then excludes recombination.  The third body's own value before the
+event is subtracted; it is not a spectator, since the merged molecule scatters from it.
+
+\subsection{Adjoint equation}
+
+Differentiating \eqref{eq:weak2}--\eqref{eq:weak3} with respect to $f$ at $z$, using the symmetry of
+the pair to cancel the $\tfrac12$ of the first two terms:
+\begin{equation}
+\label{eq:adjoint}
+\boxed{\;-\partial_t\lambda - v\cdot\nabla_x\lambda = \Lstar_f\lambda + r,\quad
+\begin{aligned}
+(\Lstar_f\lambda)(z) &= \int f_*\, q\,\Phi(z,z_*)\,\dd z_*
+ + \iint f_* f_3\, q\,\pi\,\Delta_\rec(z,z_*;z_3)\,\dd z_*\dd z_3\\
+ &\quad + \tfrac12\iint f_1 f_2\, q_{12}\,\pi_{12}\,\Delta_\rec(z_1,z_2;\,z)\,\dd z_1\dd z_2 ,
+\end{aligned}}
+\end{equation}
+\begin{equation}
+\label{eq:increment}
+\boxed{\;\Phi = \underbrace{\Psi_\el - \lambda - \lambda_*}_{\Phi_\el}
+ + \sum_r p_r\,\underbrace{(\Psi_r - \Psi_\el)}_{D_r}\;}
+\end{equation}
+\begin{itemize}
+\item $2\to2$: $\Psi_r = \lambda(z_1') + \lambda(z_2')$ at the product species.
+\item $2\to3$: $\Psi_r = \lambda(z_1') + \lambda(z_2') + \lambda(z_3')$; nothing else changes.
+\item $3\to2$: $z$ gains value as a reactant (second term of~\eqref{eq:adjoint}) \emph{and as a
+  third body} (last term).  A pull-back over reactant pairs alone omits the last term.
+\end{itemize}
+
+\paragraph{Invariants (the exact test).}  $\Lstar_f\lambda = 0$ for
+\begin{equation}
+\label{eq:invariant}
+\lambda = \sum_e\mu_e\,n_{s,e} + m_s\,b\cdot v + c\,\big(\tfrac12 m_s|v|^2 + \varepsilon + h_s\big),
+\end{equation}
+$n_{s,e}$ the atoms of element $e$ in $s$, provided every reaction's heat is
+$\sum h_{\text{reactants}} - \sum h_{\text{products}}$.  A constant $\lambda = 1$ is \emph{not} an
+invariant.
+
+\checked{(i) 0-D $A_2 + M\leftrightarrow A + A + M$, $M$ any particle: the event form
+\eqref{eq:adjoint} gives $\partial J/\partial N_{A}, \partial J/\partial N_{A_2} = 0.42646184, 0.65267178$,
+equal to finite differences (FD) in all printed digits; without the third-body term $0.53412, 0.82654$ ($+25$--$27\,\%$).
+(ii) \emph{\code{air.tce} admits no $h_s$}: O$_2$+N$\to$NO+O followed by NO$\to$N+O costs
+$7.746\times10^{-19}$\,J, O$_2\to$ 2\,O costs $8.197\times10^{-19}$; the cycle is open by
+$4.5\times10^{-20}$\,J ($5.5\,\%$).  Test the energy invariant with one reaction pair at a time, or
+with a table whose heats are made consistent.}
+
+\subsection{Discrete NTC with dynamic membership}
+\label{sec:discrete}
+
+\disc The virtual pull-back EA~(3.6)--(3.7) keeps its form.  At substep $s$, for each particle $i$
+alive in the staged population of size $N_c^{(s)}$ and each virtual partner $j$,
+\begin{equation}
+\label{eq:virtual}
+\boxed{\;\lambda_i \mathrel{+}= \sum_\kappa w_{i\kappa}\Big[
+ \Lam\text{-form of }\Phi_\el + \sum_r p_r D_r\Big],\qquad
+ w_{i\kappa} = \frac{q(z_i,z_j)}{\Sigma_c}\,\frac{2\natt}{N_c^{(s)}}\,\frac1{KS}\;}
+\end{equation}
+with $\Lam = \Lam_s$ the field of each species.  Do not sample whether the virtual pair reacts:
+evaluate the elastic branch always and one reacting branch, drawn with probability $p_r/P$ and
+weighted by $P$.  This adds at most three field queries per pair and removes the
+$1/P$ variance of rare reactions.  Extends \code{ensemble\_device.\_partner\_pass} and
+\code{\_pair\_kernel}.
+
+\emph{Third body.}  For the reactant term of~\eqref{eq:adjoint} draw $k$ uniformly from the other
+$N_c-2$ particles, with $\pi f_3 \to p_\rec(z_i,z_j\,|\,s_k)$ evaluated at the forward's
+$n = N_c\Fn/V_c$.  For the third-body term every particle $i$ also draws pairs $(j,l)$ excluding
+itself:
+\begin{equation}
+\label{eq:thirdbody}
+\boxed{\;\lambda_i \mathrel{+}= \sum_{\kappa} \frac{q(z_j,z_l)}{\Sigma_c}\,
+\frac{\natt}{N_c-2}\,\frac{1}{K_3 S}\;p_\rec(z_j,z_l\,|\,s_i)\;\Delta_\rec(z_j,z_l;z_i)\;}
+\end{equation}
+The forward considers recombination with probability $1/\beta$ and multiplies it by the boost
+$\beta$; its effective selection probability, which the backward must use, is
+\begin{equation}
+\label{eq:boost}
+p^{\mathrm{eff}} = (1-\tfrac1\beta)\,p(\mathbf P\text{ without recombination}) +
+\tfrac1\beta\,p(\mathbf P\text{ with }\beta P_\rec),
+\end{equation}
+equal to $P_\rec$ only while the boosted total is below 1.
+
+\emph{Boundary move.}  A slot whose state differs across a substep boundary moves its value
+through the fields, as in EA~(3.8), now also across species:
+\begin{equation}
+\label{eq:boundary}
+\lambda_i \leftarrow \begin{cases}
+\lambda_i + \Lam_{s}(z_i^{(s)}) - \Lam_{s'}(z_i^{(s+1)}) & \text{alive on both sides},\\
+\Lam_s(z_i^{(s)}) & \text{destroyed in the substep},\\
+\text{dropped} & \text{created in the substep.}
+\end{cases}
+\end{equation}
+Extends \code{\_boundary\_move} and \code{staged\_velocities} (which must also return species,
+internal state and alive masks).
+
+\paragraph{Order of the errors.}
+The mean attempt count is $\tfrac12N_0(N_0-1)\Sigma_c\Delta t\Fn/V_c$, and an attempt selects a
+given pair with probability $1/\tfrac12N_a(N_a-1)$, $N_a$ the population at that attempt.
+Hence the pair's collision probability is
+\begin{equation}
+\frac{q\,\Delta t\,\Fn}{V_c}\cdot\frac{N_0(N_0-1)}{N_a(N_a-1)}
+ = \frac{q\,\Delta t\,\Fn}{V_c}\Big(1 - \frac{2(N_a-N_0)}{N_0} + \dots\Big).
+\end{equation}
+\begin{itemize}
+\item Without reactions it does not depend on $N$, so removing particle $i$ removes exactly the pairs of
+  $i$: \eqref{eq:adjoint} has no $O(1/N)$ error from the attempt count.
+\item With reactions the correction is the relative population change in one step,
+  $O(\nu_r\Delta t)$: a forward $O(\Delta t)$ error, and the same order in the adjoint, which holds
+  $N_a$ at its realised value.
+\item Third body: the density $N_c\Fn/V_c$ over a draw from $N_c-2$ particles gives each triple the
+  factor $N_c/(N_c-2)$: a relative $O(2/N_c)$ error of the forward's recombination rate, whose
+  $N$-derivative the adjoint omits, again $O(1/N_c)$.
+\item Splitting: $O(\Delta t/S)$, measured on main as $+1.8/+0.7/+0.1\,\%$ at $S = 2/4/8$.
+\end{itemize}
+\begin{conj}
+The correlation between the fitted $\Lam$ and the partners that enter the same increment
+is a relative $O(p/N_c)$ effect, $p$ the number of fit columns.  (Not proved; main's gates are
+consistent with it.)
+\end{conj}
+
+% =======================================================================================
+\section{Parameter gradients}
+\label{sec:params}
+
+\subsection{The general form}
+
+For a parameter $\theta$ of the collision step, from~\eqref{eq:weak2} at fixed $f$,
+\begin{equation}
+\label{eq:param}
+\boxed{\;\frac{\partial J}{\partial\theta} = \int\!\dd t\;\tfrac12\iint f f_*\Big\{
+ \partial_\theta q\;\Phi_\el + \sum_r\partial_\theta(q\,p_r)\,D_r
+ + q\big[(1-P)\,\partial_\theta\Psi_\el + \sum_r p_r\,\partial_\theta\Psi_r\big]\Big\}\;}
+\end{equation}
+plus the threshold term of section~\ref{sec:threshold}, contained in $\partial_\theta p_r$ as a
+distribution.
+\disc Accumulate $\tfrac12 w_{i\kappa}\{\partial_\theta\log q\;\Phi_\el + \sum_r
+[\partial_\theta p_r + p_r\,\partial_\theta\log q]\,D_r + \dots\}$ next to \code{Backward.kernel}
+(\code{\_partner\_pass}, replacing the scalar \code{pair\_score}); $\partial_\theta p_r$ by JVP through
+\code{tce.probabilities} and \code{selection\_probabilities}.
+
+\subsection{How the cross-section cancels}
+
+The TCE probability (unclipped) with $E$ the energy \code{ecc}, $\zeta$ the internal dof
+parameter $z$, and $a := z + b + \tfrac12$:
+\begin{equation}
+\label{eq:tce}
+P_r = \frac{\sqrt\pi\,\epsilon A}{2\pi d^2}\Big(\frac{m_r}{2\kB T_{\mathrm{ref}}}\Big)^{\frac12}
+\frac{T_{\mathrm{ref}}^{1-\omega}}{\kB^{\,b-1+\omega}}\,
+\frac{\Gamma(z+\frac52-\omega)}{\Gamma(z+b+\frac32)}\;
+\frac{(E-\Ea)^{a}}{E^{\,z+3/2-\omega}} .
+\end{equation}
+Multiplying by $q = \pi d^2\Gamma(\frac52-\omega)^{-1}(2\kB T_{\mathrm{ref}}/m_r)^{\omega-1/2}(2E_t/m_r)^{1-\omega}$:
+\begin{equation}
+\label{eq:qP}
+\boxed{\;q\,P_r = \frac{\sqrt\pi\,\epsilon A}{2\,\kB^{\,b}}\;
+\frac{\Gamma(z+\frac52-\omega)}{\Gamma(\frac52-\omega)\,\Gamma(z+b+\frac32)}\;
+\frac{E_t^{\,1-\omega}\,(E-\Ea)^{a}}{E^{\,z+3/2-\omega}}\;}
+\end{equation}
+$d$, $T_{\mathrm{ref}}$ and $m_r$ cancel.  So in~\eqref{eq:param}
+\begin{equation}
+\label{eq:diam}
+\boxed{\;\partial_d:\quad \frac2d\,q\,\Phi_\el\ \text{ for every pair, reacting or not};\qquad
+\partial_d(qP_r) = 0\ \text{ while } \textstyle\sum P < 1 .\;}
+\end{equation}
+The weight multiplies the \emph{full} elastic bracket $\Phi_\el$, not $(1-P)\Phi_\el$: a larger
+$d$ adds collisions, and the added ones do not react.  Weighting the realised events' brackets by
+$\partial_d\log q$ (the single-species form) would count the reacting ones with $2/d$ too.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+$\theta$ & $\partial_\theta\log q$ & $\partial_\theta\log(qP_r)$, unclipped\\
+\hline
+$A$ & 0 & $1/A$\\
+$b$ & 0 & $\log\frac{E-\Ea}{\kB} - \psi(z+b+\frac32)$\\
+$d$ & $2/d$ & 0\\
+$T_{\mathrm{ref}}$ & $(\omega-\frac12)/T_{\mathrm{ref}}$ & 0\\
+$\omega$ & $\log\frac{2\kB T_{\mathrm{ref}}}{m_r} + \psi(\frac52-\omega) - \log g^2$ &
+ $\psi(\frac52-\omega) - \psi(z+\frac52-\omega) + \log(E/E_t)$\\
+$z$ & 0 & $\psi(z+\frac52-\omega) - \psi(z+b+\frac32) + \log\frac{E-\Ea}{E}
+ + \partial_zE\,\partial_E\log P_r$\\
+$m_s$ (fixed $v$) & $(\frac12-\omega)\,\partial_{m_s}\log m_r$ & through $E_t$, $E$ only\\
+$\Ea$, $Q$ & 0 & section~\ref{sec:threshold}\\
+\hline
+\end{tabular}
+\end{center}
+Here $\partial_zE = e_r/\bar\zeta_r$ with \code{partial\_energy}.  For $z = 0$, $E = E_t$ and
+$\partial_\omega\log(qP_r) = 0$ pointwise.  Mixing: $d_{ij} = \frac12(d_i+d_j)$ gives
+$\partial_{d_i} = \frac12\partial_{d_{ij}}$ for each unlike pair, 1 for the like pair (autodiff
+through \code{tables}).
+
+\checked{Quadrature at 5000 and 15\,000\,K for six neutral air reactions: $\partial\ln k/\partial b = \ln T$,
+$\partial\ln k/\partial d = \partial\ln k/\partial\omega = 0$ to $10^{-6}$ (unclipped).  The $\omega$ weight of
+\eqref{eq:qP} has mean $-0.0003$ (O$_2$+N) and $-0.0020$ (N$_2$+O) over $4\times10^6$ pairs, but
+standard deviation $0.58$: it vanishes in the rate, not in $J$.}
+
+\subsection{Clipping and the two channel rules}
+\label{sec:clip}
+
+With $C_r = \sum_{l\le r}P_l$ in file order and $C$ the total,
+\begin{equation}
+\label{eq:rules}
+\boxed{\begin{aligned}
+\text{\code{sparta}:}\quad & p_r = \min(1,C_r) - \min(1,C_{r-1}), &
+\partial p_r &= \ind[C_r<1]\,\partial C_r - \ind[C_{r-1}<1]\,\partial C_{r-1};\\
+\text{\code{normalised}:}\quad & p_r = P_r/\max(1,C), &
+\partial p_r &= \begin{cases}\partial P_r & C<1\\ (\partial P_r - p_r\,\partial C)/C & C>1.\end{cases}
+\end{aligned}}
+\end{equation}
+Both are continuous where a sum crosses 1, so \emph{the moving cap has no boundary term}.  Both
+give $\sum_r\partial p_r = 0$ once saturated.  Then $\partial_d(q\,p_r)\ne0$ again: for a single
+saturated channel $qp = q$ and its weight is $2/d$.  \code{selection\_probabilities} has exactly
+these almost-everywhere derivatives under JAX.
+
+\checked{Clipping is not rare in \code{air.tce} (pairs atom + molecule, equilibrium, $k$ over Arrhenius):
+NO+O$\to$N+O+O $0.164$ at 5000\,K and $0.045$ at 15\,000\,K; O$_2$+N$\to$O+O+N $0.60$ and $0.73$;
+NO+N$\to$N$_2$+O $0.36$ and $0.45$.  For the first, $\partial\ln k/\partial\ln d = 1.72$ and $1.92$
+instead of 0.  There the forward is diffusion-limited: gradients to $d$ are real
+and those to $A$ shrink.}
+
+\subsection{\texorpdfstring{$\alpha$, relaxation numbers and the rest}{alpha, relaxation numbers and the rest}}
+
+\paragraph{$\alpha$.}  $\cos\chi = 2u^{1/\alpha}-1$ has density $\frac\alpha2(\frac{1+c}2)^{\alpha-1}$, so
+\begin{equation}
+\label{eq:alpha}
+\boxed{\;\partial_\alpha\Psi = \E\Big[\frac{1+\ln u}{\alpha}\sum_p\lambda(z_p')\Big]
+ = \E\Big[-\frac{2u^{1/\alpha}\ln u}{\alpha^2}\;\partial_{\cos\chi}\textstyle\sum_p\lambda(z_p')\Big]\;}
+\end{equation}
+The score form needs only values, so EA section~4's remark that $\alpha$ requires $\nabla_v\Lam$
+holds for the pathwise form only.  Its variance is $1/\alpha^2$ times that of the bracket.  Use the
+score, with $\sum_p\lambda(z_p') - \lambda - \lambda_*$ as weight (the score has mean 0).
+\checked{Cubic test function, $\alpha = 1.36$: score $0.26696\pm0.00021$, pathwise
+$0.26702\pm0.00013$.}
+
+\paragraph{Relaxation numbers.}  With $\phi_m$ the exchange probability of mode $m$ and
+$\Psi^{m,1}, \Psi^{m,0}$ the bracket when mode $m$ is made to exchange or not,
+\begin{equation}
+\label{eq:relax}
+\boxed{\;\partial_\theta\Psi_\el = \sum_m\E\big[\partial_\theta\phi_m\,(\Psi^{m,1}-\Psi^{m,0})\big]\;}
+\end{equation}
+the earlier modes sampled, the later ones run with common uniforms.  The realised-branch score
+$\partial\phi/\phi$ has variance $\propto1/\phi$; with $\phi_v\approx2\times10^{-5}$ (N$_2$) it is unusable.
+The same holds for the \emph{value} pull-back: a virtual partner almost never samples an exchange.
+Force it with probability $\tilde\phi\sim0.1$ and weight $\phi/\tilde\phi$, else $(1-\phi)/(1-\tilde\phi)$.
+
+% =======================================================================================
+\section{The threshold term}
+\label{sec:threshold}
+
+\subsection{What is singular}
+
+SPARTA cuts reaction $r$ off at $E\le e^* = \max(\Ea, -Q)$, $Q$ the heat.  Put $S = E - e^*$.  For
+$e^* = \Ea$, $P\propto S^a E^{-(z+3/2-\omega)}$ with $a = z+b+\frac12$ (``power'').  With $h$ the smooth
+remainder (pair density, $q$, $D_r$, powers of $E$),
+\begin{equation}
+\label{eq:shift}
+\frac{\dd}{\dd\Ea}\int_{\Ea}^\infty (E-\Ea)^a h(E)\,\dd E = \int_0^\infty S^a\,h'(\Ea+S)\,\dd S ,
+\end{equation}
+finite for every $a>-1$.  In terms of the pointwise derivative $-aS^{a-1}$:
+\begin{equation}
+\label{eq:cases}
+\boxed{\begin{aligned}
+a>0:&\quad -\!\int_0^\infty aS^{a-1}h\,\dd S &&\text{(no boundary term)}\\
+a=0:&\quad -h(\Ea) &&\text{(jump: boundary term only)}\\
+-1<a<0:&\quad -\!\int_0^\infty aS^{a-1}\,[h(\Ea+S)-h(\Ea)]\,\dd S &&\text{(finite part)}
+\end{aligned}}
+\end{equation}
+Variance of the pointwise estimator over virtual pairs is $\propto\int S^{2a-2}\dd S$: \emph{finite only
+for} $a>\frac12$.  So $a = \frac12$ (NO+O$\to$O$_2$+N), unbiased, already has logarithmically infinite
+variance.
+
+\paragraph{The cap.}  The code applies $p = \min(1,P)$.  For $a<0$, $P>1$ on $0<S<S_c$, so
+$p$ jumps from 0 to 1 at $S = 0$ and is continuous at $S_c$:
+\begin{equation}
+\label{eq:cap}
+\boxed{\;\frac{\dd}{\dd\Ea}\int p\,h = -h(\Ea) + \int_{S_c}^\infty\partial_{\Ea}P\;h\,\dd S\;}
+\end{equation}
+The motion of $S_c$ contributes nothing.  With the cap every singular reaction is a unit jump plus an
+integrable interior; omitting the jump gives the wrong sign (below).  For $a\ge0$ the cap may bind at
+high energy instead; again no term.
+
+\paragraph{Heat, and the tied case.}  For a dissociation $Q = -\Ea$ exactly.  Moving both together
+(the physical control) keeps $e^* = \Ea$.  Moving one alone leaves a kink: lowering $Q$ by $\eta$ raises $e^*$ and removes
+$\int_0^\eta S^ah \sim h\,\eta^{a+1}/(a+1)$, so the one-sided derivative is 0 for $a>0$, $-h(\Ea)P(0^+)$ for
+$a = 0$ and \emph{infinite} for $a<0$ (uncapped); raising $Q$ gives no threshold term.  Lowering $\Ea$
+alone leaves $e^* = -Q$ in place.  \textbf{Offer
+$(\Ea, Q=-\Ea)$ as one control for dissociations.}  Rows with $\Ea = 0$ have a one-sided
+$\partial_{\Ea}$ only, and there $h$ itself vanishes like a power of $E$; do not offer it, or use
+\eqref{eq:ibp}.
+
+\subsection{Estimators inside the virtual-pair quadrature}
+
+\paragraph{E1: the ramp (recommended).}  Replace, \emph{in the derivative only}, $p$ on
+$0<S<\delta$ by a polynomial that meets it at $\delta$ and has the same integral:
+\begin{equation}
+\label{eq:ramp}
+\boxed{\;\tilde p(S) = (p_\delta-\beta)\frac S\delta + \beta\frac{S^2}{\delta^2},\quad
+\beta = 3p_\delta - \frac6\delta\int_0^\delta p\,\dd S,\qquad
+\widehat{\partial_\theta p} = \partial_\theta\tilde p\ \ (0<S<\delta),\quad \partial_\theta p\ \ (S\ge\delta)\;}
+\end{equation}
+$p_\delta = p(\delta)$.  $\tilde p$ is continuous and vanishes at $S = 0$, so its pointwise derivative
+is its whole derivative, for any $a>-1$, capped or not, one formula.
+\emph{Bias.}  The estimator is the exact derivative of $\int\tilde p\,h$.  The integral of $\tilde p-p$ is
+matched, so $\int(\tilde p-p)h = O(\delta^{a+2})\,h'$ and the derivative's bias is $O(\delta^{a+2})\,h''$; with
+$\beta = 0$ (the linear ramp) it is $h'(\Ea)\,\delta\,p_\delta\,\frac{a-1}{2(a+1)}$ to leading order (uncapped).  \emph{Variance.}  $\propto\delta^{2a-1}$ for
+$a<\frac12$.  It handles every parameter that moves the
+threshold, because $S = E(\theta) - e^*(\theta)$: $\Ea$, $Q$, $z$, and $\theta_v$ when $E$
+contains $n\kB\theta_v$.  Implement as a \code{custom\_jvp} around \code{tce.probabilities}
+(primal unchanged), with exponent and amplitude from the existing \code{tce.threshold} and
+$\int_0^\delta p$ in closed form ($S_c + \int_{S_c}^\delta P$).  The band may be populated by
+enumerating the cell's $N_c^2$ pair energies (no field queries) to reduce variance.
+
+\paragraph{E2: local integration by parts.}  Hold the fractions of $E$ fixed.  If the pair density
+is Maxwellian at the cell's temperature, $E$ has density $\propto E^{z+3/2-\omega}e^{-E/\kB T}$ under the
+flux weight, which cancels the power in $P$, and
+\begin{equation}
+\label{eq:ibp}
+\boxed{\;\partial_{\Ea}:\quad \tfrac12\,q\,P_r\Big[-\frac{D_r}{\kB T_c} + \partial_ED_r\Big]\;}
+\end{equation}
+bounded weights and no band, but biased when the pair density is not Maxwellian (shocks) or the
+probability is clipped, and it needs slopes of $\Lam$.  Use it as a cross-check.
+
+\checked{$\partial\ln k/\partial\Ea = -1/\kB T$ by quadrature with FD: $-1.000000$ for all five reactions
+with $\Ea>0$, $a\in\{1.5, 0.5, 0, -0.1, -0.5\}$, 5000 and 15\,000\,K, unclipped.  Clipped:
+$-0.911, -0.740$ (NO+O$\to$N+O+O); $-0.868, -0.711$ (O$_2$+N); $-0.997$ (N$_2$+O).  General
+derivative with an energy-dependent bracket, $4\times10^6$ pairs at 10\,000\,K, ratio to
+quadrature:}
+\begin{center}
+\small
+\begin{tabular}{@{}lrlll@{}}
+\hline
+reaction ($p$ capped) & $a$ & pointwise only & ramp, $\delta = 0.1\kB T$ & ramp, $\delta = 0.3\kB T$\\
+\hline
+NO+O$\to$N+O+O & $1.5$ & $1.009\pm0.005$ & $1.009\pm0.005$ & $1.011\pm0.004$\\
+NO+O$\to$O$_2$+N & $0.5$ & $1.002\pm0.003$ & $1.000\pm0.002$ & $1.000\pm0.002$\\
+O$_2$+N$\to$O+O+N & $0$ & $0$ & $1.014\pm0.012$ & $1.001\pm0.007$\\
+N$_2$+O$\to$N+N+O & $-0.1$ & $-0.453\pm0.002$ & $1.008\pm0.019$ & $0.999\pm0.010$\\
+N$_2$+O$\to$NO+N & $-0.5$ & $-19.1\pm0.4$ & $0.902\pm0.047$ & $0.970\pm0.015$\\
+\hline
+\end{tabular}
+\end{center}
+\noindent
+The linear ramp at $\delta = 0.3\kB T$ is biased by $-9$, $-16$ and $-39\,\%$ on the last three.  With
+$T_t = 12\,000$, $T_r = 6000$\,K the quadratic ramp ($0.3$) gives $0.979\pm0.007$ (O$_2$+N) and
+$0.986\pm0.012$ (N$_2$+O): three and one standard errors low; the uncapped runs read
+$0.999\pm0.007$ and $1.005\pm0.012$.  E2 (equilibrium, unclipped): $1.0009(6)$, $1.0004(11)$, $1.0035(16)$, $0.9999(27)$
+for $a = 0.5, 0, -0.1, -0.5$.
+
+\paragraph{A forward fact this exposed.}  With \code{partial\_energy yes}, $E = E_t + e_r z/\bar\zeta_r$
+where $e_r$ sums both molecules.  For atom + molecule $e_r$ has 2 dof, $z = 1$, and the rate is Arrhenius exactly.
+For \emph{molecule + molecule} $\bar\zeta_r = 2$, $E = E_t + e_r/2$ and $e_r/2$ has the right mean but
+not the law of 2 dof, so the rate is not Arrhenius: $k/k_{\mathrm{Arr}}$ at 5000/10\,000/20\,000\,K is
+$0.28/0.50/0.81$ (N$_2$+N$_2$), $0.48/0.78/1.03$ (O$_2$+O$_2$), $0.36/0.59/0.84$ (NO+N$_2$), and
+$\kB T\,\partial\ln k/\partial\Ea = -1.04$ to $-1.10$.  Rate tests for such pairs must compare with this
+integral, not with Arrhenius.
+
+% =======================================================================================
+\section{Larsen--Borgnakke}
+\label{sec:lb}
+
+\subsection{Score or pathwise}
+
+A smooth mode takes $e = F\Ec$, $F = 1-U^{1/(1+c)}$ for 2 dof, density $(1+c)(1-F)^c$, $c$ the
+exponent of what remains.  For parameters of the \emph{shape} $c$ ($\omega$; $\zeta(\theta_v)$ in disposal):
+\begin{equation}
+\label{eq:lb-shape}
+\boxed{\;\text{score: } \partial_c\log\rho = \frac1{1+c} + \ln(1-F)\;;\qquad
+\text{pathwise: } \partial_cF = (1-F)\,\frac{\ln U}{(1+c)^2}\;}
+\end{equation}
+For parameters of the \emph{energy} $\Ec$ ($Q$, tied $\Ea$, mass, $\theta_v$) a score alone cannot work: the
+products lie on the shell of total energy $\Ec$, which moves, so the two laws are mutually
+singular.  At fixed uniforms every product energy scales with $\Ec$, hence with $V$ the
+centre-of-mass velocity
+\begin{equation}
+\label{eq:lb-energy}
+\boxed{\;\partial_{\Ec}\Psi_r = \E\Big[\frac1{\Ec}\sum_p\Big(\tfrac12(v_p'-V)\cdot\nabla_v\lambda(z_p')
+ + e_p'\,\partial_e\lambda(z_p')\Big)\Big]\;}
+\end{equation}
+(smooth modes).  \textbf{Rule:} score for shapes, probabilities and angles, since it needs only
+values; pathwise for energies, since nothing else is available.  Slopes come from the cell
+polynomial (EA~(3.11), $\nabla\Lam$ of the same fit); their bias is untested for this use.
+Without a reaction the pool $E_t + e$ is fixed by the pair, so only $\theta_v$ and mass
+need~\eqref{eq:lb-energy}.
+
+\subsection{Exchange probabilities that depend on energy}
+
+Modes are applied in order.  With the operator of mode $m$ on a function of the running state,
+$T_mG = (1-\phi_m)G + \phi_mK_mG$, $\phi_m = \phi_m(\Ec;\theta)$, $\Psi_\el = T_1\cdots T_M\lambda$ and
+\begin{equation}
+\label{eq:lb-chain}
+\boxed{\;\partial_\theta\Psi_\el = \sum_m T_1\cdots T_{m-1}\big[\partial_\theta\phi_m\,(K_m-1)
+ + \phi_m\,\partial_\theta K_m\big]T_{m+1}\cdots T_M\lambda\;}
+\end{equation}
+where $\partial_\theta\phi_m$ is taken at the mode's running $\Ec$.  If an earlier stage was differentiated
+\emph{pathwise}, its tangent moves $\Ec$ and $\partial_{E}\phi_m\,\dot E$ must be added; with
+scores for the earlier stages it must not.  $\phi$ is continuous where it is limited to 1: no boundary term.
+Variable numbers: $\partial\phi/\partial(\text{\code{rotc1..3, vibc1,2}})$ by JVP of
+\code{energy.exchange\_probabilities}.
+
+\subsection{Reacting disposal}
+
+\code{energy.dispose} draws the modes one after another with
+$c_m = \frac32-\bar\omega+\frac12(\zeta_{\mathrm{rem}}-\zeta_m)$.  \eqref{eq:lb-shape} applies stage by stage with each
+$\partial_\theta c_m$; \eqref{eq:lb-energy} applies to the whole pool, plus $\partial_{\Ec}c_m$ through
+$\zeta(T_c(\Ec))$ when vibration is discrete.  $T_c$ solves
+$g(T) = \kB(a_{\mathrm{cl}}T + \sum_m\theta_m/(e^{\theta_m/T}-1)) - \Ec = 0$:
+\[
+\partial_\theta T_c = -\partial_\theta g/\partial_Tg ,\qquad
+\zeta_m = 2x/(e^x-1),\ x = \theta_m/T_c ,
+\]
+as \code{energy.pool\_temperature} already does (implicit last Newton step).
+Three products: $\bar\omega$ is the mean of the like-pair values, so $\partial_{\omega_s} = \frac13$ each;
+$\alpha$ is that of the pair $(I,J)$.
+
+% =======================================================================================
+\section{Discrete vibration by weak derivatives}
+\label{sec:levels}
+
+\paragraph{Choice of state.}  If the state is $(e_t, n)$, the parameter $\theta_v$ enters only locally: in
+$\Ec = E_t + n_0\kB\theta_v$, in the level law, in $E_t' = \Ec - n\kB\theta_v$, in rewards that tally vibrational
+energy, and in the sampling laws of sources and walls.  If instead the state carried $e_v$, every
+particle would carry a tangent $\partial e_v/\partial\theta_v$ through the whole flow.
+
+\paragraph{The derivative.}  With $\hat\theta = \kB\theta_v/\Ec$, $N = \lfloor1/\hat\theta\rfloor$ and
+$p_n\propto(1-n\hat\theta)^c$, $\Psi = \sum_{n\le N}p_n\,G(n, \Ec-n\kB\theta_v)$,
+\begin{equation}
+\label{eq:weak}
+\boxed{\;\begin{aligned}
+\partial_\theta\Psi &= \sum_{n=0}^N\Big[\partial_\theta p_n\,G_n + p_n\,\partial_{E_t'}G_n\,(\partial_\theta\Ec - n\,\partial_\theta(\kB\theta_v))\Big] + B,\\
+\partial_\theta p_n &= p_n\Big(\ell_n - \sum_mp_m\ell_m\Big),\qquad
+\ell_n = -\frac{c\,n\,\partial_\theta\hat\theta}{1-n\hat\theta} + \ln(1-n\hat\theta)\,\partial_\theta c .
+\end{aligned}}
+\end{equation}
+For $\theta = \theta_v$ without a reaction $\partial\Ec = n_0\kB$ and
+$\partial\hat\theta = \kB/\Ec - n_0\kB^2\theta_v/\Ec^2$.  $\sum\partial_\theta p_n = 0$: this is the weak derivative, a signed
+measure on the levels.  $B$ is the term from levels that open.
+
+\paragraph{The boundary term.}  Level $N$ opens at $\Ec = N\kB\theta_v$ with weight $\propto(1-N\hat\theta)^c$:
+\begin{equation}
+\label{eq:opening}
+\boxed{\;c>0:\ B = 0;\qquad
+c = 0:\ B = -\sum_N\rho(E_N)\,\big[\Psi\big]_{E_N^-}^{E_N^+}\,\partial_\theta(E_N\text{ in }E_t)\neq0\;}
+\end{equation}
+after integration over the pair energy with density $\rho$.  $c = \frac32-\omega$ without reaction and
+$c\ge\frac32-\bar\omega$ in disposal, so $B = 0$ for every VSS gas with $\omega<\frac32$.  The derivative is
+nevertheless singular, $(1-N\hat\theta)^{c-1}$, integrable, with finite single-pair variance iff
+$c>\frac12$, that is $\omega<1$ (all air species).  $B$ does not vanish for (i) $c = 0$; (ii) any other
+decision made at a sharp energy, notably the TCE threshold when $E$ includes $n\kB\theta_v$
+(\code{partial\_energy no}): use~\eqref{eq:ramp} with $\partial_{\theta_v}S = \kB\sum n$.
+
+\disc Sum over levels explicitly ($N\sim\Ec/\kB\theta_v$, 10--40 in air) with
+\code{energy.level\_log\_probabilities}, or, to save queries, sample one positive and one negative level from
+$\partial_\theta p = \kappa(p^+-p^-)$ with common later uniforms.  Never differentiate an
+inverse-CDF draw of $n$ pathwise: it returns 0 for the first part of~\eqref{eq:weak}.  With several modes use
+\eqref{eq:lb-chain}, one mode summed at a time.  In SPARTA's
+\code{partial\_energy no}, $z$ uses \code{int(evib/(k theta))}, which rounding can put one level low;
+use the stored level.
+
+\paragraph{Reacting disposal.}  $\Ec = E_t + \sum n_0\kB\theta_v + Q$; the rotational draws are pathwise or
+scored; $c_m$ depends on $\theta_v$ and $\Ec$ through $\zeta(T_c)$, giving the $\partial_\theta c$ part of
+$\ell_n$.  $B = 0$ as above.
+
+\checked{Non-reacting, quadrature over $E_t$ with a polynomial $G$, ratio of~\eqref{eq:weak} without $B$ to FD:
+$\omega = 0.74$: $1.000000$; $0.98$: $1.000000$; $1.2$: $0.999998$; $\omega = \frac32$ ($c = 0$): $0.3217$, and
+$1.000000$ with $B$ of~\eqref{eq:opening}.  Reacting disposal (diatom with rotation and one discrete mode, plus
+an atom; $\zeta(T_c)$ differentiated): $\partial_{\theta_v}$ $1.0006, 1.0007, 0.9995$ and
+$\partial_Q$ $0.99999, 1.00002, 1.00005$ against FD of three step sizes; the spread of the first is
+the FD's (it steps over level openings on a finite grid).}
+
+% =======================================================================================
+\section{Sources}
+\label{sec:sources}
+
+Every species has its own count at face $f$, with $\chi_s$ the mole fraction,
+\begin{equation}
+\bar N_{f,s} = n_f\,\chi_s\,v_{s}F(s_{f,s})\,A_f\,\Delta t/\Fn,\qquad v_s = \sqrt{2\kB T/m_s},
+\end{equation}
+and birth law $b_{f,s}(v)\,g_s(\varepsilon)$.  With $\bar\lambda_{f,s}$ the mean value of a birth of species $s$
+(births that escape count as 0), EA~(4.5) becomes
+\begin{equation}
+\label{eq:source}
+\boxed{\;\partial_\theta J = \sum_{k,f,s}\Big[\partial_\theta\bar N_{f,s}\,\bar\lambda_{f,s}
+ + \sum_{b\in\mathcal B_{k,f,s}}\lambda^m_b\;\partial_\theta\log\big(b_{f,s}\,g_s\big)(v_b,\varepsilon_b)\Big]\;}
+\end{equation}
+Internal scores (\code{energy.log\_internal\_density}): smooth
+$\partial_T\log g = (e/\kB T - \zeta/2)/T$; levels $p_n\propto e^{-n\theta_v/T}$,
+$\partial_T\log p_n = \theta_v(n-\bar n)/T^2$ and $\partial_{\theta_v}\log p_n = -(n-\bar n)/T$.
+The mass of a species enters both $\bar N$ and $b$.
+
+\paragraph{Composition.}  Let $G_s = \partial J/\partial\chi_s = \sum_{k,f}(\bar N_{f,s}/\chi_s)\,\bar\lambda_{f,s}$
+at fixed $n$, all $\chi$ independent.  With the sum constraint, parametrise by unnormalised amounts
+$\chi_s = c_s/\sum c$:
+\begin{equation}
+\label{eq:composition}
+\boxed{\;\text{free: } G_s;\qquad
+\text{constrained: } \frac{\partial J}{\partial c_s} = \frac{1}{\sum c}\Big(G_s - \sum_l\chi_lG_l\Big);\qquad
+\text{swap } l\to s:\ G_s - G_l\;}
+\end{equation}
+Report which one.  At fixed mass density or pressure instead of $n$, chain $n(\chi)$ as well.
+
+\paragraph{Absent species.}  At $\chi_s = 0$, $G_s$ is finite and generally not zero, but there are no
+births to average:
+\begin{equation}
+\label{eq:ghost}
+\boxed{\;G_s = \sum_{k,f}\frac{n_fv_sFA_f\Delta t}{\Fn}\;\E_{(v,\varepsilon)\sim b_{f,s}g_s}\big[\lambda_s(x_f+\xi v,\,v,\varepsilon)\big]\;}
+\end{equation}
+The ghost births are easy to draw; $\lambda_s$ is the difficulty, because a species with no particles has
+no carried values and no fit.  Ways to get it: a reference (section~\ref{sec:a1}, R); a pilot run with
+the species at a small $\chi_s$ (one-sided, $O(\chi_s)$ bias); or a \emph{test particle} flown through the
+recorded flow, colliding with recorded partners $j$ that are not changed, scoring
+\begin{equation}
+\label{eq:testparticle}
+\lambda_s(z) = \E\Big[\sum\text{own rewards} + \sum_{\text{collisions}}\big(\Lam(z_j') - \Lam(z_j)\big) + \text{product values}\Big],
+\end{equation}
+which follows from iterating~\eqref{eq:adjoint} along the test trajectory and needs only majority
+fields.
+
+\paragraph{Initial composition.}  \eqref{eq:source}--\eqref{eq:ghost} with $\lambda_0$ and the initial count
+$n\chi_sV/\Fn$ in place of $\bar N$ (extends \code{initial\_score} in
+\code{examples/ensemble\_inlet\_shock.py}).
+
+% =======================================================================================
+\section{Walls}
+\label{sec:walls}
+
+\subsection{Probabilistic reactions}
+
+A hit of species $s$ at a wall with reactions $r$ (probability $p_{r}$, product list $\Pi_r$ of 0, 1 or 2 species,
+heat $Q_r$) and non-reacting probability $p_0 = 1-\sum p_r$:
+\begin{equation}
+\label{eq:wall}
+\boxed{\;\lambda(x_w,z^{\mathrm{in}}) = \sum_{r\ge0}p_r\,\Omega_r,\qquad
+\Omega_r = \E_r\Big[\rho_r + \sum_{p\in\Pi_r}\lambda(x_w,z_p^{\mathrm{out}})\Big]\;}
+\end{equation}
+$\rho_r$ the hit's reward.  An empty $\Pi_r$ contributes $\rho_r$ only.
+\disc \emph{Move pull-back.}  $\mu_i = \sum_{p}\lambda^m_{p} + \sum\rho$ over the slots descended from $i$
+in the move: identity for one product, a sum over two slots for a dissociation, the
+reward alone for a loss.  The second product must record its parent; it is not a birth
+(\code{born\_face} $\ge0$ would zero it).  Extends \code{\_move\_pullback}.
+
+\paragraph{Parameters.}
+\begin{equation}
+\label{eq:wall-prob}
+\boxed{\;\partial_{p_r}J = \sum_{\text{hits}}\Big[\frac{\ind_r}{p_r} - \frac{\ind_0}{p_0}\Big]\Omega^{\mathrm{real}}
+ \quad\text{or}\quad \sum_{\text{hits}}\big[\Omega_r - \Omega_0\big]\;}
+\end{equation}
+The first (realised, no fields) fails at $p_r = 0$ and is noisy as $p_r\to0$ or $p_0\to 0$; the second
+evaluates both branches with \code{surface.react/reemit} and \code{\_wall\_increment}-type field queries.
+$T_w$, wall speed and accommodation: the score EA~(4.3) \emph{per product with its own mass}
+$m_p$, and the internal scores of section~\ref{sec:sources} at $T_w$ on the diffuse branch only.
+
+\paragraph{Energy tally.}  With SPARTA's sign,
+\begin{equation}
+\label{eq:tally}
+\rho^E = -\frac{\Fn}{W\Delta tA}\Big[\tfrac12\sum_pm_p|v_p|^2 - \tfrac12m|v|^2 + \sum_pe_p - e - Q_r\Big],
+\qquad \boxed{\;\partial_{Q_r}J = \sum_{\text{hits}}\frac{\Fn}{W\Delta tA}\,\ind_r\;}
+\end{equation}
+for an objective equal to the incoming heat flux: $Q_r$ is a direct reward derivative and does not touch
+$\lambda$, because re-emission is at $T_w$ whatever the heat.
+
+\subsection{The sticking wall}
+
+A particle sticks with probability $\sigma$ and leaves in each step with $p_d = 1-e^{-\Delta t/\tau}$.  The stuck
+state is one more discrete state with value $\lambda^{\mathrm{st}}$:
+\begin{equation}
+\label{eq:stick}
+\boxed{\;\lambda^{\mathrm{st}}_k(e,s) = p_d\,\E[\lambda^m_k(\text{re-emitted})] + (1-p_d)\,\lambda^{\mathrm{st}}_{k+1}(e,s),\qquad
+\Omega_{\mathrm{stick}} = \rho + \lambda^{\mathrm{st}}\;}
+\end{equation}
+carried on the slot while it is stuck.  $\partial_\sigma$ is~\eqref{eq:wall-prob}.  For $\tau$, per stuck particle and step,
+\begin{equation}
+\partial_\tau\log p_d = -\frac{\Delta t}{\tau^2}\,\frac{e^{-\Delta t/\tau}}{p_d}\ \text{(leaves)},\qquad
+\partial_\tau\log(1-p_d) = \frac{\Delta t}{\tau^2}\ \text{(stays)},
+\end{equation}
+weighted by the value after the decision.  Adsorbed particles do not interact, so this is exact;
+no mean-field error.  $\tau$ is a clean test of history: a steady objective has $\partial_\tau J = 0$ and the population
+derivative is $\partial_\tau(\sigma\,\mathrm{flux}\,A\,\tau)$.
+
+\subsection{Adsorption with coverage}
+\label{sec:adsorb}
+
+Element $e$ holds counts $n_{e,s}$, in SPARTA integers.  Gas--surface probabilities use the counts
+of the last sync, $\theta_e = \min(1, \kappa_e\sum_sn_{e,s})$, $\kappa_e = \Fn/(A_e\,c_{\max})$; changes accumulate in
+$\delta n$ and are folded in every $N_{\mathrm{sync}}$ steps, clamped at 0; surface reactions (PS) run there.
+Define $\Lam^m_{e,s} = \partial J/\partial n^m_{e,s}$, the value of one adsorbed particle at sync $m$, on the smooth
+extension of the rate formulas to real $n$.
+
+\emph{Hits.}  $\Omega_r = \E[\rho_r + \sum_{\text{gas}}\lambda + \sum_s\Delta n_{r,s}\Lam^{m+1}_{e,s}]$.  An adsorbed particle carries
+$\Lam^{m+1}_{e,s}$ back, not 0.
+
+\emph{Renormalisation.}  With raw probabilities $\hat p_r$ and $\Sigma = \sum\hat p$, $p_r = \hat p_r/\max(1,\Sigma)$: the derivative is the
+\code{normalised} rule of~\eqref{eq:rules}.  All reactions change when one coverage does.
+
+\emph{Sync.}  Between syncs the counts act only through the probabilities, so
+\begin{equation}
+\label{eq:coverage}
+\boxed{\;\Lam^m_{e,s} = \Lam^{m+1}_{e,s} + \sum_{\text{hits of }e\text{ in }[m,m+1)}\ \sum_{r\ge0}\frac{\partial p_r}{\partial n_{e,s}}\,\Omega_r
+ \;+\; \Lam^{\mathrm{PS}}_{e,s}\;}
+\end{equation}
+\disc $\sum_{\text{hits}}(\partial_{n}\log p_{r^{\mathrm{real}}})\,\Omega^{\mathrm{real}}$, or the branch sum with fields.  A baseline
+$\sum_rp_r\Omega_r$ is free because $\sum_r\partial p_r = 0$.  Where the clamp was active the realised map is constant, so
+the incoming $\Lam$ is multiplied by 0 for that species.
+
+\emph{Derivatives.}  $\partial_n(\hat p) = \hat p\,[\,\gamma_{r,s}/n_s - c_r\,\kappa_e/(1-\theta)\,]$ for
+$\hat p = k(1-\theta)^{c_r}\prod(\kappa n_s)^{\gamma_{r,s}}$; Kisliuk, ER and CI by JVP.  At $\theta = 1$ or $n_s = 0$ use the
+products, not the logarithm.
+
+\emph{PS clocks.}  Reaction $r$ of element $e$ has rate $\nu_r = k_r\kappa^{\sum\gamma-1}\prod n^{\gamma}$ and a clock:
+$y = \nu\tau$ gains $\nu N_{\mathrm{sync}}\Delta t$ per sync and loses an $\mathrm{Exp}(1)$ per event while $y\ge1$.  Each event thus removes 1 on
+average, and the number of events over a horizon $H$ is $\nu H + O(1)$.  Hence, to that order,
+\begin{equation}
+\label{eq:ps}
+\boxed{\;\Lam^{\mathrm{PS}}_{e,s} = N_{\mathrm{sync}}\Delta t\sum_r\frac{\partial\nu_r}{\partial n_{e,s}}\,
+\Big(\E\Big[\sum_{\text{desorbed}}\lambda\Big] + \sum_l\Delta n_{r,l}\Lam^{m+1}_{e,l}\Big)\;}
+\end{equation}
+and $\partial J/\partial k_r$ is the same with $\partial\nu_r/\partial k_r$.  The clock's memory (its residual scales with $\nu$ at
+fixed $\tau$) and the choice of events by $\lfloor\nu\tau\rfloor$ are neglected.
+\checked{One clock at constant $\nu$, 4000 copies, 2000 syncs, $\nu N_{\mathrm{sync}}\Delta t = 0.05, 0.5, 3$: events over
+$\nu H$ $= 0.9996, 0.9992, 1.0001$.}
+
+\emph{Mean-field error.}  (i) $\Lam$ is a derivative where the exact object is a difference,
+$V(n+1)-V(n) = V' + \frac12V''+\dots$: relative $O(1/n_{\max})$, $n_{\max} = 1/\kappa_e$.  Evaluated along the realised path, the
+fluctuations of $n$ themselves cause no further error.  (ii) The PS clocks: relative $O(1/\text{events})$ per element.
+\begin{conj}
+Both are below the sampling error for $n_{\max}\gtrsim100$ per element.
+\end{conj}
+\emph{Element area.}  $\kappa_e\propto1/A_e$ at fixed counts, so the shape gradient gains
+\begin{equation}
+\label{eq:area}
+\boxed{\;\partial_{A_e}J\big|_n = -\frac{\kappa_e}{A_e}\Big[\sum_{\text{hits}}\sum_r\partial_{\kappa}p_r\,\Omega_r + \sum_{\text{syncs}}N_{\mathrm{sync}}\Delta t\sum_r\partial_\kappa\nu_r\,(\cdots)\Big]\;}
+\end{equation}
+with $(\cdots)$ the bracket of~\eqref{eq:ps}; and when an initial coverage (not count) is
+prescribed, $\sum_s\Lam^0_{e,s}\,n_{e,s}/A_e$.
+
+% =======================================================================================
+\section{Shape}
+\label{sec:shape}
+
+The seven terms of SD survive.  What changes in each:
+\begin{enumerate}
+\item \textbf{Pathwise.}  The sum runs over products: each has its own $\partial_\theta x_p$ (they share the hit point and time, not the
+  velocity) and its own $\nabla\Lam_{s_p}$.  Internal energies do not depend on $\theta$, so no $\partial_e\lambda$ appears.  The
+  along-flight identity holds per species with $\Lstar$ of~\eqref{eq:adjoint},
+  including the reacting and third-body parts of $c_{k,i}$: \code{Backward.collision} must contain them.
+\item \textbf{Tally.}  Product masses; the chemical part $Q_r$ of~\eqref{eq:tally} does not depend on $\theta$ at
+  a fixed hit.
+\item \textbf{Diffuse normal.}  \code{normal\_score} per product with $m_p$, weight $\lambda(z_p) $ plus its
+  later rewards.
+\item \textbf{Silhouette.}  $V_{\mathrm{hit}} = \sum_rp_r\Omega_r$.  On a reacting wall, even one that is otherwise specular,
+  $V_{\mathrm{hit}}\not\to V_{\mathrm{miss}}$ at grazing incidence, since the species changes there too: the term
+  that main omits for specular bodies must be switched on.
+\item \textbf{Window edges.}  The rewards include $\rho^E$ with $Q_r$.
+\item \textbf{Order.}  A hit slipping into the next step collides as the incoming particle instead of as its
+  products:
+\begin{equation}
+\label{eq:order}
+\boxed{\;J_c = c(x_w,z^{\mathrm{in}}) - \sum_{p\in\Pi_r}c(x_w,z_p^{\mathrm{out}}),\qquad c = \Delta t\,\Lstar\lambda\;}
+\end{equation}
+  A loss leaves the first term alone; a dissociation subtracts two.  $c$ needs a field per species.  The slipped hit draws its
+  reaction anew in the next step, from the same law, so the reaction contributes no jump in expectation (\code{order\_jump},
+  \code{order\_jump\_wall}, \code{wall\_value}, \code{\_wall\_increment}).
+\item \textbf{Cut-cell volume.}  Pair events scale as $1/V_c$, triple events as $1/V_c^2$:
+\begin{equation}
+\label{eq:volume}
+\boxed{\;\frac{\dd J}{\dd\theta}\Big|_V = -\sum_{k,c}\frac{\partial_\theta V_c}{V_c}\big(C^{(2)}_{k,c} + 2\,C^{(3)}_{k,c}\big)\;}
+\end{equation}
+  $C^{(2)}$ sums $\frac12w\Phi$ without recombination; $C^{(3)}$ sums $\frac12w\,p_\rec\Delta_\rec$ over reactant pairs only (adding
+  \eqref{eq:thirdbody} would count each triple again).  Half the sum of $c_{k,i}$ is therefore no longer right:
+  \code{Backward.cell\_collision} needs two columns, and \code{volume\_weights} the factor 2.  When the boosted
+  probability is clipped, $\partial\log p^{\mathrm{eff}}/\partial\log n<1$ replaces the extra factor.
+\end{enumerate}
+\textbf{Membership.}  \code{departure\_weight} and \code{arrival\_gate} remove or add a particle to a
+cell: \eqref{eq:thirdbody} joins the lost value, and a dissociating hit moves two.
+\textbf{Coverage:} \eqref{eq:area}.  \textbf{Timing} of a stuck particle: its slip delays the residence clock by one step,
+$\lambda^{\mathrm{st}}_{k+1}-\lambda^{\mathrm{st}}_k$ in place of~\eqref{eq:order}'s product term.
+
+\checked{The 0-D model of section~\ref{sec:operator}: FD $\dd J/\dd V = 0.48379044$; \eqref{eq:volume}
+$0.48379044$; with weight 1 instead of 2 on $C^{(3)}$, $-0.179$.}
+
+% =======================================================================================
+\section{Formulations for scarce species}
+\label{sec:a1}
+
+A radical has too few particles for a cell fit.  The candidates: \textbf{F}, per-species fits; \textbf{H}, the
+radical's own history; \textbf{R}, a reference plus a low-order fit of the residual; \textbf{H+R}.
+Notation: $\nu$ collisions per particle and time, $x$ the radical fraction, $p$ fit columns, $n$ nodes,
+$\varsigma^2$ the variance of the carried values' error.
+
+\subsection{Why the sequential pull-back is unstable}
+
+EA~(3.4) maps the errors of a colliding pair as $e_i, e_j\mapsto e_i + e_j - g$, with $g$ the ghost's error.  For uncorrelated errors
+\begin{equation}
+\label{eq:growth}
+\boxed{\;\varsigma^2\mapsto2\varsigma^2 + \operatorname{var}g\ \text{ per collision}\quad\Rightarrow\quad
+\varsigma^2(\tau)\sim\varsigma_0^2\,e^{\nu\tau}\;}
+\end{equation}
+The sum of two \emph{carried} values is the cause, not the fit.
+
+\subsection{H: own history, partner from the field}
+
+For a radical $i$ with a majority partner $j$, taking $\lambda_i$ after the event from the carried value,
+\begin{equation}
+\label{eq:H}
+\boxed{\;\lambda_i(\text{before}) = \lambda_i(\text{after}) + \Lam(z_j') - \Lam(z_j)\;}
+\end{equation}
+In a reaction the sum of the carried values of its products replaces $\lambda_i(\text{after})$.
+\emph{Unbiased} given $\Lam$: averaged over the partner and the outcome, it is the exact one-event
+value of~\eqref{eq:adjoint}.
+\emph{Variance.}  The error is added, never multiplied:
+\begin{equation}
+\label{eq:Hvar}
+\varsigma^2(\tau) \le \varsigma^2_{\text{path}} + O\big(\nu\tau\operatorname{var}_\Lam\big)
+\quad\text{(independent field errors; }O((\nu\tau)^2)\text{ if fully correlated)},
+\end{equation}
+$\varsigma^2_{\text{path}}$ the variance of the radical's own future, which is bounded for a mixing gas.  So the
+plan's hypothesis holds, under these conditions:
+\begin{itemize}
+\item \textbf{The partner's values come from the field.}  Radical--radical events have no such field; with carried
+  partner values they obey~\eqref{eq:growth} at the rate $x\nu$, so the growth is $e^{x\nu\tau}$, harmless while
+  $x\nu\tau\lesssim1$.
+\item \textbf{The majority's fields are themselves stable}, that is virtual.
+\item \textbf{Branching} ($1\to2$ radicals, rate $\kappa$) sums two carried values, but the mean grows as fast: for a
+  Yule process the relative variance of the number of descendants is $1-e^{-\kappa\tau}\le1$.  The absolute noise
+  grows; the relative noise saturates.
+\item \textbf{H gives values only at the radical's realised states.}  The majority's increment needs $\lambda_{\mathrm{rad}}$ at product
+  states; so do $p_r$-differences and ghost births.  Hence H+R, not H alone.
+\end{itemize}
+
+\subsection{Why the radical's own realised value cannot be the ghost}
+
+Take the majority particle $j$ of the same event.  Its increment is
+$\Lam(z_j') + \lambda_i(\text{after}) - \lambda_i^{\text{ghost}} - \Lam(z_j)$, with the ghost meant to be $\lambda_{\mathrm{rad}}(z_i)$, the
+expectation before the outcome is known.  Substituting the realised~\eqref{eq:H} for it:
+\begin{equation}
+\label{eq:own}
+\boxed{\;\Lam(z_j') + \lambda_i(\text{after}) - \big[\lambda_i(\text{after}) + \Lam(z_j') - \Lam(z_j)\big] - \Lam(z_j) \equiv 0\;}
+\end{equation}
+identically, for every event.  All influence of the radical on the majority, and every parameter bracket
+of the event ($\Phi$, $D_r$), is lost: the bias is $-100\,\%$, not a noise problem.  The own value was computed from this
+event's outcome.  \emph{A ghost must be independent of the outcome given the state before the event.}
+
+\paragraph{Consequence for the plan.}  Its correction of the reference, ``R on virtual events plus
+$(\text{carried}-\text{R})$ on realised ones'', is valid for the \emph{after} values only:
+\begin{equation}
+\label{eq:cv}
+\Lam_j\text{-increment} = \underbrace{\sum_{\text{virtual}}w\,\Phi^{R}}_{\text{all four values from R}}
+ + \sum_{\text{realised}}\big[\lambda_i(\text{after}) - R(z_i')\big].
+\end{equation}
+This removes the bias of $R$ after the event; the bias of $R$ \emph{before} it, $-(\lambda-R)(z_i)$, stays and cannot
+be removed with the same particle.  Correcting one side alone can be worse than neither, because in
+$\Phi^R$ an offset in $R$ cancels between the two.  Use~\eqref{eq:cv} only with
+the before value corrected by \emph{another} radical's carried value (or another seed's).
+
+\subsection{F and R}
+
+A least-squares field has error $\text{bias} = (1-\mathcal P)(\lambda-R)$, $\mathcal P$ the projection on the $p$ columns, and variance
+$\approx\varsigma^2p/n$.  F is $R = 0$: with 5 radicals only the cell mean is possible, so all of $\lambda$'s velocity dependence is
+bias.  R moves the structure into the reference and leaves $p = 1$.  An error of the reference's \emph{offset} is corrected by the mean;
+an error of its \emph{shape} is not.
+
+\subsection{Test in a linear model}
+
+Two-species Kac gas: scalar velocities, unit temperature, pairs rotated by a uniform angle, 200 majority and 6
+radical particles in one cell, $x = 0.029$.  Rewards in Hermite polynomials give the exact $\lambda$ as a
+$2\times2$ system per degree.  The majority field is a quartic fit; 40 seeds; ``R'' uses the exact radical
+value as reference, or one whose $H_2$ and $H_4$ coefficients are 30\,\% too small, plus a fitted offset; in seq, own and H
+the radical ghosts come from that reference without the offset, so their noise is isolated.  Root-mean-square error of
+the carried values, and the radical's bias projected on $H_2$:
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\hline
+& \multicolumn{3}{c}{majority rms, $\nu\tau$} & \multicolumn{3}{c}{radical rms, $\nu\tau$} & $H_2$ bias\\
+formulation & 1 & 4 & 8 & 1 & 4 & 8 & at 8\\
+\hline
+sequential & 0.50 & 2.25 & 16.2 & 0.66 & 2.6 & 15.4 & $+0.7\pm1.2$\\
+own history, all species & 0.36 & 0.51 & 0.57 & 0.60 & 0.74 & 0.90 & $-0.04\pm0.09$\\
+H (majority virtual) & 0.029 & 0.043 & 0.047 & 0.61 & 0.59 & 0.60 & $-0.05\pm0.06$\\
+H, reference 30\,\% off & 0.030 & 0.045 & 0.054 & 0.61 & 0.59 & 0.61 & $-0.08\pm0.06$\\
+F (cell mean) & 0.034 & 0.070 & 0.102 & 0.86 & 1.7 & 2.2 & $-0.42\pm0.17$\\
+R, exact reference & 0.029 & 0.043 & 0.047 & 0.04 & 0.07 & 0.10 & $-0.02\pm0.02$\\
+R, reference 30\,\% off & 0.030 & 0.045 & 0.054 & 0.25 & 0.51 & 0.63 & $-0.15\pm0.06$\\
+\hline
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item Sequential: the majority rms grows by $7.2$ from $\nu\tau = 4$ to 8; \eqref{eq:growth} predicts $e^2 = 7.4$.
+\item H: the radical noise is flat at $0.60$ over 8 collision times.  \textbf{The hypothesis holds.}
+\item Own history with field partners is stable for \emph{all} species, at $12\times$ the majority noise of the virtual form.
+  It is the linearised form EA~(3.5) with refits after every event.
+\item F is the worst stable choice for the radical; its noise still grows, and it has a bias of 2.5 standard errors in $H_2$.
+\item R beats H by $6\times$ in noise with a perfect reference and only equals it with a reference 30\,\% off,
+  while adding bias.  The majority hardly notices the reference error at $x = 3\,\%$.
+\end{itemize}
+\emph{Limits of the test:} one cell, no transport, no reactions, equilibrium, and radicals that influence the
+majority only at $x = 3\,\%$.  It does not show how accurate a real reference is.
+
+\textbf{Recommendation:} majority virtual; radicals H for their own values; R wherever another
+particle needs a radical's value.  Judge on gradients against FD, not on fit error.
+
+% =======================================================================================
+\section{Term, code, test}
+\label{sec:table}
+
+``new'' marks planned functions.  FD = finite differences with common random numbers.  Discrete choices jump under
+CRN, so FD needs steps large enough to flip many events, or independent seeds.
+
+\begin{center}
+\footnotesize
+\sloppy\begin{tabular}{@{}p{3.3cm}p{5.6cm}p{5.8cm}@{}}
+\hline
+term & extends & isolating test\\
+\hline
+$\Phi$, $2\to2$, $2\to3$ \eqref{eq:virtual} & \code{ensemble\_device.\_pair\_kernel}, \code{\_partner\_pass}; \code{tce.*}, \code{energy.*}, \code{collide.scatter\_*} & invariants \eqref{eq:invariant} give 0, one reaction pair; 0-D FD of $N_s(t)$ on initial counts\\
+third body \eqref{eq:thirdbody} & new pass beside \code{\_partner\_pass} & 0-D recombination only, against the rate equation; dropping it gave $+25\,\%$\\
+species boundary move \eqref{eq:boundary} & \code{\_boundary\_move}, \code{staged\_velocities} & replay of staged states; $S = 2,4,8$ trend\\
+$A$, $b$ & \code{pair\_score} $\to$ JVP of \code{tce.probabilities} & 0-D: $\partial\ln k = 1/A$, $\ln T$, atom + molecule, unclipped\\
+$d$, $\omega$, $T_{\mathrm{ref}}$ \eqref{eq:diam} & same & unclipped 0-D isothermal reactor: $\partial_dJ = 0$; clipped NO+O: 1.7--1.9\\
+clipping, both rules \eqref{eq:rules} & \code{tce.selection\_probabilities} & unit FD across $C = 1$\\
+threshold \eqref{eq:ramp} & \code{tce.probabilities} (\code{custom\_jvp}), \code{tce.threshold} & $\partial\ln k/\partial\Ea = -1/\kB T$ for $a = 1.5, 0, -0.1$; $\delta$ scan\\
+$\alpha$ \eqref{eq:alpha} & \code{collide.scatter\_two} score & score against pathwise; viscosity (Couette)\\
+relaxation numbers \eqref{eq:relax} & \code{energy.exchange\_scored}, forced branch & 0-D $T_r$--$T_t$ relaxation: analytic rate\\
+heat, energy shell \eqref{eq:lb-energy} & \code{energy.dispose} JVP with $\nabla\Lam$ & adiabatic 0-D reactor, final $T$ on $Q$\\
+$\theta_v$ \eqref{eq:weak} & \code{energy.level\_log\_probabilities} & equilibrium $e_v(T;\theta_v)$; section~\ref{sec:levels} quadrature\\
+composition \eqref{eq:composition}, \eqref{eq:ghost} & \code{inflow.target\_count}, \code{source\_score}, \code{source\_intensity} & inert free-molecular channel: $J$ linear in $\chi_s$, incl.\ $\chi_s = 0$\\
+initial composition & \code{initial\_score} & 0-D FD\\
+wall products \eqref{eq:wall} & \code{\_move\_pullback}, \code{wall\_adjoint.\_bounce}, \code{\_hit\_rows}, \code{\_reemission} & free-molecular catalytic plate, 0/1/2 products, analytic flux\\
+wall probability \eqref{eq:wall-prob} & \code{log\_wall\_kernel}; \code{surface.react} & same plate; both forms agree\\
+wall heat \eqref{eq:tally} & \code{\_surface\_tally}, \code{\_hit\_heat} & $\partial_{Q_r}J$ = reaction count, exact per seed\\
+sticking \eqref{eq:stick} & \code{surface.sticks}, \code{release} & population $\sigma\cdot$flux$\cdot A\tau$; steady drag: $\partial_\tau = 0$\\
+coverage \eqref{eq:coverage}, \eqref{eq:ps} & new \code{chem/coverage\_adjoint.py} & Langmuir isotherm: analytic $\partial\theta/\partial k$; $n_{\max}$ scan for the $O(1/n_{\max})$ error\\
+element area \eqref{eq:area} & \code{shape.gradient} + coverage & scale an element at fixed counts\\
+order jump \eqref{eq:order} & \code{shape.order\_jump}, \code{order\_jump\_wall}, \code{wall\_value} & planar wall oracle with loss, exchange, dissociation\\
+silhouette & \code{shape.silhouette\_cotangent}, \code{silhouette\_geometry} & free-molecular reacting specular cylinder\\
+volume \eqref{eq:volume} & \code{Backward.cell\_collision} (2 columns), \code{shape.volume\_weights} & 0-D FD on $V$; weight 1 gave the wrong sign\\
+H, R \eqref{eq:H} & new \code{chem/fields.py}; \code{\_ResidualField}, \code{\_slot\_events} & Kac model above; then \code{tests/test\_adjoint\_oracle.py} with a trace species\\
+\hline
+\end{tabular}
+\end{center}
+
+\section{Open questions}
+\begin{enumerate}
+\item How accurate is any available reference for a radical, in gradient terms?  The model gives the break-even
+  only: about 30\,\% shape error at 6 radicals per cell.
+\item Slopes of the cell fit in~\eqref{eq:lb-energy} at product energies far above the nodes: extrapolation,
+  the failure the leverage guard addresses for values.
+\item The band $\delta$ of~\eqref{eq:ramp} in a real flow, where few virtual pairs reach the threshold.
+\item The conjectures of sections~\ref{sec:discrete} and~\ref{sec:adsorb}.
+\item Radical--radical recombination (the termination steps of H$_2$/O$_2$): neither H nor F is
+  good when $x\nu\tau$ is not small.
+\end{enumerate}
+\end{document}

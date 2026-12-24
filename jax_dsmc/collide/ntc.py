@@ -17,6 +17,7 @@ measurement rather than by reading a reference code:
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 from typing import NamedTuple
 
@@ -97,6 +98,44 @@ def vremax_init(temp0, omega, tref, mr, prefactor, n_cells, g_groups, k_ev=K_EV,
     """
     sigma = thermal_majorant(temp0, omega, tref, mr, prefactor, k_ev, f_up)
     return jnp.broadcast_to(jnp.reshape(sigma, (n_cells, 1, 1)), (n_cells, g_groups, g_groups))
+
+
+def species_counts(species, table, n_species):
+    """``i32[C, S]`` live particles of each species in each cell."""
+    cells = table.counts.shape[0]
+    # a dead slot carries the sentinel cell C: its row is cut off
+    key = table.cell * n_species + species
+    n = jax.ops.segment_sum(jnp.ones_like(species), key, num_segments=(cells + 1) * n_species)
+    return n.reshape(cells + 1, n_species)[:cells]
+
+
+def mixture_majorant(species, table, sp, temp):
+    """:func:`thermal_majorant` of a mixture: the largest over the species pairs that can
+    collide in the cell (over every pair where none can), ``f64[C]``.
+
+    One collision group: a single majorant covers all pairs, as in SPARTA.  A pair is
+    counted only where its species are present, so a species that is absent from a cell
+    does not inflate its attempts."""
+    n_species = sp.mass.shape[0]
+    i, j = np.triu_indices(n_species)
+    n = species_counts(species, table, n_species)
+    present = (n[:, i] > 0) & (n[:, j] > (i == j))
+    bound = thermal_majorant(
+        temp[:, None], sp.omega[i, j], sp.tref[i, j], sp.mr[i, j], sp.prefactor[i, j]
+    )
+    largest = jnp.max(jnp.where(present, bound, 0.0), axis=1)
+    return jnp.where(jnp.any(present, axis=1), largest, jnp.max(bound, axis=1))
+
+
+def mixture_vremax_init(temp, fraction, sp, n_cells):
+    """:func:`vremax_init` of a mixture at temperature ``temp``: the largest thermal majorant
+    over the pairs of species with a nonzero ``fraction`` (``None``: every pair).  The carried
+    majorant never decays, so an absent species must not enter its seed."""
+    i, j = np.triu_indices(sp.mass.shape[0])
+    bound = thermal_majorant(temp, sp.omega[i, j], sp.tref[i, j], sp.mr[i, j], sp.prefactor[i, j])
+    if fraction is not None:
+        bound = jnp.where((fraction[i] > 0) & (fraction[j] > 0), bound, 0.0)
+    return jnp.full((n_cells, 1, 1), jnp.max(bound))
 
 
 def remainder_count(mean, remainder):
@@ -296,6 +335,9 @@ class PairRecord(NamedTuple):
     vj: jax.Array
     vi_post: jax.Array
     vj_post: jax.Array
+    isp: jax.Array | None = None
+    """``i32`` species of ``pi`` / ``pj`` at the attempt; ``None`` with one species."""
+    jsp: jax.Array | None = None
 
 
 class CompactPairs(NamedTuple):
@@ -321,6 +363,8 @@ class CompactPairs(NamedTuple):
     vi_post: jax.Array
     vj_post: jax.Array
     lost: jax.Array
+    isp: jax.Array | None = None
+    jsp: jax.Array | None = None
 
 
 def pair_capacity(n_part: int) -> int:
@@ -360,6 +404,8 @@ def compact_pairs(pairs: PairRecord, n_part: int, capacity: int) -> CompactPairs
         vi_post=put(pairs.vi_post, fill=0.0, dtype=jnp.float64),
         vj_post=put(pairs.vj_post, fill=0.0, dtype=jnp.float64),
         lost=jnp.sum(take, dtype=jnp.int32) - jnp.sum(fits, dtype=jnp.int32),
+        isp=None if pairs.isp is None else put(pairs.isp, fill=0, dtype=jnp.int32),
+        jsp=None if pairs.jsp is None else put(pairs.jsp, fill=0, dtype=jnp.int32),
     )
 
 
@@ -453,7 +499,7 @@ def step_v_post(rec_k):
     return post_collision_velocities(rec_k.v, rec_k.pairs)
 
 
-def _slot(carry, xs, n, table, sigma, isp, jsp, sp, n_part, score_mode="paper"):
+def _slot(carry, xs, n, table, sigma, species, sp, n_part, score_mode="paper", capture=False):
     """One attempt slot, vectorised across all cells.  Body of the section-8.4 scan.
 
     **Draws nothing.**  Every random number it needs arrives through ``xs``, drawn
@@ -467,6 +513,8 @@ def _slot(carry, xs, n, table, sigma, isp, jsp, sp, n_part, score_mode="paper"):
     Module-level and bound with ``functools.partial`` rather than nested, per
     decision 14: the captured state is explicit and the body is independently
     testable.
+
+    ``species``: ``i32[N]``, or ``None`` with one species (static table lookups).
     """
     v, logh, qmax, nviol, margin, chk = carry
     a, u_i, u_r, u_acc, u_chi, u_eps = xs
@@ -478,12 +526,22 @@ def _slot(carry, xs, n, table, sigma, isp, jsp, sp, n_part, score_mode="paper"):
     pi = jnp.where(active, table.order[table.starts + i], n_part)
     pj = jnp.where(active, table.order[table.starts + j], n_part)
     vi, vj = _gather_rows(v, pi), _gather_rows(v, pj)
+    if species is None:
+        isp = jsp = 0
+    else:  # the scratch slot reads as species 0
+        isp = species.at[pi].get(mode="fill", fill_value=0)
+        jsp = species.at[pj].get(mode="fill", fill_value=0)
 
     q = collision_rate(vi, vj, isp, jsp, sp)
     p = acceptance_prob(q, sigma)  # FIXED Sigma -- stale-max rule
     accept = active & (u_acc < p)  # FROZEN (bool)
 
     vi_n, vj_n = scatter(vi, vj, isp, jsp, sp, u_chi, u_eps)
+    if capture and species is not None:
+        # stored once: XLA:CPU otherwise evaluates a mixture's scattering in the state's
+        # fusion and again in the record's, with other roundings, and the record no longer
+        # rebuilds the state bitwise (`post_collision_velocities`)
+        vi_n, vj_n = materialise(vi_n), materialise(vj_n)
     # `vi` and `vj` are both gathered from the SAME pre-scatter `v`, so for an
     # inactive slot where pi == pj the second `.set` would write stale data over
     # the first.  The scratch slot (dropped writes) is what makes that harmless.
@@ -530,6 +588,8 @@ def _slot(carry, xs, n, table, sigma, isp, jsp, sp, n_part, score_mode="paper"):
         lax.stop_gradient(vj),
         lax.stop_gradient(vi_n),
         lax.stop_gradient(vj_n),
+        None if species is None else isp,
+        None if species is None else jsp,
     )
     return (v, logh, qmax, nviol, margin, lax.stop_gradient(chk)), record
 
@@ -562,28 +622,25 @@ def collide(  # noqa: PLR0915 -- collision stages stay together for deterministi
         raise ValueError("score_mode must be paper or trajectory")
     n_part = static.N
     volume = cell_volume(grid)
-    isp, jsp = 0, 0  # single species (decision 6); shaped for (S, S) throughout
+    if static.G != 1 or sp.mass.shape[0] != static.S:
+        raise ValueError("One collision group and tables of S species are required")
+    species = None if static.S == 1 else state.species
 
     # Stale-max rule (7.2): Sigma is read ONCE and held fixed for the whole loop.
     # The carried vremax is only a floored ratchet -- on its own it lags a
     # transient and fails the U3 gate (7.2.3).  The a-priori thermal majorant is
     # what supplies the 2-5x margin.
-    sigma = lax.stop_gradient(
-        jnp.maximum(
-            cstate.vremax[:, 0, 0],
-            thermal_majorant(
-                cell_temp,
-                sp.omega[isp, jsp],
-                sp.tref[isp, jsp],
-                sp.mr[isp, jsp],
-                sp.prefactor[isp, jsp],
-            ),
+    if species is None:
+        floor = thermal_majorant(
+            cell_temp, sp.omega[0, 0], sp.tref[0, 0], sp.mr[0, 0], sp.prefactor[0, 0]
         )
-    )
+    else:
+        floor = mixture_majorant(species, table, sp, cell_temp)
+    sigma = lax.stop_gradient(jnp.maximum(cstate.vremax[:, 0, 0], floor))
 
-    if static.S != 1 or static.G != 1:
-        raise ValueError("Only one monatomic species and collision group are implemented")
     if static.majorant_mode == "certified":
+        if species is not None:
+            raise ValueError("The certified majorant assumes one species")
         sigma = lax.stop_gradient(certified_majorant(state, table, sp))
 
     k_cnt = key_for(base_key, step, STAGE_NTC_ROUND)
@@ -624,11 +681,11 @@ def collide(  # noqa: PLR0915 -- collision stages stay together for deterministi
         n=n,
         table=table,
         sigma=sigma,
-        isp=isp,
-        jsp=jsp,
+        species=species,
         sp=sp,
         n_part=n_part,
         score_mode=score_mode,
+        capture=capture,
     )
     init = (v0, logh0, sigma, jnp.int32(0), jnp.float64(jnp.inf), jnp.float64(0.0))
     xs = (jnp.arange(A), u_i, u_r, u_acc, u_chi, u_eps)
@@ -689,11 +746,9 @@ def collide(  # noqa: PLR0915 -- collision stages stay together for deterministi
             jnp.int32,
         ),
     )
-    new_state = ParticleState(
-        x=state.x,
+    new_state = dataclasses.replace(
+        state,
         v=v,
-        species=state.species,
-        alive=state.alive,
         logh_acc=jnp.broadcast_to(logh, (n_part,)) if score_mode == "trajectory" else logh,
     )
     vremax_next = jnp.maximum(cstate.vremax, qmax[:, None, None])

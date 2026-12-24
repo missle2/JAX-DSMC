@@ -50,7 +50,13 @@ from jax_dsmc.collide.ntc import (
 )
 from jax_dsmc.move import move_with_decisions
 from jax_dsmc.rng import STAGE_INFLOW, STAGE_MOVE, key_for
-from jax_dsmc.state import CollideState, ParticleState, lane_capacity
+from jax_dsmc.state import (
+    CollideState,
+    ParticleState,
+    lane_capacity,
+    particle_mass,
+    species_mass,
+)
 from jax_dsmc.validation import require_valid, validate_inputs
 from jax_dsmc.wall_adjoint import (
     RecordEvents,
@@ -92,6 +98,8 @@ class EventRecord:
     list, :func:`jax_dsmc.wall_adjoint.compact_record`) for ``tracker="lane"``."""
     sigma: jax.Array
     """``f64[C]`` the collision majorant the step's attempts were accepted against."""
+    species: jax.Array | None = None
+    """``i32[N]`` species of ``x`` / ``v``; ``None`` with one species."""
 
 
 jax.config.update("jax_enable_x64", True)  # section 0.3: f64 throughout
@@ -251,6 +259,7 @@ def _event_record(moved, source, wall_events, captured, state, static, diffuse, 
         v_post=state.v,
         walls=walls,
         sigma=captured[1],
+        species=None if static.S == 1 else moved.species,
     )
     overflow = jnp.int32(0)
     if lane:
@@ -302,6 +311,9 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
     capture=False,
     mesh=None,
     emit_surface=False,
+    collide_fn=None,
+    collision_params=None,
+    internal_fn=None,
 ):
     """One timestep.  Module-level and bound with ``partial`` (decision 14).
 
@@ -352,7 +364,7 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
                 grid,
                 faces,
                 wall,
-                sp.mass[0],
+                particle_mass(sp, state.species),
                 params.dt,
                 k_move,
                 epsilon=params.epsilon,
@@ -380,10 +392,10 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
             # M7: the boundary decisions' score joins the collision score in the same
             # accumulator, because `surrogate` weights the reward by `grad` of the WHOLE
             # prefix `L_{<=k}` -- a separate accumulator would drop the cross terms.
-            state = ParticleState(
+            state = dataclasses.replace(
+                state,
                 x=x,
                 v=v,
-                species=state.species,
                 alive=alive,
                 logh_acc=state.logh_acc
                 + (jnp.sum(logh_bc) if score_mode == "trajectory" else logh_bc),
@@ -394,7 +406,7 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
                     grid,
                     faces,
                     res,
-                    sp.mass[0],
+                    species_mass(sp),
                     params.fnum[0],
                     params.dt,
                     key_for(base_key, k, STAGE_INFLOW),
@@ -411,6 +423,8 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
                     # events over its entrants and `_event_record` splits them again
                     tracker=static.tracker,
                     max_walk=static.K_walk,
+                    internal_fn=internal_fn,
+                    internal_params=collision_params,
                 )
     if partition:
         table, sort_carry = sort.update_table(state, grid, sort_carry)
@@ -422,20 +436,28 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
     # returned state (and costs nothing when `emit_moments == "none"`).
     temp = sample.cell_temperature(state, table, grid, sp)
     moved = state  # post-move, post-injection, pre-collision: what the collisions were drawn from
-    state, cstate, diag, *captured = collide(
-        state,
-        table,
-        cstate,
-        grid,
-        sp,
-        params,
-        static,
-        temp,
-        k,
-        base_key,
-        score_mode=score_mode,
-        capture=capture,
-    )
+    if collide_fn is None:
+        state, cstate, diag, *captured = collide(
+            state,
+            table,
+            cstate,
+            grid,
+            sp,
+            params,
+            static,
+            temp,
+            k,
+            base_key,
+            score_mode=score_mode,
+            capture=capture,
+        )
+    else:
+        # a replacement collision operator (`run(collide_fn=)`): NTC's signature plus its
+        # own traced parameters; no pair record (`run` refuses `capture` with it)
+        state, cstate, diag = collide_fn(
+            state, table, cstate, grid, sp, params, static, temp, k, base_key, collision_params
+        )
+        captured = []
     record = None
     if capture:
         record, (born_lost, record_overflow) = _event_record(
@@ -468,9 +490,11 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
             for side in (0, 1):
                 if faces.of(axis, side) is boundary.BC.INFLOW:
                     mean = inflow.target_count(
-                        res, grid, axis, side, sp.mass[0], params.fnum[0], params.dt
+                        res, grid, axis, side, species_mass(sp), params.fnum[0], params.dt
                     )
-                    source_support += jnp.asarray((mean > 0) & (mean == jnp.floor(mean)), jnp.int32)
+                    source_support += jnp.sum(
+                        (mean > 0) & (mean == jnp.floor(mean)), dtype=jnp.int32
+                    )
         diag = dataclasses.replace(
             diag, count_support_boundary=diag.count_support_boundary + source_support
         )
@@ -570,6 +594,9 @@ def run(
     capture: bool = False,
     mesh=None,
     emit_surface: bool = False,
+    collide_fn=None,
+    collision_params=None,
+    internal_fn=None,
 ):
     """Run ``static.n_steps`` timesteps.
 
@@ -613,7 +640,27 @@ def run(
     then the elements; extensive momentum / energy / heat of the resident particles'
     hits -- entrants' birth-step hits are not tallied) as the last element of the
     per-step output.
+
+    **Mixtures.**  ``static.S > 1`` with ``sp`` tables of ``S`` species and one collision
+    group (``static.G == 1``); a source then needs ``res.fraction``.  A captured record
+    carries the species, but the ensemble adjoint refuses it.
+
+    ``collide_fn`` replaces the NTC collision step (``None``: :func:`collide.ntc.collide`).
+    It is called as ``collide_fn(state, table, cstate, grid, sp, params, static, cell_temp,
+    step, base_key, collision_params)`` and returns ``(state, cstate, Diagnostics)``.  It may
+    change species, internal energies and ``alive`` (a slot it fills needs every field, see
+    :func:`jax_dsmc.inflow.revive_at`), but not positions of particles that were alive;
+    its own counters go in ``Diagnostics.chem``.  It must be hashable (a module-level function
+    or a ``functools.partial`` of one) when ``run`` is jitted with it static.
+    ``collision_params`` is its traced parameter pytree.  ``capture`` is refused with it.
+
+    ``internal_fn(key, species, temp, collision_params) -> (erot, evib, vlevel)`` samples the
+    internal energies of entrants (``species`` ``i32[M]``, ``temp`` the scalar reservoir
+    temperature); required with a source when ``state`` carries internal energies.  Walls
+    leave internal energies unchanged.
     """
+    if collide_fn is not None and capture:
+        raise ValueError("capture records NTC pair decisions; it cannot run with collide_fn")
     if res is not None and (faces is None or collide_only or capacity < 1):
         raise ValueError("Sources require faces, transport, and positive candidate capacity")
     if mesh is not None and (faces is None or collide_only):
@@ -647,6 +694,9 @@ def run(
         capacity=capacity,
         mesh=mesh,
         emit_surface=emit_surface,
+        collide_fn=collide_fn,
+        collision_params=collision_params,
+        internal_fn=internal_fn,
     )
     policy = getattr(jax.checkpoint_policies, static.remat_policy, None)
     body = jax.checkpoint(body, policy=policy, static_argnums=())

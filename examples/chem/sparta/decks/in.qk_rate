@@ -1,0 +1,22 @@
+# Exchange rates of react qk over a short run with little conversion: is the level sampling of
+# react_qk.cpp right?
+# vars: seed datadir temp spM spA npart fnum dt steps
+seed            ${seed}
+dimension       3
+global          gridcut 1.0e-5 comm/sort yes nrho 7.07043E22 fnum ${fnum}
+boundary        rr rr rr
+create_box      0 1e-4 0 1e-4 0 1e-4
+create_grid     10 10 10
+species         ${datadir}/air.species N2 O2 N O NO
+mixture         gas ${spM} ${spA} frac 0.5
+mixture         gas vstream 0 0 0 temp ${temp}
+collide         vss all ${datadir}/air.vss
+collide_modify  rotate smooth vibrate discrete
+react           qk ${datadir}/air.qk
+create_particles gas n ${npart} twopass
+compute         count count ${spM} ${spA}
+compute         temp temp
+timestep        ${dt}
+stats           1
+stats_style     step cpu np nattempt ncoll c_count[*] c_temp
+run             ${steps}

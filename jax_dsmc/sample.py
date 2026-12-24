@@ -66,6 +66,23 @@ class CellMoments:
     P: jax.Array
     q: jax.Array
     count: jax.Array
+    rho: jax.Array | None = None
+    """``f64[C]`` mass density [kg/m^3] of a mixture; ``None`` with one species."""
+
+
+@register_dataclass
+@dataclass(frozen=True)
+class SpeciesMoments:
+    """Moments of each species of a mixture.  Empty entries are zero.
+
+    ``temp`` is ``m_s <|v - u|^2> / 3k`` about the *mixture's* bulk velocity ``u`` (Bird's
+    species temperature), so ``sum_s nrho_s temp_s = nrho temp`` exactly.  It therefore
+    contains the species' own drift; :attr:`u` is that species' mean velocity."""
+
+    nrho: jax.Array  # f64[C, S]
+    u: jax.Array  # f64[C, S, 3]
+    temp: jax.Array  # f64[C, S]
+    count: jax.Array  # f64[C, S]
 
 
 @register_dataclass
@@ -89,6 +106,8 @@ class MomentAccumulator:
     count: jax.Array
     n_samples: jax.Array
     mass: jax.Array
+    rho: jax.Array | None = None
+    """Sums of :attr:`CellMoments.rho`; ``None`` with one species, where it is ``mass nrho``."""
 
 
 def moments(
@@ -112,7 +131,8 @@ def moments(
         grid: ``GridSpec``; ``lo``/``hi`` TRACED, ``n`` STATIC.
         params: ``SimParams``; ``fnum`` is ``f64[C]``, **per cell** — not a
             scalar (section 3.3).
-        species: ``SpeciesParams``.  ``mass[0]`` is used; ``S == 1`` for now.
+        species: ``SpeciesParams``.  With ``S > 1`` every moment is mass-weighted
+            (:func:`_mixture_moments`).
 
     Returns:
         :class:`CellMoments`, every field ``f64`` with leading dimension ``C``.
@@ -127,6 +147,8 @@ def moments(
     cnt = jax.ops.segment_sum(w, c, num_segments=C)  # f64[C]
     inv = safe_recip_count(cnt)  # 0 where empty
     vol = cell_volume(grid)  # f64[C], TRACED
+    if species.mass.shape[0] > 1:
+        return _mixture_moments(state, c, cnt, vol, params, species)
 
     nrho = safe_div(cnt * params.fnum, vol)
 
@@ -156,6 +178,65 @@ def moments(
     )
 
     return CellMoments(nrho=nrho, u=u, temp=temp, P=P, q=q, count=cnt)
+
+
+def _over_mass(x, mass):
+    """``x / mass``, zero where nothing is present.  Not ``safe_div``: its absolute threshold
+    (1e-30) is of the order of a particle's mass in kg."""
+    present = mass > 0.0
+    return jnp.where(present, x / jnp.where(present, mass, 1.0), 0.0)
+
+
+def _mixture_moments(state, c, cnt, vol, params, species) -> CellMoments:
+    """:func:`moments` of a mixture: ``u = sum m v / sum m``; ``T = sum m |c|^2 / (3 k n)``;
+    ``P`` and ``q`` the densities of ``m c c`` and ``m c |c|^2 / 2``, with ``c = v - u``."""
+    n_cells = cnt.shape[0]
+    m = jnp.where(state.alive, species.mass[state.species], 0.0)
+    m_cell = jax.ops.segment_sum(m, c, num_segments=n_cells)
+    u = jax.ops.segment_sum(m[:, None] * state.v, c, num_segments=n_cells)
+    u = _over_mass(u, m_cell[:, None])
+    cpec = state.v - u[c]
+    c2 = jnp.sum(cpec * cpec, axis=-1)
+    energy = jax.ops.segment_sum(m * c2, c, num_segments=n_cells)
+    outer = m[:, None, None] * cpec[:, :, None] * cpec[:, None, :]
+    pressure = jax.ops.segment_sum(outer, c, num_segments=n_cells)
+    heat = 0.5 * jax.ops.segment_sum((m * c2)[:, None] * cpec, c, num_segments=n_cells)
+    per_volume = safe_div(params.fnum, vol)
+    return CellMoments(
+        nrho=cnt * per_volume,
+        u=u,
+        temp=energy * safe_recip_count(cnt) / (3.0 * K_BOLTZ),
+        P=pressure * per_volume[:, None, None],
+        q=heat * per_volume[:, None],
+        count=cnt,
+        rho=m_cell * per_volume,
+    )
+
+
+def species_moments(
+    state: ParticleState, grid: GridSpec, params: SimParams, species: SpeciesParams
+) -> SpeciesMoments:
+    """Density, velocity and temperature of each species in each cell."""
+    n_cells, n_species = num_cells(grid), species.mass.shape[0]
+    c = collision_cell(state.x, grid)
+    w = state.alive.astype(jnp.float64)
+    m = w * species.mass[state.species]
+    m_cell = jax.ops.segment_sum(m, c, num_segments=n_cells)
+    u = jax.ops.segment_sum(m[:, None] * state.v, c, num_segments=n_cells)
+    u = _over_mass(u, m_cell[:, None])
+    c2 = jnp.sum((state.v - u[c]) ** 2, axis=-1)
+    rows = jnp.concatenate([w[:, None], w[:, None] * state.v, (m * c2)[:, None]], axis=1)
+    key = c * n_species + state.species
+    sums = jax.ops.segment_sum(rows, key, num_segments=n_cells * n_species)
+    sums = sums.reshape(n_cells, n_species, 5)
+    count = sums[..., 0]
+    inv = safe_recip_count(count)
+    return SpeciesMoments(
+        nrho=count * safe_div(params.fnum, cell_volume(grid))[:, None],
+        u=sums[..., 1:4] * inv[..., None],
+        temp=sums[..., 4] * inv / (3.0 * K_BOLTZ),
+        count=count,
+    )
 
 
 def cell_temperature(
@@ -197,12 +278,28 @@ def cell_temperature(
     # same integers as a segment sum of `w`, without a scatter over every slot
     cnt = table.counts.astype(jnp.float64)
     inv = safe_recip_count(cnt)
+    if species.mass.shape[0] > 1:
+        return _mixture_temperature(state, c, inv, species)
     shift = jnp.sum(w[:, None] * state.v, axis=0) * safe_recip_count(jnp.sum(w))
     rel = state.v - shift
     rows = jnp.concatenate([rel, jnp.sum(rel * rel, axis=-1, keepdims=True)], axis=1)
     sums = jax.ops.segment_sum(w[:, None] * rows, c, num_segments=C) * inv[:, None]
     e = jnp.maximum(sums[:, 3] - jnp.sum(sums[:, :3] ** 2, axis=1), 0.0)
     return species.mass[0] * e / (3.0 * K_BOLTZ)
+
+
+def _mixture_temperature(state, c, inv, species):
+    """:func:`cell_temperature` of a mixture: ``sum m |v - u|^2 / (3 k n)`` about the
+    mass-averaged ``u``, in one pass about the population's mean velocity."""
+    n_cells = inv.shape[0]
+    m = jnp.where(state.alive, species.mass[state.species], 0.0)
+    shift = _over_mass(jnp.sum(m[:, None] * state.v, axis=0), jnp.sum(m))
+    rel = state.v - shift
+    ones = jnp.ones_like(m)[:, None]
+    rows = jnp.concatenate([ones, rel, jnp.sum(rel * rel, axis=1, keepdims=True)], axis=1)
+    sums = jax.ops.segment_sum(m[:, None] * rows, c, num_segments=n_cells)
+    bulk = _over_mass(jnp.sum(sums[:, 1:4] ** 2, axis=1), sums[:, 0])
+    return jnp.maximum(sums[:, 4] - bulk, 0.0) * inv / (3.0 * K_BOLTZ)
 
 
 def energy_spectrum_1d(u: jax.Array, component: int = 0) -> jax.Array:
@@ -298,7 +395,8 @@ def energy_spectrum(u: jax.Array, n: tuple[int, ...]) -> jax.Array:
 
 
 def zero_accumulator(grid: GridSpec, mass) -> MomentAccumulator:
-    """An empty accumulator sized for ``grid``.  Host-side setup."""
+    """An empty accumulator sized for ``grid``.  Host-side setup.  ``mass``: the scalar mass
+    of a single species, or the table ``f64[S]`` of a mixture."""
     C = num_cells(grid)
     return MomentAccumulator(
         nrho=jnp.zeros((C,), dtype=jnp.float64),
@@ -309,6 +407,7 @@ def zero_accumulator(grid: GridSpec, mass) -> MomentAccumulator:
         count=jnp.zeros((C,), dtype=jnp.float64),
         n_samples=jnp.asarray(0.0, dtype=jnp.float64),
         mass=jnp.asarray(mass, dtype=jnp.float64),
+        rho=jnp.zeros((C,), dtype=jnp.float64) if jnp.size(mass) > 1 else None,
     )
 
 
@@ -319,19 +418,22 @@ def merge_accumulators(a: MomentAccumulator, b: MomentAccumulator) -> MomentAccu
     P and q store sums of centered pressure and heat-flux numerators; u is the
     pooled density-weighted mean. Translation terms include bulk fluctuations.
     """
-    w = a.nrho + b.nrho
+    # velocities average by mass: by number with one species, by mass density in a mixture
+    wa, wb = (a.nrho, b.nrho) if a.rho is None else (a.rho, b.rho)
+    w = wa + wb
     inv = jnp.where(w > 0, 1 / jnp.maximum(w, jnp.finfo(w.dtype).tiny), 0.0)
     delta = b.u - a.u
-    u = a.u + (b.nrho * inv)[:, None] * delta
+    u = a.u + (wb * inv)[:, None] * delta
     da, db = a.u - u, b.u - u
 
     def shifted(acc, d):
         outer = d[:, :, None] * d[:, None, :]
-        pressure = acc.P + (acc.mass * acc.nrho)[:, None, None] * outer
+        rho = acc.mass * acc.nrho if acc.rho is None else acc.rho
+        pressure = acc.P + rho[:, None, None] * outer
         heat = acc.q + 0.5 * (
             jnp.trace(acc.P, axis1=1, axis2=2)[:, None] * d
             + 2 * jnp.einsum("nij,nj->ni", acc.P, d)
-            + (acc.mass * acc.nrho)[:, None] * d * jnp.sum(d * d, axis=1)[:, None]
+            + rho[:, None] * d * jnp.sum(d * d, axis=1)[:, None]
         )
         return pressure, heat
 
@@ -339,7 +441,7 @@ def merge_accumulators(a: MomentAccumulator, b: MomentAccumulator) -> MomentAccu
     pb, qb = shifted(b, db)
     pressure = pa + pb
     return MomentAccumulator(
-        nrho=w,
+        nrho=a.nrho + b.nrho,
         u=u,
         temp=jnp.trace(pressure, axis1=1, axis2=2) / (3 * K_BOLTZ),
         P=pressure,
@@ -347,6 +449,7 @@ def merge_accumulators(a: MomentAccumulator, b: MomentAccumulator) -> MomentAccu
         count=a.count + b.count,
         n_samples=a.n_samples + b.n_samples,
         mass=a.mass,
+        rho=None if a.rho is None else w,
     )
 
 
@@ -361,6 +464,7 @@ def accumulate(acc: MomentAccumulator, m: CellMoments) -> MomentAccumulator:
         count=m.count,
         n_samples=jnp.float64(1),
         mass=acc.mass,
+        rho=m.rho,
     )
     return merge_accumulators(acc, one)
 
@@ -372,7 +476,13 @@ def finalize(acc: MomentAccumulator) -> CellMoments:
         acc.nrho > 0, acc.temp / jnp.maximum(acc.nrho, jnp.finfo(jnp.float64).tiny), 0.0
     )
     return CellMoments(
-        nrho=acc.nrho * inv, u=acc.u, temp=temp, P=acc.P * inv, q=acc.q * inv, count=acc.count * inv
+        nrho=acc.nrho * inv,
+        u=acc.u,
+        temp=temp,
+        P=acc.P * inv,
+        q=acc.q * inv,
+        count=acc.count * inv,
+        rho=None if acc.rho is None else acc.rho * inv,
     )
 
 

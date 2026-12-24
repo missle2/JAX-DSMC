@@ -1,0 +1,125 @@
+{
+ "case": "chem_rates_no_o_5k_total",
+ "deck": "examples/chem/sparta/decks/in.chem_rates",
+ "about": "reaction rates of the no_o mixture at 5000 K, partial_energy no",
+ "sparta_commit": "af66be394ef31c63a76781ae6c5dd7854a3b5d1d",
+ "binary": "spa_serial",
+ "vars": {
+  "temp": 5000.0,
+  "partial": "no",
+  "vibrate": "discrete",
+  "npart": 100000,
+  "fnum": 707043.0,
+  "dt": 2e-08,
+  "steps": 800,
+  "fN2": 0.0,
+  "fO2": 0.0,
+  "fN": 0.0,
+  "fO": 0.5,
+  "fNO": 0.5
+ },
+ "seeds": [ 12345, 13345, 14345, 15345, 16345, 17345, 18345, 19345, 20345, 21345 ],
+ "seconds_per_seed": 29.860000000000003,
+ "warnings": [
+  "WARNING: TCE reaction probability exceeded 1.0, chemistry may be under-resolved, consider reducing timestep or fnum (further warnings suppressed) (/home/aakash/sparta/sparta/src/react_tce.cpp:204)"
+ ],
+ "derived": {
+  "NO+NO-->N+O+NO": {
+   "mean": 3.912661e-21,
+   "sem": 1.291e-22
+  },
+  "NO+O-->N+O+O": {
+   "mean": 2.2442155e-20,
+   "sem": 6.503e-22
+  },
+  "NO+O-->O2+N": {
+   "mean": 3.4692538e-19,
+   "sem": 1.212e-21
+  },
+  "over_arrhenius:NO+NO-->N+O+NO": {
+   "mean": 1.7178048,
+   "sem": 0.05669
+  },
+  "over_arrhenius:NO+O-->N+O+O": {
+   "mean": 0.43930808,
+   "sem": 0.01273
+  },
+  "over_arrhenius:NO+O-->O2+N": {
+   "mean": 1.2192207,
+   "sem": 0.004261
+  },
+  "temp": {
+   "mean": 5017.7062,
+   "sem": 4.058
+  }
+ },
+ "stats": {
+  "Step": {
+   "mean": [ 0.0, 800.0 ],
+   "sem": [ 0.0, 0.0 ]
+  },
+  "Np": {
+   "mean": [ 100000.0, 100000.0 ],
+   "sem": [ 0.0, 0.0 ]
+  },
+  "Natt": {
+   "mean": [ 0.0, 62582.7 ],
+   "sem": [ 0.0, 18.8108 ]
+  },
+  "Ncoll": {
+   "mean": [ 0.0, 35697.6 ],
+   "sem": [ 0.0, 34.2196 ]
+  },
+  "c_count[1]": {
+   "mean": [ 0.0, 0.0 ],
+   "sem": [ 0.0, 0.0 ]
+  },
+  "c_count[2]": {
+   "mean": [ 0.0, 0.0 ],
+   "sem": [ 0.0, 0.0 ]
+  },
+  "c_count[3]": {
+   "mean": [ 0.0, 0.0 ],
+   "sem": [ 0.0, 0.0 ]
+  },
+  "c_count[4]": {
+   "mean": [ 50012.1, 50012.1 ],
+   "sem": [ 36.1876, 36.1876 ]
+  },
+  "c_count[5]": {
+   "mean": [ 49987.9, 49987.9 ],
+   "sem": [ 36.1876, 36.1876 ]
+  },
+  "c_temp": {
+   "mean": [ 5025.52, 5014.61 ],
+   "sem": [ 4.26625, 3.68442 ]
+  },
+  "f_avg": {
+   "mean": [ 0.0, 5017.71 ],
+   "sem": [ 0.0, 4.05798 ]
+  }
+ },
+ "gas_tally": {
+  "NO + NO --> N + O + NO": {
+   "mean": 110.6,
+   "sem": 3.649
+  },
+  "NO + O --> N + O + O": {
+   "mean": 634.7,
+   "sem": 18.39
+  },
+  "NO + O --> O2 + N": {
+   "mean": 9811.6,
+   "sem": 34.3
+  }
+ },
+ "surface_tally": {},
+ "theory": {
+  "NO+NO-->N+O+NO": 3.9040508058198056e-21,
+  "over_arrhenius:NO+NO-->N+O+NO": 1.7140245976885904,
+  "NO+O-->N+O+O": 2.3022829533496227e-20,
+  "over_arrhenius:NO+O-->N+O+O": 0.4506748674105121,
+  "NO+O-->O2+N": 3.4850907086398766e-19,
+  "over_arrhenius:NO+O-->O2+N": 1.2247863191418278
+ }
+}

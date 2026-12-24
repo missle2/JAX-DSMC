@@ -48,6 +48,7 @@ import numpy as np
 
 from jax_dsmc.collide.vss import collision_rate, scatter
 from jax_dsmc.ensemble_inflow import LocalAffine
+from jax_dsmc.validation import require_single_species
 
 
 @dataclass
@@ -569,6 +570,7 @@ def backward(  # noqa: PLR0915 -- the sweep reads best as one unit
     cell width set the phase-space metric of the interpolant.
     """
     _require_full_record(records)
+    require_single_species(records)
     rec = records
     steps = int(rec.x.shape[0])
     dim = int(rec.x.shape[2])
@@ -756,6 +758,7 @@ def from_device(records, dev, normalization, hit_reward=None):
     source score is weighted by ``lam`` plus all its birth-step hit rewards.
     """
     _require_full_record(records)
+    require_single_species(records)
     rec = records
     lam_all = np.asarray(dev.lam)
     rewards = None if hit_reward is None else hit_reward

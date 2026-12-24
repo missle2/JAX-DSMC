@@ -52,6 +52,7 @@ from jax.tree_util import register_dataclass
 jax.config.update("jax_enable_x64", True)  # section 0.3: f64 throughout
 
 __all__ = [
+    "OPTIONAL",
     "CellTable",
     "CollideState",
     "Diagnostics",
@@ -62,7 +63,12 @@ __all__ = [
     "SimStatic",
     "SpeciesParams",
     "check_fnum_uniform",
+    "mass_column",
+    "mass_rows",
     "num_cells_of",
+    "optional_fields",
+    "particle_mass",
+    "species_mass",
     "static_field",
     "static_fields",
     "traced_fields",
@@ -83,6 +89,11 @@ def static_field(**kwargs):
     return field(metadata=metadata, **kwargs)
 
 
+OPTIONAL = {"optional": True}
+"""``field`` metadata of a TRACED field that is ``None`` (no leaf) unless a run uses it, so that
+the pytree of a run without it is unchanged.  Listed by :func:`optional_fields`."""
+
+
 # --- state ----------------------------------------------------------------
 
 
@@ -101,6 +112,14 @@ class ParticleState:
             outflow works today and how M5 inflow will work.
         logh_acc: ``f64[N]`` score accumulator ``L_i`` of section 11.  Must be
             zeroed when a dead slot is refilled (gap U6).
+        erot: ``f64[N]`` rotational energy [J], or ``None`` (no internal energy).
+        evib: ``f64[N]`` total vibrational energy [J], or ``None``.
+        vlevel: ``i32[N, M]`` vibrational level per mode, or ``None`` unless the discrete
+            style is used; ``evib`` is always the levels' energy.
+
+    The last three are ``None`` by default, which leaves the pytree of a monatomic run
+    unchanged.  Update a state with ``dataclasses.replace``, never by rebuilding it field by
+    field: that drops them.
 
     ``N`` and ``D`` are STATIC and live in :class:`SimStatic`; they are shapes
     here, not fields.
@@ -113,6 +132,13 @@ class ParticleState:
     species: jax.Array
     alive: jax.Array
     logh_acc: jax.Array
+    erot: jax.Array | None = field(default=None, metadata=OPTIONAL)
+    evib: jax.Array | None = field(default=None, metadata=OPTIONAL)
+    vlevel: jax.Array | None = field(default=None, metadata=OPTIONAL)
+
+
+INTERNAL_FIELDS = ("erot", "evib", "vlevel")
+"""The optional internal-energy fields of :class:`ParticleState`."""
 
 
 @register_dataclass
@@ -288,6 +314,10 @@ class Diagnostics:
     """``i32`` accepted collision attempts a lean record's compact pair list had no room for
     (:func:`jax_dsmc.collide.ntc.compact_pairs`, ``SimStatic.pair_capacity``).  Must be zero:
     the record would lose them."""
+    chem: dict | None = field(default=None, metadata=OPTIONAL)
+    """Counters of a replacement collision operator (``simulate.run(collide_fn=)``), or
+    ``None``.  An entry whose name contains ``overflow`` must be zero
+    (:func:`jax_dsmc.validation.require_valid`)."""
     surface_stuck: jax.Array = dataclasses.field(default_factory=lambda: jnp.int32(0))
     """``i32`` particles the stencil or lane tracker deleted because a hit was still
     unresolved after ``K_bounce`` passes -- SPARTA's stuck particle (``MAXSTUCK``, deleted and
@@ -409,6 +439,7 @@ class FlowParams:
         temp: ``f64`` scalar translational temperature.
         vstream: ``f64[3]`` bulk velocity — 3 components whatever ``D`` is
             (section 0.2).
+        fraction: ``f64[S]`` number fractions (sum 1), or ``None`` for one species.
 
     ``d/dtemp`` and ``d/dvstream`` are pathwise-exact through the reparameterised
     Maxwellian of section 5.1.
@@ -419,6 +450,7 @@ class FlowParams:
     nrho: jax.Array
     temp: jax.Array
     vstream: jax.Array
+    fraction: jax.Array | None = field(default=None, metadata=OPTIONAL)
 
 
 # --- configuration: the traced/static split of SimConfig ------------------
@@ -569,6 +601,27 @@ class SimStatic:
 # --- derived quantities and invariants ------------------------------------
 
 
+def species_mass(sp: SpeciesParams):
+    """The mass argument of the inflow: the scalar ``mass[0]`` with one species (that code
+    path is then the single-species one, bit for bit), else the table ``f64[S]``."""
+    return sp.mass[0] if sp.mass.shape[0] == 1 else sp.mass
+
+
+def particle_mass(sp: SpeciesParams, species):
+    """Mass of each particle: the scalar ``mass[0]`` with one species, else ``f64[N]``."""
+    return sp.mass[0] if sp.mass.shape[0] == 1 else sp.mass[species]
+
+
+def mass_column(mass):
+    """A scalar, or a per-row array as a column that broadcasts against ``f64[N, 3]``."""
+    return mass if jnp.ndim(mass) == 0 else mass[:, None]
+
+
+def mass_rows(mass, take):
+    """A scalar, or a per-row array gathered at the rows ``take``."""
+    return mass if jnp.ndim(mass) == 0 else mass[take]
+
+
 def num_cells_of(n: tuple[int, ...]) -> int:
     """``C = prod(n)``.  STATIC (a Python int), from the STATIC ``GridSpec.n``.
 
@@ -627,8 +680,14 @@ def _field_names(cls, static: bool) -> tuple[str, ...]:
 
 
 def traced_fields(cls) -> tuple[str, ...]:
-    """Names of the TRACED (pytree leaf) fields of a container in this module."""
-    return _field_names(cls, static=False)
+    """Names of the TRACED fields that are always leaves (not :func:`optional_fields`)."""
+    optional = optional_fields(cls)
+    return tuple(name for name in _field_names(cls, static=False) if name not in optional)
+
+
+def optional_fields(cls) -> tuple[str, ...]:
+    """Names of the fields marked :data:`OPTIONAL`: leaves only when set."""
+    return tuple(f.name for f in dataclasses.fields(cls) if f.metadata.get("optional", False))
 
 
 def static_fields(cls) -> tuple[str, ...]:
