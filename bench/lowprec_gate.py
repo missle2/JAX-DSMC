@@ -14,7 +14,9 @@ v0 = sqrt(2kT/m).  Packed tricks: time-coherent displacement rounding (``coheren
 exact in integers, mean energy corrected for the rounding variance (``sheppard``).
 
 Parts: A speed, B accuracy over seeds, C energy drift over 10k steps, D position error against
-fp64, E the sphere deck's contended histograms, F bits needed next to a wall.  Every result is
+fp64, E the sphere deck's contended histograms, F bits needed next to a wall.  ``--decks``,
+``--sizes`` and ``--variants`` narrow part A; ``*-nocount`` drops the hit / alive counters (the
+move alone: what they cost, on `free` only); ``--hlo`` saves each compiled part-A program.  Every result is
 one JSON row, appended (and printed) as soon as it exists.
 """
 
@@ -57,12 +59,18 @@ class Variant(NamedTuple):
     store: str  # f64one | f32 | p32v64 | p32v32
     coherent: bool = True
     sheppard: bool = True
+    count: bool = True  # False: no hit / alive reductions (free only: the sort needs no count)
 
 
 V_F64 = Variant("f64one", "f64one")
 V_F32 = Variant("f32", "f32")
 V_64 = Variant("p32v64", "p32v64")
 V_32 = Variant("p32v32", "p32v32")
+SPEED = {  # part A; None = today's sim3d.run
+    "today": None, "f64one": V_F64, "f32": V_F32, "p32v64": V_64, "p32v32": V_32,
+    "f64one-nocount": V_F64._replace(name="f64one-nocount", count=False),
+    "p32v64-nocount": V_64._replace(name="p32v64-nocount", count=False),
+}
 
 
 def spacing(store):
@@ -177,7 +185,7 @@ def move(st: S.State, dt, istep, cfg: S.Config, V: Variant):
         xn, vn, _e, nb, _o = S._straight((st.x, st.y, st.z), (st.vx, st.vy, st.vz), dt, cfg)
         g = S._end_cell(xn, cfg)
         cell = keep(S._gid(g, cfg), st.cell).astype(I32)
-        hits, na = sum2(jnp.where(alive, nb, 0), alive)
+        hits, na = sum2(jnp.where(alive, nb, 0), alive) if V.count else (jnp.int32(0), jnp.int32(0))
         return st._replace(x=keep(xn[0], st.x), y=keep(xn[1], st.y), z=keep(xn[2], st.z), vx=keep(vn[0], st.vx),
                            vy=keep(vn[1], st.vy), vz=keep(vn[2], st.vz), cell=cell), hits, na
     g0 = S._unravel_local(jnp.minimum(st.cell, Cl - 1), cfg)
@@ -220,7 +228,7 @@ def move(st: S.State, dt, istep, cfg: S.Config, V: Variant):
             ks[a], ivs[a] = k, iv
         new = dict(x=keep(pack_x(ks), st.x), vx=keep(pack_v(ivs, V.store), st.vx))
     cell = keep(S._gid(g, cfg), st.cell).astype(I32)
-    hits, na = sum2(jnp.where(alive, nb, 0), alive)
+    hits, na = sum2(jnp.where(alive, nb, 0), alive) if V.count else (jnp.int32(0), jnp.int32(0))
     return st._replace(cell=cell, **new), hits, na
 
 
@@ -415,11 +423,12 @@ def host(stats):
 
 def part_a(out, a):
     for n in a.sizes:
-        for name in ("free", "collide"):
+        for name in a.decks:
             deck, cfg, consts, st0 = start(name, n, 1)
             dt, base = deck.runs[-1].dt, None
-            for V in (None, V_F64, V_F32, V_64, V_32):
-                if V is V_F64 and name != "free":
+            for vname in a.variants:
+                V = SPEED[vname]
+                if V is not None and name != "free" and (V.store == "f64one" or not V.count):
                     continue
                 store = "f64one" if V is None else V.store
                 st, best, s0 = to_store(st0, cfg, store), math.inf, 30
@@ -431,12 +440,17 @@ def part_a(out, a):
                     if rep:
                         best = min(best, time.perf_counter() - t)
                     s0 += a.steps_a
-                if int(np.asarray(stats["np"])[-1]) != deck.n_particles:
+                if (V is None or V.count) and int(np.asarray(stats["np"])[-1]) != deck.n_particles:
                     raise RuntimeError(f"{V}: particle count changed")
                 mps = deck.n_particles * a.steps_a / best / 1e6
-                base = base or mps
-                out("A", deck=name, n=n, variant=V.name if V else "today", mpsps=mps, speedup=mps / base,
+                base = mps if V is None else base
+                out("A", deck=name, n=n, variant=vname, mpsps=mps, speedup=mps / base if base else None,
                     ns_per_step_particle=1e3 / mps, **host(stats))
+                if a.hlo:
+                    args = (st, s0, dt, 1, consts, cfg, a.steps_a)
+                    low = S.run.lower(*args) if V is None else run.lower(*args, V)
+                    with open(os.path.join(a.out, f"hlo_{name}_{n}_{vname}.txt"), "w") as fh:
+                        fh.write(low.compile().as_text())
                 del st, stats
             del st0
 
@@ -542,7 +556,17 @@ def part_e(out, a):
     def search(neg_sorted):  # collide already sorts the counts, descending
         return jnp.searchsorted(neg_sorted, -jnp.arange(64, dtype=I32), side="left").astype(I32)
 
-    for what, f, g, x, y in (("cell starts", now, fixed, key, key), ("attempt counts", hist, search, natt, jnp.sort(-natt))):
+    def compare(neg_sorted):  # the same search without its 19-pass loop
+        return jnp.searchsorted(neg_sorted, -jnp.arange(64, dtype=I32), side="left", method="compare_all").astype(I32)
+
+    def dropzero(natt):  # most cells have no attempt: drop them instead of counting them in one bucket
+        h = jnp.zeros(64, I32).at[jnp.where(natt > 0, jnp.minimum(natt, 64) - 1, 64)].add(1, mode="drop")
+        return jnp.cumsum(h[::-1], dtype=I32)[::-1]  # cells with more than k attempts
+
+    neg = jnp.sort(-natt)
+    for what, f, g, x, y in (("cell starts", now, fixed, key, key), ("attempt counts, search", hist, search, natt, neg),
+                             ("attempt counts, compare_all", hist, compare, natt, neg),
+                             ("attempt counts, drop zeros", hist, dropzero, natt, natt)):
         (p, tp), (q, tq) = timed(f, x), timed(g, y)
         out("E", what=what, now_ms=tp, fixed_ms=tq, identical=bool(np.array_equal(np.asarray(p), np.asarray(q))))
 
@@ -584,12 +608,18 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--parts", default="AEFDBC")
     p.add_argument("--smoke", action="store_true")
+    p.add_argument("--decks", nargs="+", default=["free", "collide"], choices=["free", "collide"])
+    p.add_argument("--sizes", nargs="+", type=int, help="particles of part A (default 4096000 32768000)")
+    p.add_argument("--variants", nargs="+", default=["today", "f64one", "f32", "p32v64", "p32v32"], choices=list(SPEED))
+    p.add_argument("--hlo", action="store_true", help="save each compiled part-A program in --out")
     a = p.parse_args()
+    sizes = a.sizes
     a.sizes, a.steps_a, a.n_acc, a.steps_b, a.seeds, a.chunks_c = (4_096_000, 32_768_000), 200, 4_096_000, 1000, 4, 10
     a.sphere, a.n_wall, a.points_f = (4_907_008, 409_600, 3_958_000), 16_384_000, 20_000_000
     if a.smoke:
         a.sizes, a.steps_a, a.n_acc, a.steps_b, a.seeds, a.chunks_c = (10_000,), 10, 10_000, 50, 2, 2
         a.sphere, a.n_wall, a.points_f = (12_000, 1000, 9_700), 10_000, 250_000
+    a.sizes = sizes or a.sizes
     out, failed = Out(a.out), []
     for c in a.parts:
         try:

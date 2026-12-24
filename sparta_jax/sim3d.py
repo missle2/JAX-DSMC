@@ -1147,8 +1147,11 @@ def sort_full(state: State, cfg: Config):
         start = jnp.searchsorted(skey, jnp.arange(Cl + 1, dtype=jnp.int32), side="left").astype(jnp.int32)
         start = jnp.concatenate([start, jnp.full(1, N, jnp.int32)])
     else:  # "scatter": histogram by scatter-add, then a prefix sum
-        counts = jnp.zeros(Cl + 1, jnp.int32).at[key].add(1)
-        start = jnp.concatenate([jnp.zeros(1, jnp.int32), jnp.cumsum(counts, dtype=jnp.int32)])
+        # dead slots (key Cl) are out of range and dropped: counting them all in one bucket is a
+        # contended atomic (A100, sphere 4M: 0.99 ms -> 0.11 ms per step, job 63796314)
+        counts = jnp.zeros(Cl, jnp.int32).at[key].add(1, mode="drop")
+        ends = jnp.cumsum(counts, dtype=jnp.int32)
+        start = jnp.concatenate([jnp.zeros(1, jnp.int32), ends, jnp.full(1, N, jnp.int32)])
     return state._replace(order=order, start=start, ftop=start[Cl])
 
 
