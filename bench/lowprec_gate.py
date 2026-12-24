@@ -15,8 +15,8 @@ exact in integers, mean energy corrected for the rounding variance (``sheppard``
 
 Parts: A speed, B accuracy over seeds, C energy drift over 10k steps, D position error against
 fp64, E the sphere deck's contended histograms, F bits needed next to a wall.  ``--decks``,
-``--sizes`` and ``--variants`` narrow part A; ``*-nocount`` drops the hit / alive counters (the
-move alone: what they cost, on `free` only); ``--hlo`` saves each compiled part-A program.  Every result is
+``--sizes`` and ``--variants`` narrow part A (``SPEED``: also ways to keep the hit / alive counters
+in the move's kernel); ``--hlo`` saves each compiled part-A program.  Every result is
 one JSON row, appended (and printed) as soon as it exists.
 """
 
@@ -59,18 +59,28 @@ class Variant(NamedTuple):
     store: str  # f64one | f32 | p32v64 | p32v32
     coherent: bool = True
     sheppard: bool = True
-    count: bool = True  # False: no hit / alive reductions (free only: the sort needs no count)
+    count: str = "sum2"  # hit / alive counters: see COUNTS
+    fold: bool = False  # packed: mirrors in closed form instead of three select passes
 
 
 V_F64 = Variant("f64one", "f64one")
 V_F32 = Variant("f32", "f32")
 V_64 = Variant("p32v64", "p32v64")
 V_32 = Variant("p32v32", "p32v32")
-SPEED = {  # part A; None = today's sim3d.run
-    "today": None, "f64one": V_F64, "f32": V_F32, "p32v64": V_64, "p32v32": V_32,
-    "f64one-nocount": V_F64._replace(name="f64one-nocount", count=False),
-    "p32v64-nocount": V_64._replace(name="p32v64-nocount", count=False),
-}
+# XLA splits the move into two kernels that pass 10 boolean arrays when it feeds a counter (A100,
+# job 63800652: p32v64 64 bytes per particle-step instead of 32, 2.0x slower).  Ways to count:
+#   sum2     one variadic reduction with the move (split)
+#   nocount  none: the ceiling
+#   pack     hits and alive in one int64 sum
+#   lag      hits stored as int8 (-1 dead), summed at the next step from the stored array (free only:
+#            it borrows State.order)
+COUNTS = ("nocount", "pack", "lag")
+SPEED = {"today": None, "f64one": V_F64, "f32": V_F32, "p32v64": V_64, "p32v32": V_32}  # None: sim3d.run
+for _v in (V_F64, V_64, V_32):
+    SPEED |= {f"{_v.name}-{c}": _v._replace(name=f"{_v.name}-{c}", count=c) for c in COUNTS}
+for _v in (V_64, V_32):
+    SPEED |= {f"{_v.name}-fold{t}": _v._replace(name=f"{_v.name}-fold{t}", fold=True, count=c)
+              for t, c in (("", "sum2"), ("-pack", "pack"), ("-lag", "lag"))}
 
 
 def spacing(store):
@@ -170,6 +180,30 @@ def sum2(a, b):
     return jax.lax.reduce((a.astype(I32), b.astype(I32)), (z, z), lambda p, q: (p[0] + q[0], p[1] + q[1]), (0,))
 
 
+def counted(st, nb, alive, V):
+    """(state, wall hits, alive) by the variant's counter."""
+    hits = jnp.where(alive, nb, 0)
+    if V.count == "sum2":
+        return st, *sum2(hits, alive)
+    if V.count == "pack":
+        t = jnp.sum((hits.astype(jnp.int64) << 32) | alive.astype(jnp.int64))
+        return st, (t >> 32).astype(I32), (t & 0xFFFFFFFF).astype(I32)
+    if V.count == "lag":  # this step's numbers are summed at the next step (run shifts them back)
+        return st._replace(order=jnp.where(alive, nb, -1).astype(jnp.int8)), *lagged(st.order)
+    return st, jnp.int32(0), jnp.int32(0)
+
+
+def lagged(h):
+    return sum2(jnp.maximum(h, 0), h >= 0)
+
+
+def _fold(g, k, iv, n):
+    """Three _mirror passes in closed form: cell, sub-cell position, velocity, hits (|move| < 3 boxes)."""
+    q = jnp.floor_divide(g, n)
+    r, odd = g - q * n, (q & 1) == 1
+    return jnp.where(odd, n - 1 - r, r), jnp.where(odd, PN - 1 - k, k), jnp.where(odd, -iv, iv), jnp.abs(q)
+
+
 def _mirror(g, n):
     """One reflection pass on integer cell indices."""
     below, above = g < 0, g >= n
@@ -185,7 +219,7 @@ def move(st: S.State, dt, istep, cfg: S.Config, V: Variant):
         xn, vn, _e, nb, _o = S._straight((st.x, st.y, st.z), (st.vx, st.vy, st.vz), dt, cfg)
         g = S._end_cell(xn, cfg)
         cell = keep(S._gid(g, cfg), st.cell).astype(I32)
-        hits, na = sum2(jnp.where(alive, nb, 0), alive) if V.count else (jnp.int32(0), jnp.int32(0))
+        st, hits, na = counted(st, nb, alive, V)
         return st._replace(x=keep(xn[0], st.x), y=keep(xn[1], st.y), z=keep(xn[2], st.z), vx=keep(vn[0], st.vx),
                            vy=keep(vn[1], st.vy), vz=keep(vn[2], st.vz), cell=cell), hits, na
     g0 = S._unravel_local(jnp.minimum(st.cell, Cl - 1), cfg)
@@ -221,14 +255,17 @@ def move(st: S.State, dt, istep, cfg: S.Config, V: Variant):
                 acc = 1 << (SUB - 1)
             p = ks[a] + ((s + acc) >> SUB)
             ga, k, iv = g0[a] + (p >> PB), p & (PN - 1), ivs[a]
-            for _ in range(3):
+            if V.fold:
+                ga, k, iv, m = _fold(ga, k, iv, cfg.n[a])
+                nb = nb + m
+            for _ in range(0 if V.fold else 3):
                 ga, m = _mirror(ga, cfg.n[a])
                 k, iv, nb = jnp.where(m, PN - 1 - k, k), jnp.where(m, -iv, iv), nb + m
             g.append(ga)
             ks[a], ivs[a] = k, iv
         new = dict(x=keep(pack_x(ks), st.x), vx=keep(pack_v(ivs, V.store), st.vx))
     cell = keep(S._gid(g, cfg), st.cell).astype(I32)
-    hits, na = sum2(jnp.where(alive, nb, 0), alive) if V.count else (jnp.int32(0), jnp.int32(0))
+    st, hits, na = counted(st, nb, alive, V)
     return st._replace(cell=cell, **new), hits, na
 
 
@@ -322,8 +359,7 @@ def collide(st: S.State, dt, seed, istep, consts, cfg: S.Config, V: Variant):
     kmax = jnp.max(natt)
     packed = jnp.sort(((-natt).astype(jnp.int64) << 32) | jnp.arange(Cl, dtype=jnp.int64))
     by_count = (packed & 0xFFFFFFFF).astype(I32)
-    hist = jnp.zeros(65, I32).at[jnp.minimum(natt, 64)].add(1)
-    m_of_k = Cl - jnp.cumsum(hist, dtype=I32)[:64]
+    m_of_k = S._prefix_counts(packed, Cl)
     sizes = tuple(S._prefix_sizes(Cl))
     vel = (st.vx,) if V.store != "f32" else (st.vx, st.vy, st.vz)
     # carry[4] must be k: sim3d._prefix_cond reads it
@@ -365,7 +401,15 @@ def step(st, istep, dt, seed, consts, cfg, V):
 def run(st, step0, dt, seed, consts, cfg, nsteps, V):
     steps = jnp.asarray(step0, I32) + 1 + jnp.arange(nsteps, dtype=I32)
     dt, seed = jnp.asarray(dt, jnp.float64), jnp.asarray(seed, U64)
-    return jax.lax.scan(lambda s, i: step(s, i, dt, seed, consts, cfg, V), st, steps)
+    order = st.order
+    if V.count == "lag":
+        st = st._replace(order=jnp.zeros(order.shape, jnp.int8))
+    st, stats = jax.lax.scan(lambda s, i: step(s, i, dt, seed, consts, cfg, V), st, steps)
+    if V.count == "lag":
+        for k, last in zip(("nbound", "np"), lagged(st.order), strict=True):
+            stats[k] = jnp.concatenate([stats[k][1:], last[None]])
+        st = st._replace(order=order)
+    return st, stats
 
 
 def advance(st, step0, dt, seed, consts, cfg, nsteps, V):
@@ -428,7 +472,7 @@ def part_a(out, a):
             dt, base = deck.runs[-1].dt, None
             for vname in a.variants:
                 V = SPEED[vname]
-                if V is not None and name != "free" and (V.store == "f64one" or not V.count):
+                if V is not None and name != "free" and (V.store == "f64one" or V.count == "lag"):
                     continue
                 store = "f64one" if V is None else V.store
                 st, best, s0 = to_store(st0, cfg, store), math.inf, 30
@@ -440,7 +484,7 @@ def part_a(out, a):
                     if rep:
                         best = min(best, time.perf_counter() - t)
                     s0 += a.steps_a
-                if (V is None or V.count) and int(np.asarray(stats["np"])[-1]) != deck.n_particles:
+                if (V is None or V.count != "nocount") and int(np.asarray(stats["np"])[-1]) != deck.n_particles:
                     raise RuntimeError(f"{V}: particle count changed")
                 mps = deck.n_particles * a.steps_a / best / 1e6
                 base = mps if V is None else base
@@ -563,10 +607,21 @@ def part_e(out, a):
         h = jnp.zeros(64, I32).at[jnp.where(natt > 0, jnp.minimum(natt, 64) - 1, 64)].add(1, mode="drop")
         return jnp.cumsum(h[::-1], dtype=I32)[::-1]  # cells with more than k attempts
 
+    def pack(natt):  # collide's sorted keys
+        return jnp.sort(((-natt).astype(jnp.int64) << 32) | jnp.arange(len(natt), dtype=jnp.int64))
+
+    def edges(packed):  # what sim3d does now: read off where the sorted count drops
+        return S._prefix_counts(packed, packed.shape[0])
+
     neg = jnp.sort(-natt)
+    big = jnp.asarray(r.poisson(1.0, a.cells_big), I32)  # the collide deck at 33M: 1 attempt per cell
     for what, f, g, x, y in (("cell starts", now, fixed, key, key), ("attempt counts, search", hist, search, natt, neg),
                              ("attempt counts, compare_all", hist, compare, natt, neg),
-                             ("attempt counts, drop zeros", hist, dropzero, natt, natt)):
+                             ("attempt counts, drop zeros", hist, dropzero, natt, natt),
+                             ("attempt counts, edges", hist, edges, natt, pack(natt)),
+                             ("collide 33M, compare_all", hist, compare, big, jnp.sort(-big)),
+                             ("collide 33M, edges", hist, edges, big, pack(big))):
+        Cl = len(x) if x is not key else a.sphere[1]
         (p, tp), (q, tq) = timed(f, x), timed(g, y)
         out("E", what=what, now_ms=tp, fixed_ms=tq, identical=bool(np.array_equal(np.asarray(p), np.asarray(q))))
 
@@ -616,7 +671,9 @@ def main():
     sizes = a.sizes
     a.sizes, a.steps_a, a.n_acc, a.steps_b, a.seeds, a.chunks_c = (4_096_000, 32_768_000), 200, 4_096_000, 1000, 4, 10
     a.sphere, a.n_wall, a.points_f = (4_907_008, 409_600, 3_958_000), 16_384_000, 20_000_000
+    a.cells_big = 3_276_800
     if a.smoke:
+        a.cells_big = 5000
         a.sizes, a.steps_a, a.n_acc, a.steps_b, a.seeds, a.chunks_c = (10_000,), 10, 10_000, 50, 2, 2
         a.sphere, a.n_wall, a.points_f = (12_000, 1000, 9_700), 10_000, 250_000
     a.sizes = sizes or a.sizes

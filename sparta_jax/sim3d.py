@@ -1211,6 +1211,18 @@ def _collide_attempt(carry, state: State, npc, nattempt, seed, istep, cfg: Confi
     return vx, vy, vz, vremax, k + 1, ncoll + nc
 
 
+def _prefix_counts(packed, Cl):
+    """m[k] = number of cells with more than k attempts, k < 64, from the ascending sorted keys
+    (-attempts << 32 | cell).  Read off where the sorted count drops: a histogram of the counts
+    puts every cell in a few buckets, a contended atomic (A100: 1.6 ms of the 17 ms collide step
+    at 33M particles, 0.34 ms of sphere's 4 at 4M; jobs 63800652, 63796314)."""
+    n = (-(packed >> 32)).astype(jnp.int32)  # descending
+    last = n > jnp.concatenate([n[1:], jnp.zeros(1, jnp.int32)])  # last cell of each nonzero count
+    bucket = jnp.where(last, jnp.minimum(n, 64) - 1, 64)  # 64: dropped
+    m = jnp.zeros(64, jnp.int32).at[bucket].max(jnp.arange(1, Cl + 1, dtype=jnp.int32), mode="drop")
+    return jax.lax.cummax(m, reverse=True)
+
+
 def _prefix_sizes(Cl):
     """Static prefix lengths of the cell list: Cl, Cl/4, Cl/16, ... down to 256."""
     sizes = [Cl]
@@ -1267,8 +1279,7 @@ def collide(state: State, dt, seed, istep, consts: Consts, cfg: Config):
         by_count = (packed & 0xFFFFFFFF).astype(jnp.int32)
         # m_k = number of cells with more than k attempts, exact for k < 64; beyond, the k = 63
         # count (an over-estimate of the prefix; the per-cell k < nattempt test is exact)
-        hist = jnp.zeros(65, jnp.int32).at[jnp.minimum(nattempt, 64)].add(1)
-        m_of_k = Cl - jnp.cumsum(hist, dtype=jnp.int32)[:64]
+        m_of_k = _prefix_counts(packed, Cl)
         sizes = _prefix_sizes(Cl)
         step = functools.partial(
             _collide_prefix, state=state, npc=npc, nattempt=nattempt, by_count=by_count, m_of_k=m_of_k,

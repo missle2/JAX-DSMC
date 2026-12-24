@@ -5,6 +5,8 @@
 #   ACCOUNT=m1234_g PROFILE=1 bash bench/jobs/lowprec.sh   # Perlmutter A100, what the move costs:
 #                       # speed with and without the counters, then Nsight kernel times and the
 #                       # compiled program per storage (at most 0.13 node-hours)
+#   ACCOUNT=m1234_g COUNTERS=1 bash bench/jobs/lowprec.sh  # ways to keep the hit counters in the
+#                       # move's kernel, and the attempt counts (at most 0.07 node-hours)
 #   PLATFORM=alp-h200 bash bench/jobs/lowprec.sh           # Alpine (also alp-l40): speed at 4M, 33M,
 #                       # 66M and the histograms
 # PARTS=AE: other parts.  Results: ${RESULTS_DIR}/lowprec (PROFILE: lowprec/profile).
@@ -34,6 +36,12 @@ mkdir -p joblogs "bench/plans/${PLATFORM}"
       lines+=("XLA_FLAGS=--xla_gpu_enable_command_buffer= timeout 240 ${launch} ${nsys} profile -t cuda,nvtx --force-overwrite true -o ${rep} ${gate} --out ${out}/profile --parts A --decks ${d} --sizes 32768000 --variants ${v} --hlo"
         "${nsys} stats --force-export=true --report cuda_gpu_kern_sum,cuda_gpu_mem_time_sum --format csv --output ${rep} ${rep}.nsys-rep > /dev/null && ls ${rep}_*.csv")
     done
+  elif [ "${COUNTERS:-0}" = 1 ]; then
+    PARTS=AE; name="lowprec-counters-${PLATFORM}"; limit=00:15:00
+    p32v64='p32v64 p32v64-nocount p32v64-pack p32v64-fold p32v64-fold-pack'
+    lines=("mkdir -p ${out}/counters"
+      "timeout 420 ${launch} ${gate} --out ${out}/counters --parts AE --decks free --sizes 32768000 --hlo --variants today f64one f64one-nocount f64one-pack f64one-lag ${p32v64} p32v64-lag p32v64-fold-lag p32v32 p32v32-nocount p32v32-fold-pack p32v32-fold-lag"
+      "timeout 420 ${launch} ${gate} --out ${out}/counters --parts A --decks collide --sizes 32768000 --variants today ${p32v64} p32v32 p32v32-fold-pack")
   else
     lines=("timeout ${tmo} ${launch} ${gate} --out ${out} --parts ${PARTS}${args}")
   fi
