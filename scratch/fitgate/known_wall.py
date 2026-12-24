@@ -6,7 +6,9 @@ step get fresh re-emissions (``--repeats``), and three things are compared with 
   slope   sum over hits of g . (v_in - v_out) dt_hit with dt_hit = -d(theta) / |v_n|: the shift of
           the post-move state at a fixed re-emission.  g = production's ``frame_gradients`` with the
           component along the flight replaced by the exact one, as ``along_flight`` does.
-          ``plain`` keeps the fitted component along the flight too.
+          ``plain`` keeps the fitted component along the flight too; ``split`` replaces the
+          normal component instead (``wall_split``: the slope of ``wf_weight_wall``), from the
+          fitted tangential one and the exact change along the flight.
   jump    the value of the virtual miss of the silhouette is left out here (sil_fitfree.py)
   order   production's ``order_jump`` fit on the slots' own increments (``--order``: the exact
           collision step first), against the sum of the increments themselves
@@ -149,7 +151,7 @@ def summary(rows, s, title):
         print(line, flush=True)
 
 
-NAMES = {"slope": ("production", "plain"), "order": ("fit",)}
+NAMES = {"slope": ("production", "plain", "split"), "order": ("fit",)}
 
 
 def main():
@@ -225,9 +227,13 @@ def main():
                 true = np.asarray(grad(jnp.asarray(end), jnp.asarray(out)))
                 u = out[:, :2]
                 along = (((true - gx) * u).sum(1) / (u * u).sum(1))[:, None] * u
+                n3 = jnp.asarray(np.concatenate([n, np.zeros((len(n), 1))], 1))
+                part = np.asarray(shape.wall_split(jnp.asarray(gx), jnp.asarray(out), n3,
+                                                   -jnp.asarray((true * u).sum(1))))  # fmt: skip
+                forms = (gx + along, gx, part, true)
                 move = -(v_in - out)[:, :2] * (w * dt)[:, None]
-                split = [(g * move).sum(1) for g in (gx + along, gx, true)]
-                lift = [(g * n).sum(1) * (move * n).sum(1) for g in (gx + along, gx, true)]
+                split = [(g * move).sum(1) for g in forms]
+                lift = [(g * n).sum(1) * (move * n).sum(1) for g in forms]
                 gains.append([split, lift])
             g, lift = np.mean(gains, 0)  # (estimators, hits)
             row = {}

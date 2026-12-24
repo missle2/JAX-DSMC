@@ -2080,6 +2080,27 @@ def _levelnext_jobs(gpus_per_node: int) -> dict[str, str]:
     }
 
 
+def _levelpool_jobs(gpus_per_node: int) -> dict[str, str]:
+    """What the paper's 3-D table still needs, one seed per task, at 16 per free cell with the
+    collision fits pooled over 27 cells (80 GB cards): the drag body with the exact next hit on
+    ``levelnext``'s trajectories (so the effect of pooling is paired), the sphere with either
+    wall, and more FD histories of the diffuse sphere (14 GiB, any card)."""
+    del gpus_per_node
+    gate = "OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py"
+    runs = [
+        ("drag_pool", "drag flight --next-hit --pooled --fnum 1", (2561, 2562, 2563, 2564)),
+        ("sphere_pool", "sphere flight --pooled --fnum 1", (2560, 2561)),
+        ("sphere_pool_diffuse", "sphere flight --diffuse --pooled --fnum 1", (2560, 2561)),
+        ("sphere_fd_diffuse", "sphere fd --diffuse --fnum 0.33 --bounces 256",
+         (2561, 2562, 2563, 2565)),
+    ]  # fmt: skip
+    return {
+        f"{name}_s{a}": f"{gate} {args} --seeds {a} {a + 1}"
+        for name, args, seeds in runs
+        for a in seeds
+    }
+
+
 def _disklevel_jobs(gpus_per_node: int) -> dict[str, str]:
     """The 2-D disk gates through the 3-D estimator (level-set hits, bounded order fit and
     thin-layer source on every coefficient), at the FDs' density and at ~50 per free cell, the
@@ -2990,6 +3011,7 @@ NEW_GROUPS = {
     "leveldiffuse": _leveldiffuse_jobs,
     "disklevel": _disklevel_jobs,
     "levelnext": _levelnext_jobs,
+    "levelpool": _levelpool_jobs,
     "walllevelfd": lambda n: _walllevel_jobs(n, fd=True),
     "wallswitch": _wallswitch_jobs,
     "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),

@@ -46,6 +46,13 @@ RSYNC=(rsync -aP --update --relative --info=stats1,progress2 --exclude .git/
 # one rsync pattern per line in pull_exclude.txt (anchored at the checkout root: /examples/...)
 EXCLUDE_FILE="$LOCAL_DIR/examples/mesh/cluster/pull_exclude.txt"
 [ -f "$EXCLUDE_FILE" ] && RSYNC+=(--exclude-from="$EXCLUDE_FILE")
+# SKIP_TRACKED=1 (pull_nersc.sh): leave the files git carries alone
+if [ -n "${SKIP_TRACKED:-}" ]; then
+    TRACKED=$(mktemp)
+    trap 'rm -f "$TRACKED"; "${SSH[@]}" -O exit "$REMOTE_USER@$HOST" 2>/dev/null || true' EXIT
+    git -C "$LOCAL_DIR" -c core.quotePath=false ls-files | sed 's|^|/|' > "$TRACKED"
+    RSYNC+=(--exclude-from="$TRACKED")
+fi
 # scratch: only the probes' cluster outputs (the scripts come by git)
 # and the fit lab's dumps (scratch/fitlab/dump.py writes scratch/fitlab/cache/, 2026-11-04;
 # the other scratch/*/cache/ dirs are local figure caches and stay out)

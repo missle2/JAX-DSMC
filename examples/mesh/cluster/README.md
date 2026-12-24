@@ -99,6 +99,7 @@ bash examples/mesh/cluster/pull_results.sh                     # results, logs, 
 DRY=1 bash examples/mesh/cluster/pull_results.sh               # list only
 WARM=1 bash examples/mesh/cluster/pull_results.sh              # also the warm-start gas (~0.2 GB per seed)
 bash examples/mesh/cluster/pull_results.sh examples/mesh/results/optimize   # just these paths
+bash examples/mesh/cluster/pull_nersc.sh                       # the same from NERSC Perlmutter (results and logs)
 ```
 
 (`REMOTE_USER`, `HOST`, `REMOTE_DIR` override the login; password + Duo once per run; pull
