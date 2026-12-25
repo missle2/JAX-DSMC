@@ -40,7 +40,6 @@ from jax_dsmc.chem.tables import DISSOCIATION, NONE, RECOMBINATION
 from jax_dsmc.collide.ntc import (
     PHI_INV,
     attempt_count,
-    decision_weights,
     remainder_count,
 )
 from jax_dsmc.collide.vss import collision_rate
@@ -496,8 +495,8 @@ def _slot(carry: Carry, xs, n, base, room, sigma, per_volume, free, n_free, t, r
     ratio = jnp.where(tested, sigma / jnp.where(tested, s.q, 1.0), jnp.inf)
     deficit = _deficit(t, s, rx, reaction)
     events = (s.accept, wants & ~granted, waits, total > 1.0, deficit)
-    code = s.slots[0] + 0.25 * s.slots[1] + 0.5 * s.accept + 0.125 * pk + 0.0625 * reaction
-    weight = decision_weights(n.shape[0]) * (jnp.mod(a * PHI_INV, 1.0) + 0.5) * s.active
+    code = row_code(*s.slots[:2], pk) + outcome_code(s.accept, reaction)
+    weight = attempt_weight(jnp.arange(n.shape[0]), a) * s.active
     after = Carry(
         p=p,
         member=member,
@@ -506,7 +505,7 @@ def _slot(carry: Carry, xs, n, base, room, sigma, per_volume, free, n_free, t, r
         qmax=jnp.where(s.active, jnp.maximum(carry.qmax, s.q), carry.qmax),
         violations=carry.violations + jnp.sum(s.active & (s.q > sigma), dtype=jnp.int32),
         margin=jnp.minimum(carry.margin, jnp.min(ratio)),
-        checksum=lax.stop_gradient(carry.checksum + jnp.sum(weight * code)),
+        checksum=carry.checksum + jnp.sum(weight * code),
         diag=_tally(carry.diag, reaction, total, events),
     )
     if not capture:
@@ -568,11 +567,18 @@ def collision_cap(state, table, t, cfg, reacts):
     n_cells = table.counts.shape[0]
     v = lax.stop_gradient(state.v)
     m = jnp.where(table.cell < n_cells, sp.mass[state.species], 0.0)[:, None]
-    sums = jnp.zeros((n_cells + 1, 4)).at[table.cell].add(jnp.concatenate([m, m * v], axis=1))
+    # dead slots are dropped, not summed in a spare cell: on a GPU, thousands of updates of one
+    # address wait for each other (4.1 ms of a 17.7 ms step on an A100)
+    at = jnp.where(table.cell < n_cells, table.cell, n_cells + 1)
+    sums = jnp.zeros((n_cells + 1, 4))
+    sums = sums.at[at].add(jnp.concatenate([m, m * v], axis=1), mode="drop")
     mean = sums[:, 1:] / jnp.where(sums[:, :1] > 0.0, sums[:, :1], 1.0)
     speed = jnp.sqrt(jnp.sum((v - mean[table.cell]) ** 2, axis=1))
-    d = jnp.zeros((n_cells + 1) * n_s).at[table.cell * n_s + state.species].max(speed)
-    d = d.reshape(n_cells + 1, n_s)[:n_cells]
+    # the bits of a non-negative double order as an integer, whose atomic maximum is in hardware
+    bits = lax.bitcast_convert_type(speed, jnp.int64)
+    at = jnp.where(table.cell < n_cells, table.cell * n_s + state.species, n_cells * n_s)
+    d = jnp.zeros(n_cells * n_s, jnp.int64).at[at].max(bits, mode="drop")
+    d = lax.bitcast_convert_type(d, jnp.float64).reshape(n_cells, n_s)
     if reacts:
         d = jnp.where(d > 0.0, d, jnp.max(d, axis=1, keepdims=True))
     there = (d[:, :, None] > 0.0) & (d[:, None, :] > 0.0)
@@ -636,6 +642,33 @@ def draw(t, rx, cfg, a_max, n_cells, step, base_key):
 
 def _unflatten(a_max, n_cells, a):
     return a.reshape(a_max, n_cells, *a.shape[1:])
+
+
+def attempt_weight(cell, k):
+    """``i64`` weight of the attempt ``(k, cell)`` in the decision checksum.  The chemistry steps
+    sum it in integers modulo 2^64, so the order of the sum, which their schedules and a GPU's
+    scatters do not fix, cannot change it."""
+    w = (jnp.mod((cell + 1) * PHI_INV, 1.0) + 0.5) * (jnp.mod(k * PHI_INV, 1.0) + 0.5)
+    return jnp.round(w * 2.0**30).astype(jnp.int64)
+
+
+def row_code(pi, pj, pk):
+    """The part of an attempt's code that names its particles, linear in each."""
+    pi, pj, pk = (x.astype(jnp.int64) for x in (pi, pj, pk))
+    return 16 * pi + 4 * pj + 2 * pk
+
+
+def outcome_code(accept, reaction):
+    return 8 * accept.astype(jnp.int64) + reaction
+
+
+def checksum(attempts, state, table, n):
+    """``Diagnostics.decision_checksum``: ``attempts`` (the sum over them), the particles' cells
+    and the attempt counts.  The low bits go, so that what ``simulate`` adds is not rounded off."""
+    placed = jnp.where(state.alive, table.cell, -1)
+    total = attempts + jnp.sum(attempt_weight(jnp.arange(placed.shape[0]), 1) * placed)
+    total = total + jnp.sum(attempt_weight(jnp.arange(n.shape[0]), 2) * n.astype(jnp.int64))
+    return lax.stop_gradient((total >> 20).astype(jnp.float64))
 
 
 def dead_slots(table):
@@ -730,7 +763,7 @@ def collide(
         qmax=sigma,
         violations=zero,
         margin=jnp.float64(jnp.inf),
-        checksum=jnp.float64(0.0),
+        checksum=jnp.int64(0),
         diag=ChemDiagnostics(
             jnp.zeros(size, jnp.int32), zero, zero, zero, zero, jnp.float64(0.0), zero
         ),
@@ -755,15 +788,13 @@ def collide(
         body = functools.partial(_slot_if_any, slot=body, last=jnp.max(n))
     draws = draw(t, rx, cfg, static.A_max, n_cells, step, base_key)
     end, pairs = lax.scan(body, init, (jnp.arange(static.A_max), draws))
-    placed = jnp.where(state.alive, table.cell, -1)
-    checksum = end.checksum + jnp.sum(decision_weights(static.N) * placed)
     bad = ~jnp.isfinite(params.fnum) | (params.fnum <= 0) | ~jnp.isfinite(sigma)
     diag = Diagnostics(
         attempts_clipped=jnp.sum(jnp.maximum(n - static.A_max, 0)),
         max_attempts=jnp.max(n),
         majorant_violations=end.violations,
         min_majorant_margin=end.margin,
-        decision_checksum=lax.stop_gradient(checksum + jnp.sum(decision_weights(n_cells) * n)),
+        decision_checksum=checksum(end.checksum, state, table, n),
         wall_recrossed=zero,
         inflow_injected=zero,
         inflow_shortfall=jnp.float64(0.0),

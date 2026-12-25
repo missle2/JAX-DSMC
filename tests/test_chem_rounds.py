@@ -49,6 +49,7 @@ def compare(scan, wide):
     assert_same(state, wide[0])
     assert_same(cstate, wide[1])
     assert_same(diag, wide[2])
+    assert float(diag.decision_checksum) == float(wide[2].decision_checksum)
     assert np.array_equal(sigma, wide[4])
     new = wide[3]
     used = np.asarray(pairs.pi) < state.v.shape[0]

@@ -105,7 +105,7 @@ Laptop, whole 500-step tube per seed, compilation (about 45 s, once per process)
 | inert | 3.5 s | 5.5 s | 1.6 | 130 s |
 
 The GPU time is launches and loop tests, not particles: lane sizes from 2^15 to 2^16 and more
-fixed-point iterations per loop test change nothing. No A100 measurement yet.
+fixed-point iterations per loop test change nothing.
 
 Trace of steps 250-300 on the laptop (`examples/chem/bench/profile_gpu.py trace`):
 
@@ -117,3 +117,24 @@ Trace of steps 250-300 on the laptop (`examples/chem/bench/profile_gpu.py trace`
 Two thirds of a step is launch overhead, so fewer launches is what helps here. The A100 job is the
 `chemprof` group (`examples/chem/bench/groups.py`): traces, times at 1-64 times the tube length,
 lane sizes, and SPARTA Kokkos on the same steps, one line per GPU of a node.
+
+### A100 (Perlmutter job 63843330, 2026-12-24, before the fixes below)
+
+ms/step averaged over the 500 steps, one 40 GB A100, tube lengthened 1-64 times:
+
+| Length (particles) | inert JAX | inert SPARTA Kokkos | Ratio | reacting JAX |
+|---|---|---|---|---|
+| 1 (0.11 M) | 2.16 | 1.82 | 1.19 | 5.37 |
+| 4 (0.44 M) | 3.09 | 2.23 | 1.39 | 9.18 |
+| 16 (1.8 M) | 5.43 | 2.94 | 1.85 | 19.3 |
+| 64 (7.0 M) | 15.6 | 5.82 | 2.68 | 54.7 |
+
+SPARTA's reacting runs aborted at the start (no `react/retry yes`; the error text was not kept), so
+there is no reacting ratio yet. Other lane sizes change the time by at most 8 %.
+
+Fixes made from the traces, none of which changes a decision:
+- `collision_cap` took 4.7 of the 17.7 busy ms (reacting, length 16): all dead slots updated one
+  address. They are now dropped, and the maximum is an integer one on the bits.
+- The diagnostic sums of `_reaction_step` had the whole energy disposal fused into them (1.4 ms).
+- The dense event table is carried only with `capture`; the checksum is summed as it goes, in
+  integers, so it no longer depends on the order of the sum.

@@ -34,9 +34,9 @@ from jax import lax
 
 from jax_dsmc.chem import collide as C
 from jax_dsmc.chem.tables import NONE
-from jax_dsmc.collide.ntc import PHI_INV, decision_weights
 from jax_dsmc.collide.vss import collision_rate
 from jax_dsmc.compaction import prefix_count
+from jax_dsmc.fusion import materialise
 from jax_dsmc.grid import cell_volume
 from jax_dsmc.state import CollideState, Diagnostics
 
@@ -112,6 +112,14 @@ class Events(NamedTuple):
     full: object
 
 
+class Code(NamedTuple):
+    """The decision checksum so far.  It is linear in the slot numbers, so the rows born in this
+    step, whose slots are known at the end, are kept as the sum of their weights."""
+
+    total: jax.Array  # i64
+    born: jax.Array  # i64[born]
+
+
 class Pass(NamedTuple):
     p: C.Particles
     member: jax.Array
@@ -120,7 +128,8 @@ class Pass(NamedTuple):
     used: jax.Array
     born: jax.Array  # i32[P] key k * C + cell of each provisional row
     tot: Totals
-    ev: Events
+    ev: Events | None  # with capture only: copying it every pass is slow
+    code: Code
 
 
 class Fixed(NamedTuple):
@@ -430,6 +439,29 @@ def _record_lanes(ev: Events, att, rec, keep, none):
     )
 
 
+def _add_code(code: Code, weight, pi, pj, pk, outcome, n_part):
+    """Add attempts; ``pk`` is ``None`` when there is no third row (slot ``n_part``)."""
+    n_born = code.born.shape[0]
+    rows = [(pi, 16), (pj, 4)] + ([] if pk is None else [(pk, 2)])
+    total = code.total + jnp.sum(weight * outcome)
+    if pk is None:
+        total = total + 2 * n_part * jnp.sum(weight)
+    at, late = [], []
+    for row, factor in rows:
+        born = (row >= n_part) & (row < n_part + n_born)
+        known = jnp.where(born, 0, jnp.minimum(row, n_part)).astype(jnp.int64)
+        total = total + factor * jnp.sum(weight * known)
+        at.append(jnp.where(born, row - n_part, n_born))
+        late.append(factor * weight)
+    return Code(total, code.born.at[jnp.concatenate(at)].add(jnp.concatenate(late), mode="drop"))
+
+
+def _lane_code(code, att, rec, keep, n_part):
+    weight = jnp.where(keep, C.attempt_weight(att.cell, att.k), 0)
+    none = jnp.full(keep.shape, NONE, jnp.int32)
+    return _add_code(code, weight, att.pi, att.pj, None, C.outcome_code(rec.accept, none), n_part)
+
+
 def _tally_pass(tot: Totals, att, rec, seen, keep, fix: Fixed):
     """Diagnostics: ``seen`` lanes had their pair tested; ``keep`` also excludes the reaction."""
     n_cells = fix.n.shape[0]
@@ -517,12 +549,16 @@ def _reaction_step(state: Pass, stop, fix: Fixed, t, opt: Opt):
     )
     deficit = C._deficit(t, s, rx, reaction)
     events = (s.accept, wants & ~granted, waits, total > 1.0, deficit)
+    # stored first: fused into the sums, the whole disposal would run on the few GPU threads a
+    # reduction gets
+    total, *events = (materialise(x) for x in (total, *events))
     tot = state.tot._replace(diag=C._tally(state.tot.diag, reaction, total, events))
 
+    weight = jnp.where(s.active, C.attempt_weight(cells, a), 0)
+    code = _add_code(
+        state.code, weight, *s.slots[:2], pk, C.outcome_code(s.accept, reaction), n_part
+    )
     ev = state.ev
-    flat = jnp.where(s.active, a * n_cells + cells, a_max * n_cells)
-    put = functools.partial(_put_flat, flat, a_max * n_cells)
-    full = ev.full
     if opt.capture:
         third = jnp.where(s.offered, s.species[2], NONE)
         before = jnp.stack([*s.species[:2], jnp.where(merges, third, NONE)], axis=-1)
@@ -530,16 +566,7 @@ def _reaction_step(state: Pass, stop, fix: Fixed, t, opt: Opt):
             s.slots[0], s.slots[1], pk, s.accept, reaction, total, before_count, third,
             before, jnp.stack(out.species, axis=-1), *s.v, *out.v, *s.internal, *out.internal,
         )  # fmt: skip
-        full = jax.tree.map(put, full, row)
-    ev = Events(
-        put(ev.active, s.active),
-        put(ev.pi, s.slots[0]),
-        put(ev.pj, s.slots[1]),
-        put(ev.pk, pk),
-        put(ev.accept, s.accept),
-        put(ev.reaction, reaction),
-        full,
-    )
+        ev = _record_reaction(ev, row, s, a, cells)
     return state._replace(
         p=p,
         member=member,
@@ -549,6 +576,22 @@ def _reaction_step(state: Pass, stop, fix: Fixed, t, opt: Opt):
         born=born,
         tot=tot,
         ev=ev,
+        code=code,
+    )
+
+
+def _record_reaction(ev: Events, row: C.ReactPairs, s, a, cells):
+    a_max, n_cells = ev.active.shape
+    flat = jnp.where(s.active, a * n_cells + cells, a_max * n_cells)
+    put = functools.partial(_put_flat, flat, a_max * n_cells)
+    return Events(
+        put(ev.active, s.active),
+        put(ev.pi, row.pi),
+        put(ev.pj, row.pj),
+        put(ev.pk, row.pk),
+        put(ev.accept, row.accept),
+        put(ev.reaction, row.reaction),
+        jax.tree.map(put, ev.full, row),
     )
 
 
@@ -580,12 +623,14 @@ def _pass(state: Pass, fix: Fixed, t, opt: Opt, L):
     tot = tot._replace(
         passes=tot.passes + 1, rounds=tot.rounds + end.rounds, waves=tot.waves + end.waves
     )
-    ev = _record_lanes(state.ev, att, end.rec, keep, state.p.v.shape[0])
+    code = _lane_code(state.code, att, end.rec, keep, state.p.v.shape[0] - opt.lanes.born)
+    ev = state.ev
     if opt.capture:
+        ev = _record_lanes(ev, att, end.rec, keep, state.p.v.shape[0])
         full = _capture_lanes(ev.full, att, end.rec, keep, state.count, state.p.species)
         ev = ev._replace(full=full)
     start = jnp.where(stop < INF, stop, jnp.where(taken, fix.n, state.start))
-    state = state._replace(p=p, tot=tot, ev=ev, start=start)
+    state = state._replace(p=p, tot=tot, ev=ev, code=code, start=start)
     if opt.rx is None or opt.rx.n_reactions == 0:
         return state
     return lax.cond(
@@ -645,9 +690,11 @@ def _move(real, n_part, a):
 def _start(p, member, counts, sigma, rx, lanes, a_max, capture):
     n_cells, none = counts.shape[0], p.v.shape[0]
     shape = (a_max, n_cells)
-    no, empty = jnp.zeros(shape, bool), jnp.full(shape, none, jnp.int32)
-    full = _empty_full(p, a_max, n_cells) if capture else None
-    ev = Events(no, empty, empty, empty, no, jnp.full(shape, NONE, jnp.int32), full)
+    ev = None
+    if capture:
+        no, empty = jnp.zeros(shape, bool), jnp.full(shape, none, jnp.int32)
+        full = _empty_full(p, a_max, n_cells)
+        ev = Events(no, empty, empty, empty, no, jnp.full(shape, NONE, jnp.int32), full)
     size = max(1, rx.n_reactions if rx is not None else 0)
     zero = jnp.int32(0)
     diag = C.ChemDiagnostics(
@@ -655,15 +702,8 @@ def _start(p, member, counts, sigma, rx, lanes, a_max, capture):
     )
     tot = Totals(sigma, zero, jnp.float64(jnp.inf), diag, zero, zero, zero)
     start, born = jnp.zeros(n_cells, jnp.int32), jnp.zeros(lanes.born, jnp.int32)
-    return Pass(p, member, counts.astype(jnp.int32), start, zero, born, tot, ev)
-
-
-def _checksum(ev: Events):
-    """The scan's checksum of the decisions, up to the order of the sum."""
-    a_max, n_cells = ev.active.shape
-    code = ev.pi + 0.25 * ev.pj + 0.5 * ev.accept + 0.125 * ev.pk + 0.0625 * ev.reaction
-    slot = jnp.mod(jnp.arange(a_max)[:, None] * PHI_INV, 1.0) + 0.5
-    return jnp.sum(decision_weights(n_cells) * slot * ev.active * code)
+    code = Code(jnp.int64(0), jnp.zeros(lanes.born, jnp.int64))
+    return Pass(p, member, counts.astype(jnp.int32), start, zero, born, tot, ev, code)
 
 
 def _diagnostics(tot: Totals, n, a_max, checksum, fnum, sigma, stats):
@@ -676,7 +716,7 @@ def _diagnostics(tot: Totals, n, a_max, checksum, fnum, sigma, stats):
         max_attempts=jnp.max(n),
         majorant_violations=tot.violations,
         min_majorant_margin=tot.margin,
-        decision_checksum=lax.stop_gradient(checksum),
+        decision_checksum=checksum,
         wall_recrossed=zero,
         inflow_injected=zero,
         inflow_shortfall=jnp.float64(0.0),
@@ -735,15 +775,14 @@ def collide(
     again = functools.partial(_pass, fix=fix, t=t, opt=opt, L=min(max(lanes.again, a_max), most))
     end = lax.while_loop(functools.partial(_unfinished, n=fix.n), again, first)
     p, lookup = _relabel(end.p, end.born, end.used, free, static.N)
-    pi, pj, pk = (lookup[x] for x in (end.ev.pi, end.ev.pj, end.ev.pk))
-    ev = end.ev._replace(pi=pi, pj=pj, pk=pk)
-    placed = jnp.where(state.alive, table.cell, -1)
-    checksum = _checksum(ev) + jnp.sum(decision_weights(static.N) * placed)
-    checksum = checksum + jnp.sum(decision_weights(n_cells) * n)
+    slots = lookup[static.N : static.N + lanes.born]
+    checksum = C.checksum(end.code.total + jnp.sum(end.code.born * slots), state, table, n)
     diag = _diagnostics(end.tot, n, a_max, checksum, params.fnum, sigma, stats)
     vremax = jnp.maximum(cstate.vremax, end.tot.qmax[:, None, None])
     result = (C.store(state, p), CollideState(vremax, remainder), diag)
     if not capture:
         return result
+    ev = end.ev
+    pi, pj, pk = (lookup[x] for x in (ev.pi, ev.pj, ev.pk))
     pairs = ev.full._replace(pi=pi, pj=pj, pk=pk, accept=ev.accept, reaction=ev.reaction)
     return (*result, pairs, sigma)

@@ -44,7 +44,7 @@ BLOCK = 50
 STAGES = {
     rounds: (
         "_layout", "_certain", "_commit_chunk", "_round", "_apply_stop", "_record_lanes",
-        "_tally_pass", "_reaction_step", "_pass", "_relabel", "_checksum", "_start", "collide",
+        "_tally_pass", "_reaction_step", "_pass", "_relabel", "_start", "collide",
         "_empty_record", "_unfinished", "_more", "_more_chunks",
     ),
     scan: ("collision_cap", "member_lists", "dead_slots", "_attempts"),
@@ -233,15 +233,17 @@ def summarise(events, stage, n_steps):
     ops = defaultdict(lambda: [0.0, 0.0])
     for e in events:
         op = e["args"].get("hlo_op", "?")
+        size = re.search(r"size:(\d+)", e["args"].get("memcpy_details", ""))
+        op += f" ({int(size[1]) / 1e6:.2f} MB)" if size else ""
         name = e["args"].get("name", "")
-        where = stage_of(name) if MARK in name else stage.get(op, "unnamed")
+        where = stage_of(name) if MARK in name else stage.get(op.split(" ")[0], "unnamed")
         copy = e["name"].startswith(("Memcpy", "Memset"))
         entry = stages[where]
         entry["copies" if copy else "kernels"] += 1 / n_steps
         entry["copy_ms" if copy else "kernel_ms"] += e["dur"] / 1e3 / n_steps
         ops[f"{where}: {op}"][0] += 1 / n_steps
         ops[f"{where}: {op}"][1] += e["dur"] / 1e3 / n_steps
-    worst = sorted(ops.items(), key=_busy)[:10]
+    worst = sorted(ops.items(), key=_busy)[:15]
     return dict(stages), [{"op": k, "launches": n, "ms": ms} for k, (n, ms) in worst]
 
 
