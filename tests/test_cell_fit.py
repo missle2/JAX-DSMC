@@ -356,6 +356,37 @@ def test_pooled_fields_are_the_same_in_passes(sided, monkeypatch):
         np.testing.assert_allclose(np.asarray(g), np.asarray(w), rtol=1e-6, atol=1e-7)
 
 
+@pytest.mark.parametrize("sided", [False, True])
+def test_pooled_fields_drop_only_empty_places(sided):
+    """Tables cut to the bound on each cell's nodes (one cell far fuller than the rest, holes
+    in the tables) give the fits of the full-width blocks."""
+    npc = 200
+    rng = np.random.default_rng(7)
+    grid = GridSpec(jnp.zeros(2), jnp.asarray([12.0, 12.0]), (12, 12))
+    x = jnp.asarray(np.r_[rng.uniform(0, 12, (900, 2)), rng.uniform(5, 6, (150, 2))])
+    n = len(x)
+    v = jnp.asarray(rng.normal(0, 1, (n, 3)))
+    lam = jnp.asarray(rng.normal(size=(n, 2)))
+    basis = "cell:cubicv:adapt1.5:guard32:align0.9:both:pool1"
+    ids, valid, *_ = ensemble_device.cell_nodes(x, jnp.ones(n, bool), grid, npc)
+    valid = valid & jnp.asarray(rng.uniform(size=n) < 0.9)[ids]
+    tables = (x[ids], v[ids], valid, lam[ids])
+    normals = jnp.asarray(np.tile([1.0, 0.0, 0.0], (n, 1)))
+    split = ensemble_device._split_context(normals, ids, valid, basis) if sided else None
+    assert len(ensemble_device._pool_widths(144, 9, npc, n)) > 2
+    got = ensemble_device._field(tables, jnp.ones(5), basis, grid, split, nodes=n)
+    if sided:
+        wide = ensemble_device.pooled_tables((*tables, split[0]), grid, 1)
+        want = cell_fit.fit_split(*wide, *split[1:], jnp.ones(5), basis,
+                                  own_x=tables[0], own_valid=valid)  # fmt: skip
+    else:
+        wide = ensemble_device.pooled_tables(tables, grid, 1)
+        want = cell_fit.fit(*wide, jnp.ones(5), basis, own_x=tables[0], own_valid=valid)
+    assert jax.tree.structure(got) == jax.tree.structure(want)
+    for g, w in zip(jax.tree.leaves(got), jax.tree.leaves(want), strict=True):
+        np.testing.assert_allclose(np.asarray(g), np.asarray(w), rtol=1e-6, atol=1e-7)
+
+
 @pytest.mark.parametrize("poly", ["linear", "quad", "quad_full", "cubicv", "cubic"])
 @pytest.mark.parametrize("dim", [1, 2, 3])
 def test_features_equal_the_column_products_bitwise(poly, dim):

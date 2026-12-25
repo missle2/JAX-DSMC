@@ -857,45 +857,103 @@ class _ResidualField(NamedTuple):
 
 
 POOL_FIT_NODES = 1 << 21
-"""Padded nodes one pass of :func:`_pooled_field` may widen.  A block is ``3^D`` times the
+"""Padded nodes one pass of :func:`_pooled_field` may hold.  A block is ``3^D`` times the
 fullest cell's occupancy wide in EVERY cell, and the fit's design matrix holds ~40 doubles per
 node: all cells at once needed 82 GiB around a cold diffuse sphere (2026-12-24)."""
 
 
-def _pooled_cells(cells, tables, scale, basis, grid, split):
-    """The pooled fits of the cells ``cells`` ``i32[K]`` alone, rows in their order."""
-    wide = tables if split is None else (*tables, split[0])
-    wide = pooled_tables(wide, grid, cell_fit.parse(basis).pool, cells)
-    own = {"own_x": tables[0][cells], "own_valid": tables[2][cells]}
+def _packed_nodes(valid, width):
+    """Positions ``i32[K, width]`` of each row's true entries, in order, and their mask; rows
+    with more than ``width`` lose the rest."""
+    rows, wide = valid.shape
+    place = jnp.where(valid, jnp.cumsum(valid, axis=1, dtype=jnp.int32) - 1, width)
+    at = jnp.zeros((rows, width), jnp.int32)
+    at = at.at[jnp.arange(rows)[:, None], place].set(
+        jnp.arange(wide, dtype=jnp.int32)[None, :], mode="drop"
+    )
+    return at, jnp.arange(width)[None, :] < jnp.sum(valid, axis=1, keepdims=True)
+
+
+def _pooled_cells(cells, tables, scale, basis, grid, split, width):
+    """The pooled fits of the cells ``cells`` ``i32[K]`` alone, rows in their order, on tables
+    of ``width`` nodes: :func:`pooled_tables`' block without its empty places."""
+    node_x, node_v, node_valid, node_val = tables
+    nbr, exists = grid_neighbourhood(grid, cell_fit.parse(basis).pool)
+    nbr, exists = nbr[cells], exists[cells]
+    valid = (node_valid[nbr] & exists[:, :, None]).reshape(len(cells), -1)
+    at, valid = _packed_nodes(valid, width)
+    occupancy = node_valid.shape[1]
+    row = (jnp.take_along_axis(nbr, at // occupancy, axis=1), at % occupancy)
+    wide = (node_x[row], node_v[row], valid, node_val[row])
+    own = {"own_x": node_x[cells], "own_valid": node_valid[cells]}
     if split is None:
         return cell_fit.fit(*wide, scale, basis, **own)
-    return cell_fit.fit_split(*wide, split[1][cells], split[2][cells], scale, basis, **own)
-
-
-def _pooled_field(tables, scale, basis, grid, split):
-    """Every cell's pooled fit, at most :data:`POOL_FIT_NODES` widened nodes at a time (a cell's
-    fit depends on its own block only, so the passes change nothing but the memory)."""
-    n_cells, occupancy = tables[2].shape
-    block = (2 * cell_fit.parse(basis).pool + 1) ** tables[0].shape[-1]
-    batch = min(n_cells, max(1, POOL_FIT_NODES // (block * occupancy)))
-    fit = functools.partial(
-        _pooled_cells, tables=tables, scale=scale, basis=basis, grid=grid, split=split
+    return cell_fit.fit_split(
+        *wide, split[0][row], split[1][cells], split[2][cells], scale, basis, **own
     )
-    cells = jnp.arange(n_cells, dtype=jnp.int32)
-    if batch == n_cells:
-        return fit(cells)
-    padded = jnp.pad(cells, (0, -n_cells % batch)).reshape(-1, batch)
-    return jax.tree.map(functools.partial(_unchunk, q=n_cells), lax.map(fit, padded))
 
 
-def _field(tables, scale, basis, grid, split=None, fallback=0, reference=None):
+def _pool_widths(n_cells, block, occupancy, nodes):
+    """``((first rank, table width), ...)`` for the cells in decreasing order of the nodes in
+    their block: each node lies in at most ``block`` blocks, so the cell of rank ``r`` has at
+    most ``block * nodes / (r + 1)`` whatever the gas does.  Widths halve from the full
+    ``block * occupancy``."""
+    out, width = [(0, block * occupancy)], block * occupancy
+    while width > 2 * block:
+        width = -(-width // 2)
+        first = max(-(-block * nodes // width) - 1, 0)
+        if first >= n_cells:
+            break
+        if first == out[-1][0]:
+            out.pop()
+        out.append((first, width))
+    return tuple(out)
+
+
+def _pooled_field(tables, scale, basis, grid, split, nodes):
+    """Every cell's pooled fit, at most :data:`POOL_FIT_NODES` padded nodes at a time, the
+    cells grouped by :func:`_pool_widths` (``nodes``: a bound on the valid nodes in all
+    tables).  A cell's fit depends on its own block's nodes only, so neither the passes nor
+    the widths change it."""
+    n_cells, occupancy = tables[2].shape
+    pool = cell_fit.parse(basis).pool
+    nbr, exists = grid_neighbourhood(grid, pool)
+    count = jnp.sum(tables[2], axis=1, dtype=jnp.int32)
+    order = jnp.argsort(-jnp.sum(jnp.where(exists, count[nbr], 0), axis=1)).astype(jnp.int32)
+    groups = _pool_widths(n_cells, nbr.shape[1], occupancy, nodes)
+    ends = (*(first for first, _ in groups[1:]), n_cells)
+    parts = []
+    for (first, width), end in zip(groups, ends, strict=True):
+        cells = order[first:end]
+        fit = functools.partial(
+            _pooled_cells, tables=tables, scale=scale, basis=basis, grid=grid, split=split,
+            width=width,
+        )  # fmt: skip
+        batch = min(end - first, max(1, POOL_FIT_NODES // width))
+        if batch == end - first:
+            parts.append(fit(cells))
+            continue
+        padded = jnp.pad(cells, (0, -(end - first) % batch)).reshape(-1, batch)
+        parts.append(
+            jax.tree.map(functools.partial(_unchunk, q=end - first), lax.map(fit, padded))
+        )
+    return jax.tree.map(functools.partial(_in_cell_order, order=order), *parts)
+
+
+def _in_cell_order(*parts, order):
+    rows = jnp.concatenate(parts)
+    return jnp.zeros_like(rows).at[order].set(rows)
+
+
+def _field(tables, scale, basis, grid, split=None, fallback=0, reference=None, nodes=None):
     """The fitted field of node tables ``(x, v, valid, lam)`` ``(C, P, .)``: the tables
     themselves for the per-query fit (:func:`cell_query`), or a per-cell
     :class:`cell_fit.CellField` for a ``"cell:..."`` basis (a pooled one over the
     :func:`pooled_tables` block of ``grid``).  With surface normals, ``split`` is
     :func:`_split_context`'s ``(node_normal, cell normal, complex)``: the
     :class:`cell_fit.SplitField`, and with ``fallback`` (a query capacity) the per-query
-    fit in the complex cells (:class:`_Hybrid`)."""
+    fit in the complex cells (:class:`_Hybrid`).  ``nodes`` bounds the valid nodes of all
+    tables together (the slots they were built from; ``None``: the tables' size)."""
     if reference is not None:
         # Fit the residual on the very same nodes and with the same guards.
         # Restore at the actual query (including mapped and boundary velocities).
@@ -904,14 +962,15 @@ def _field(tables, scale, basis, grid, split=None, fallback=0, reference=None):
         predicted = ref.nodes(x, v, valid) if isinstance(ref, flight.Flight) else ref(x, v)
         residual = value - predicted
         return _ResidualField(
-            _field((x, v, valid, residual), scale, basis, grid, split, fallback),
+            _field((x, v, valid, residual), scale, basis, grid, split, fallback, nodes=nodes),
             ref,
             getattr(reference, "zero_after_hit", False),
         )
     if not cell_fit.is_cell(basis):
         return tables
     if cell_fit.parse(basis).pool:
-        field = _pooled_field(tables, scale, basis, grid, split)
+        nodes = tables[2].size if nodes is None else nodes
+        field = _pooled_field(tables, scale, basis, grid, split, nodes)
     elif split is None:
         return cell_fit.fit(*tables, scale, basis)
     else:
@@ -1217,7 +1276,7 @@ def _boundary_move(
 ):  # fmt: skip
     fit_valid = _unmapped_nodes(valid, ids, x, v_nodes, normals, dist, hit)
     tables = (x[ids], v_nodes[ids], fit_valid, lam[ids])
-    field = _field(tables, scale, basis, grid, split, fallback, reference)
+    field = _field(tables, scale, basis, grid, split, fallback, reference, len(lam))
     layout = (ids, rank)
     query = functools.partial(
         mapped_query, field, cell, scale=scale, k=k, basis=basis, chunk=chunk, layout=layout,
@@ -1274,7 +1333,7 @@ def _substep(
         key, sub, k_node, k_move = jax.random.split(key, 4)
     fit_valid = _unmapped_nodes(valid, ids, x, v_nodes, normals, dist, hit)
     field = _field((x[ids], v_nodes[ids], fit_valid, lam[ids]), scale, basis, grid, split,
-                   fallback, reference)  # fmt: skip
+                   fallback, reference, len(lam))  # fmt: skip
     f_node = mapped_query(field, cell, x, v_nodes, normals, scale, k, basis, chunk, (ids, rank),
                           dist, hit, k_node)  # fmt: skip
     body = functools.partial(
