@@ -30,7 +30,15 @@ def both(cfg, t, rx, mix, per_cell, dt, fnum, lanes):
         args = (state, table, cstate, grid, t.vss, params)
         key = jax.random.key(7)
         out.append(run(*args, cell_temp=temp, step=3, base_key=key, chem=(t, rx)))
+    # as a run uses it: nothing recorded, so discarded collisions are undone from the log
+    run = functools.partial(
+        rounds.collide, lanes=lanes, cell_temp=temp, step=3, base_key=key, chem=(t, rx)
+    )
+    plain = jax.jit(functools.partial(run, static=static, cfg=cfg))(*args)
     stats = {k: int(out[1][2].chem.pop(k)) for k in ("passes", "rounds", "waves")}
+    for a, b in zip(out[0], plain, strict=False):
+        assert_same(a, b)
+    assert float(out[0][2].decision_checksum) == float(plain[2].decision_checksum)
     return (*out, stats)
 
 

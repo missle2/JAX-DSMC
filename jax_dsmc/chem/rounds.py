@@ -11,8 +11,8 @@ pending before it can change them.  Certain rejections are dropped, certain acce
 are committed, the rest wait for the next round.
 
 A reaction changes the list, so it ends the cell's segment: attempts after it are discarded
-(their writes are undone from the records), the reaction is executed with the scan's own
-kernels, and the next *pass* redoes the rest of those cells.  Lanes are static; whatever does
+(their writes are undone from the records), and the next *pass* executes the reaction with the
+scan's own kernels and redoes the rest of those cells.  Lanes are static; whatever does
 not fit waits (cells for a later pass, commits for a later round), so nothing overflows.
 
 New particles get provisional rows and are relabelled at the end in (attempt, cell) order, the
@@ -69,15 +69,26 @@ class Attempts(NamedTuple):
     accept_u: jax.Array
 
 
+class Log(NamedTuple):
+    """What the attempts did, written during the rounds: few wide writes, not many narrow ones."""
+
+    q: jax.Array  # f64[L], minus the rate where accepted (an accepted pair has a positive one)
+    hit: jax.Array | None  # f64[L, w] of accepted attempts: `_pack`; None in an inert gas
+    pre: tuple  # capture only: (v_i, v_j, int_i, int_j) before any attempt,
+    post: tuple  # after an accepted one,
+    third: jax.Array | None  # and the third body's species
+
+
 class Record(NamedTuple):
-    """What a resolved attempt did, ``[L]``."""
+    """The same read back, ``[L]``."""
 
     q: jax.Array
     accept: jax.Array
     reacts: jax.Array
     total: jax.Array
-    post: tuple  # (v_i, v_j, int_i, int_j)
-    pre: tuple  # same and the third body's species; empty without capture
+    pre: tuple  # (v_i, v_j, int_i, int_j) where accepted; with capture, everywhere
+    post: tuple
+    third: jax.Array | None
 
 
 class Round(NamedTuple):
@@ -85,7 +96,7 @@ class Round(NamedTuple):
     pend: jax.Array  # i32[size] lane ids
     n_pend: jax.Array
     stop: jax.Array  # i32[C] first reacting attempt found
-    rec: Record
+    rec: Log
     rounds: jax.Array
     waves: jax.Array  # iterations of the certainty fixed point
 
@@ -125,6 +136,7 @@ class Pass(NamedTuple):
     member: jax.Array
     count: jax.Array
     start: jax.Array  # i32[C] next attempt of the cell
+    stop: jax.Array  # i32[C] the reacting attempt that ended the last pass, or INF
     used: jax.Array
     born: jax.Array  # i32[P] key k * C + cell of each provisional row
     tot: Totals
@@ -193,34 +205,40 @@ def _pairs_of(p, pi, pj):
 # --- certainty ----------------------------------------------------------------
 
 
-def _first(blocks, a_pi, a_pj, k, n_rows):
-    """``T``: per particle the first blocking attempt."""
+def _first(blocks, pair, k, n_rows):
+    """``T``: per particle the first blocking attempt; ``pair``: the rows of I, then of J."""
     key = jnp.where(blocks, k, INF)
-    return jnp.full(n_rows, INF).at[a_pi].min(key, mode="drop").at[a_pj].min(key, mode="drop")
+    return jnp.full(n_rows, INF).at[pair].min(_join(key, key), mode="drop")
 
 
-def _spread(state, accept, pi, pj, k, n_rows):
-    blocks, _, waves = state
-    first = _first(blocks, pi, pj, k, n_rows)
-    t_i = first.at[pi].get(mode="fill", fill_value=INF)
-    t_j = first.at[pj].get(mode="fill", fill_value=INF)
-    unsure = (k > t_i) | (k > t_j)
-    new = accept | unsure
-    return new, jnp.any(new != blocks), waves + 1
+def _not_after(first, pair, k):
+    """Attempts not later than ``first`` of either of their particles."""
+    t = first.at[pair].get(mode="fill", fill_value=INF).reshape(2, -1)
+    return jnp.all(k <= t, axis=0)
 
 
-def _changed(state):
-    return state[1]
+class Fixpoint(NamedTuple):
+    blocks: jax.Array
+    sure: jax.Array
+    changed: jax.Array
+    waves: jax.Array
+
+
+def _spread(state: Fixpoint, accept, pair, k, n_rows):
+    sure = _not_after(_first(state.blocks, pair, k, n_rows), pair, k)
+    new = accept | ~sure
+    return Fixpoint(new, sure, jnp.any(new != state.blocks), state.waves + 1)
+
+
+def _changed(state: Fixpoint):
+    return state.changed
 
 
 def _certain(accept, valid, pi, pj, k, n_rows):
     """Which lanes are certain, and the number of fixed-point iterations."""
-    body = functools.partial(_spread, accept=accept, pi=pi, pj=pj, k=k, n_rows=n_rows)
-    blocks, _, waves = lax.while_loop(_changed, body, (accept, True, 0))
-    first = _first(blocks, pi, pj, k, n_rows)
-    t_i = first.at[pi].get(mode="fill", fill_value=INF)
-    t_j = first.at[pj].get(mode="fill", fill_value=INF)
-    return valid & (k <= t_i) & (k <= t_j), waves
+    body = functools.partial(_spread, accept=accept, pair=_join(pi, pj), k=k, n_rows=n_rows)
+    end = lax.while_loop(_changed, body, Fixpoint(accept, accept, True, 0))
+    return valid & end.sure, end.waves  # the last iteration changed nothing: `sure` is final
 
 
 # --- one round ----------------------------------------------------------------
@@ -237,7 +255,7 @@ def _third_of(u_third, u_i, u_j, accept, species, cell, count, member, base, p, 
 class Chunk(NamedTuple):
     p: C.Particles
     stop: jax.Array
-    rec: Record
+    rec: Log
     j: jax.Array
 
 
@@ -283,15 +301,14 @@ def _commit_chunk(c: Chunk, m, at, lane, a, q, count, member, fix: Fixed, t, opt
 
     rec = c.rec
     m_lane = jnp.where(got, lane[at_c], L)
-    post = (out.v[0], out.v[1], out.internal[0], out.internal[1])
-    reacts_r, total_r, post_r = _scatter(
-        (rec.reacts, rec.total, rec.post), m_lane, (reacts, total, post)
-    )
-    pre_r = rec.pre
+    if rec.hit is not None:
+        rec = rec._replace(hit=_put_at(m_lane, rec.hit, _pack((reacts, total, *v, *internal))))
     if opt.capture:
-        third = _put_at(m_lane, pre_r[4], jnp.where(offered, sk, NONE))
-        pre_r = (*pre_r[:4], third)
-    rec = rec._replace(reacts=reacts_r, total=total_r, post=post_r, pre=pre_r)
+        after = (out.v[0], out.v[1], out.internal[0], out.internal[1])
+        rec = rec._replace(
+            post=_scatter(rec.post, m_lane, after),
+            third=_put_at(m_lane, rec.third, jnp.where(offered, sk, NONE)),
+        )
     return Chunk(p, stop, rec, c.j + 1)
 
 
@@ -325,14 +342,12 @@ def _round(state: Round, att: Attempts, count, member, fix: Fixed, t, opt: Opt):
     p, stop, rec = done.p, done.stop, done.rec
     if opt.capture:  # rejected pairs too: the score of a rejection needs their velocities
         _, v, internal = _pairs_of(state.p, pi, pj)
-        pre = _scatter(rec.pre[:4], jnp.where(certain, lane, L), (*v, *internal))
-        rec = rec._replace(pre=(*pre, rec.pre[4]))
-    resolved = certain
-    at_res = jnp.where(resolved, lane, L)
-    rec = rec._replace(q=_put_at(at_res, rec.q, q), accept=_put_at(at_res, rec.accept, accept))
+        rec = rec._replace(pre=_scatter(rec.pre, jnp.where(certain, lane, L), (*v, *internal)))
+    at_res = jnp.where(certain, lane, L)
+    rec = rec._replace(q=_put_at(at_res, rec.q, jnp.where(accept, -q, q)))
 
     # what is left
-    left = valid & ~resolved & (a.k < stop[a.cell])
+    left = valid & ~certain & (a.k < stop[a.cell])
     n_left = jnp.sum(left, dtype=jnp.int32)
     keep = _indices(left, size)
     pend = jnp.where(keep < size, lane[jnp.minimum(keep, size - 1)], L)
@@ -382,46 +397,71 @@ def _layout(state: Pass, fix: Fixed, L):
     return Attempts(cell, k, pi, pj, u_accept), total, taken
 
 
-def _empty_record(p, L, capture):
-    zero = jnp.zeros(L)
-    no = jnp.zeros(L, bool)
+def _pack(tree):
+    """The leaves ``[m]`` or ``[m, n]`` side by side as f64 columns (exact: the integers are
+    levels and flags)."""
+    leaves = [x.astype(jnp.float64) for x in jax.tree.leaves(tree)]
+    return jnp.concatenate([x.reshape(x.shape[0], -1) for x in leaves], axis=1)
+
+
+def _unpack(rows, like):
+    """``rows`` as the tree ``like`` that `_pack` was given."""
+    leaves, treedef = jax.tree.flatten(like)
+    out, at = [], 0
+    for x in leaves:
+        n = int(np.prod(x.shape[1:]))
+        out.append(rows[:, at : at + n].reshape(-1, *x.shape[1:]).astype(x.dtype))
+        at += n
+    return jax.tree.unflatten(treedef, out)
+
+
+def _hit_like(p, L):
+    """The shape of what `_commit_chunk` packs: reacts, total, v and internal of I and J."""
     v = jnp.zeros((L, 3))
     one = jax.tree.map(functools.partial(_zero_rows, L), p.internal)
-    post = (v, v, one, one)
-    pre = (*post, jnp.full(L, NONE, jnp.int32)) if capture else ()
-    return Record(zero, no, no, zero, post, pre)
+    return jnp.zeros(L, bool), jnp.zeros(L), v, v, one, one
+
+
+def _reacting(opt: Opt):
+    return opt.rx is not None and opt.rx.n_reactions > 0
+
+
+def _empty_log(p, L, opt: Opt):
+    like = _hit_like(p, L)
+    hit = jnp.zeros((L, _pack(like).shape[1])) if _reacting(opt) else None
+    if not opt.capture:
+        return Log(jnp.zeros(L), hit, (), (), None)
+    return Log(jnp.zeros(L), hit, like[2:], like[2:], jnp.full(L, NONE, jnp.int32))
+
+
+def _read_log(log: Log, p, L):
+    reacts, total, *pre = _hit_like(p, L)
+    if log.hit is not None:
+        reacts, total, *pre = _unpack(log.hit, (reacts, total, *pre))
+    accept = log.q < 0.0
+    return Record(jnp.abs(log.q), accept, reacts, total, log.pre or tuple(pre), log.post, log.third)
 
 
 def _zero_rows(L, a):
     return jnp.zeros((L, *a.shape[1:]), a.dtype)
 
 
-def _rewrite(before: C.Particles, att: Attempts, rec: Record, keep):
-    """``before`` plus the plain collisions of the lanes ``keep``, last writer per particle."""
-    n_rows = before.v.shape[0]
-    wrote = keep & rec.accept & ~rec.reacts
-    key = jnp.where(wrote, att.k, -1)
-    last = jnp.full(n_rows, -1, jnp.int32)
-    last = last.at[att.pi].max(key, mode="drop").at[att.pj].max(key, mode="drop")
-    p = before
-    for side, idx in enumerate((att.pi, att.pj)):
-        mine = wrote & (att.k == C._fill(last, idx))
-        at = jnp.where(mine, idx, n_rows)
-        p = p._replace(
-            v=_put_at(at, p.v, rec.post[side]),
-            internal=_scatter(p.internal, at, rec.post[2 + side]),
-        )
-    return p
-
-
-def _apply_stop(after, before, att, rec, keep, any_stop):
-    return lax.cond(
-        any_stop, functools.partial(_rewrite, before, att, rec, keep), functools.partial(_id, after)
+def _undo(p: C.Particles, att: Attempts, rec: Record, late):
+    """``p`` without the collisions of the lanes ``late``: a particle gets back what it had before
+    the first of them (its earlier collisions stay).  No second copy of the arrays is needed."""
+    n_rows = p.v.shape[0]
+    wrote = late & rec.accept & ~rec.reacts
+    both = _join(att.pi, att.pj)
+    first = _first(wrote, both, att.k, n_rows)
+    mine = _join(wrote, wrote) & (
+        _join(att.k, att.k) == first.at[both].get(mode="fill", fill_value=INF)
     )
-
-
-def _id(x):
-    return x
+    both = jnp.where(mine, both, n_rows)
+    v_i, v_j, int_i, int_j = rec.pre
+    old = jax.tree.map(_join, int_i, int_j)
+    return p._replace(
+        v=_put_at(both, p.v, _join(v_i, v_j)), internal=_scatter(p.internal, both, old)
+    )
 
 
 def _record_lanes(ev: Events, att, rec, keep, none):
@@ -494,7 +534,7 @@ def _capture_lanes(full, att, rec, keep, count, species):
     three = jnp.stack([si, sj, jnp.full(si.shape, NONE, jnp.int32)], axis=-1)
     return full._replace(
         count=put(full.count, count[att.cell]),
-        third=put(full.third, jnp.where(hit, rec.pre[4], NONE)),
+        third=put(full.third, jnp.where(hit, rec.third, NONE)),
         species=put(full.species, three),
         species_post=put(full.species_post, three),
         total=put(full.total, jnp.where(hit, rec.total, 0.0)),
@@ -515,8 +555,9 @@ def _put_flat(flat, size, dense, value):
     return out.reshape(shape)
 
 
-def _reaction_step(state: Pass, stop, fix: Fixed, t, opt: Opt):
+def _reaction_step(state: Pass, fix: Fixed, t, opt: Opt):
     """The reacting attempt of each cell that has one: the body of the scan, one slot wide."""
+    stop = state.stop
     rx, cfg = opt.rx, opt.cfg
     n_cells = fix.n.shape[0]
     a_max = fix.a_max
@@ -595,10 +636,6 @@ def _record_reaction(ev: Events, row: C.ReactPairs, s, a, cells):
     )
 
 
-def _no_reaction(state: Pass):
-    return state
-
-
 def _pass(state: Pass, fix: Fixed, t, opt: Opt, L):
     """The cells' next segments, on ``L`` attempt lanes."""
     n_cells = fix.n.shape[0]
@@ -608,35 +645,36 @@ def _pass(state: Pass, fix: Fixed, t, opt: Opt, L):
         jnp.arange(L, dtype=jnp.int32),
         total,
         jnp.full(n_cells, INF),
-        _empty_record(state.p, L, opt.capture),
+        _empty_log(state.p, L, opt),
         jnp.int32(0),
         jnp.int32(0),
     )
     end = _run_rounds(first, att, state.count, state.member, fix, t, opt)
-    stop = end.stop
-    any_stop = jnp.any(stop < INF)
+    stop, rec = end.stop, _read_log(end.rec, state.p, L)
     limit = stop[att.cell]
     seen = (jnp.arange(L) < total) & (att.k <= limit)
     keep = seen & (att.k < limit)
-    p = _apply_stop(end.p, state.p, att, end.rec, keep, any_stop)
-    tot = _tally_pass(state.tot, att, end.rec, seen, keep, fix)
+    p = _undo(end.p, att, rec, (jnp.arange(L) < total) & ~seen) if _reacting(opt) else end.p
+    tot = _tally_pass(state.tot, att, rec, seen, keep, fix)
     tot = tot._replace(
         passes=tot.passes + 1, rounds=tot.rounds + end.rounds, waves=tot.waves + end.waves
     )
-    code = _lane_code(state.code, att, end.rec, keep, state.p.v.shape[0] - opt.lanes.born)
+    code = _lane_code(state.code, att, rec, keep, state.p.v.shape[0] - opt.lanes.born)
     ev = state.ev
     if opt.capture:
-        ev = _record_lanes(ev, att, end.rec, keep, state.p.v.shape[0])
-        full = _capture_lanes(ev.full, att, end.rec, keep, state.count, state.p.species)
+        ev = _record_lanes(ev, att, rec, keep, state.p.v.shape[0])
+        full = _capture_lanes(ev.full, att, rec, keep, state.count, state.p.species)
         ev = ev._replace(full=full)
     start = jnp.where(stop < INF, stop, jnp.where(taken, fix.n, state.start))
-    state = state._replace(p=p, tot=tot, ev=ev, code=code, start=start)
-    if opt.rx is None or opt.rx.n_reactions == 0:
-        return state
-    return lax.cond(
-        any_stop, functools.partial(_reaction_step, stop=stop, fix=fix, t=t, opt=opt), _no_reaction,
-        state,
-    )  # fmt: skip
+    return state._replace(p=p, tot=tot, ev=ev, code=code, start=start, stop=stop)
+
+
+def _again(state: Pass, fix: Fixed, t, opt: Opt, L):
+    """The reactions that ended the last pass, then the next one.  In this order no branch is
+    needed: a ``lax.cond`` around the reactions would copy the particle arrays."""
+    if _reacting(opt):
+        state = _reaction_step(state, fix, t, opt)
+    return _pass(state, fix, t, opt, L)
 
 
 def _unfinished(state: Pass, n):
@@ -702,8 +740,9 @@ def _start(p, member, counts, sigma, rx, lanes, a_max, capture):
     )
     tot = Totals(sigma, zero, jnp.float64(jnp.inf), diag, zero, zero, zero)
     start, born = jnp.zeros(n_cells, jnp.int32), jnp.zeros(lanes.born, jnp.int32)
+    stop = jnp.full(n_cells, INF)
     code = Code(jnp.int64(0), jnp.zeros(lanes.born, jnp.int64))
-    return Pass(p, member, counts.astype(jnp.int32), start, zero, born, tot, ev, code)
+    return Pass(p, member, counts.astype(jnp.int32), start, stop, zero, born, tot, ev, code)
 
 
 def _diagnostics(tot: Totals, n, a_max, checksum, fnum, sigma, stats):
@@ -772,7 +811,7 @@ def collide(
     opt = Opt(rx, cfg, lanes, capture)
     most = a_max * n_cells  # a lane holds at least one whole cell, and never needs more than all
     first = _pass(init, fix, t, opt, min(max(lanes.attempts, a_max), most))
-    again = functools.partial(_pass, fix=fix, t=t, opt=opt, L=min(max(lanes.again, a_max), most))
+    again = functools.partial(_again, fix=fix, t=t, opt=opt, L=min(max(lanes.again, a_max), most))
     end = lax.while_loop(functools.partial(_unfinished, n=fix.n), again, first)
     p, lookup = _relabel(end.p, end.born, end.used, free, static.N)
     slots = lookup[static.N : static.N + lanes.born]

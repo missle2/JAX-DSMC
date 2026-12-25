@@ -43,9 +43,9 @@ BLOCK = 50
 """Steps of the one program compiled per case, size and lane choice."""
 STAGES = {
     rounds: (
-        "_layout", "_certain", "_commit_chunk", "_round", "_apply_stop", "_record_lanes",
+        "_layout", "_certain", "_commit_chunk", "_round", "_undo", "_again", "_record_lanes",
         "_tally_pass", "_reaction_step", "_pass", "_relabel", "_start", "collide",
-        "_empty_record", "_unfinished", "_more", "_more_chunks",
+        "_empty_log", "_read_log", "_unfinished", "_more", "_more_chunks",
     ),
     scan: ("collision_cap", "member_lists", "dead_slots", "_attempts"),
 }  # fmt: skip

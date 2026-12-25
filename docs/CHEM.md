@@ -138,3 +138,16 @@ Fixes made from the traces, none of which changes a decision:
 - The diagnostic sums of `_reaction_step` had the whole energy disposal fused into them (1.4 ms).
 - The dense event table is carried only with `capture`; the checksum is summed as it goes, in
   integers, so it no longer depends on the order of the sum.
+- No second copy of the particle arrays: a reaction's discarded collisions are undone from the
+  values each one logged before it. The reactions run at the start of the next pass, because a
+  `lax.cond` around them copied the arrays too.
+- One wide log write per batch of collisions instead of ten; none in an inert gas.
+- The certainty loop returns its last test instead of repeating it.
+
+Reacting tube, 16 times the length, laptop (steps 250-300, same collisions):
+
+| Version | ms/step | GPU busy | Kernels | Copies | Copy ms |
+|---|---|---|---|---|---|
+| before the fixes | 101.6 | 82.0 | 1903 | 427 | 16.8 |
+| cap, event table, sums | 91.3 | 75.2 | 1909 | 418 | 13.8 |
+| all | 86.5 | 65.5 | 1604 | 366 | 3.1 |
