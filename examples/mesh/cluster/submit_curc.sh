@@ -172,7 +172,7 @@ for group in "${GROUPS_TO_RUN[@]}"; do
     biasgate|cellgate|gapgate|thingate|guardgate|shapeprof|speedprof|boxcheck|opt3dcheck|adjbias|adjm10|stepfd) HOURS=12 ;;
     # the paper's groups (2026-10-28): STUDY_MODULE=examples.paper.cluster.study
     paper_fd) HOURS=12 ;;
-    paper_*) HOURS=24 ;;
+    paper_*|paperthick|paperopt|paperseeds|paper3d) HOURS=24 ;;
     *) echo "unknown group ${group}"; exit 1 ;;
   esac
   # the finer circle (240 k slots x 300 captured steps) peaks above a 24 GB MIG slice: the

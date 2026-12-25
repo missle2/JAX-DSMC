@@ -4,10 +4,12 @@ duplicates (examples/mesh/results):
 
 * ``fdv_sweep_<case>.csv``: drag change against the perturbation, percent of the nominal drag,
   the seeds' paired mean and 1.96 standard errors, per control;
-* ``fdv_steps.csv``: central differences of the radius against the step, with the standard
+* ``fdv_steps_<case>.csv``: central differences of the radius against the step, with the standard
   error of the paired difference and of one from independent runs;
 * ``fdv_agree_<case>.csv``: the central differences at 0.05 and 0.025 m and the adjoint, as
   dimensionless derivatives ``R0 / J0 dJ/dh``;
+* the two Kn 10 cases (:data:`LIMITS`) compare with the collision-free adjoint, and carry the
+  general one in the columns ``*_gen``; their table rows are ``fdv_{linear,z,vector}_limit.tex``;
 * ``fdv_z.tex``, ``fdv_vector.tex``, ``fdv_omit.tex``, ``fdv_budget.tex``,
   ``fdv_linear.tex``: table rows;
 * ``fwd_*.csv``: density fields, surface pressure and fill of the SPARTA comparison.
@@ -26,8 +28,10 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
+import regime_report as regime
 from departure_report import CASES as TRACED
 from departure_report import fit, indexed, root, rows, totals
+from fm_fitfree import estimate
 
 REPO = Path(__file__).resolve().parents[3]
 FITGATE = REPO / "examples/mesh/results/fitgate"
@@ -39,6 +43,10 @@ CASES = {  # gate -> (label, nominal label in the omission table)
     "c10_diff_M3_kn02": r"diffuse, $\Ma$ 3, $\Kn$ 0.2",
     "c10_hot_m2": r"diffuse, $\Ma$ 10, $\Kn$ 0.5, 1000\,K",
     "c25_diff_m2": r"diffuse, $\Ma$ 25, $\Kn$ 0.5",
+}
+LIMITS = {  # gate -> (label, diffuse): Mach 10, compared with the collision-free adjoint
+    "c10_spec_kn10": (r"specular, $\Ma$ 10, $\Kn$ 10", False),
+    "c10_diff_kn10": (r"diffuse, $\Ma$ 10, $\Kn$ 10", True),
 }
 CONTROLS = ("radius", "mode2", "mode2s", "bump_nose", "bump_side")
 WIDTHS = (0.1, 0.05, 0.025, 0.0125)
@@ -119,9 +127,33 @@ def adjoint_values():
     return adj, fd
 
 
-def sweeps(out, adj):
+def limit_values(batches=8, rays=2_000_000):
+    """``(adj, fd, general)`` of :data:`LIMITS`, the first two as :func:`adjoint_values`: the
+    collision-free adjoint sampled on the nominal cylinder, independent of the differences,
+    and the general adjoint ``{(gate, control): (value, se)}`` on the simulated gas."""
+    adj, fd, general = {}, {}, {}
+    for gate, (_, diffuse) in LIMITS.items():
+        records = ladder(gate)
+        j0 = np.mean([r["objective"] for r in records])
+        draws = [estimate(10.0, diffuse, rays, np.random.default_rng(k)) for k in range(batches)]
+        folder = root / "trace_source" if diffuse else root
+        runs = regime.load(folder / "signed_adj/matched_plane",
+                           f"reference_{gate}_slopes*_mapped_flight_s*.jsonl", gate)  # fmt: skip
+        for c in CONTROLS:
+            value, se = regime.mean_se([j0 / drag * np.mean(parts[c][0] + parts[c][1])
+                                        for drag, parts in draws])  # fmt: skip
+            adj[gate, c] = (value, se)
+            general[gate, c] = regime.mean_se([regime.adjoint(r, c, diffuse)
+                                               for r in runs.values()])  # fmt: skip
+            for h in (0.05, 0.025):
+                f, fse = regime.mean_se([r["fd"][f"{c}_{h}"] for r in records])
+                fd[gate, c, h] = (f, fse, (value - f) / math.hypot(se, fse))
+    return adj, fd, general
+
+
+def sweeps(out, cases, adj, general, name):
     steps, linear = [], []
-    for gate, label in CASES.items():
+    for gate, label in cases.items():
         records = ladder(gate)
         j0 = np.array([r["objective"] for r in records])
         scale = 100.0 / j0.mean()
@@ -134,6 +166,9 @@ def sweeps(out, adj):
             se = d.std(0, ddof=1) / len(j0) ** 0.5
             columns += [scale * mean, 1.96 * scale * se, scale * adj[gate, c][0] * x]
             header += [c, f"{c}_err", f"{c}_adj"]
+            if general:
+                columns.append(scale * general[gate, c][0] * x)
+                header.append(f"{c}_gen")
             if c != "mode2s":
                 b, _ = polynomial(x, d, 2)
                 slope = x @ mean / (x @ x)
@@ -157,11 +192,10 @@ def sweeps(out, adj):
             steps.append([gate, h, s * q.mean(), s * q.std(ddof=1) / len(q) ** 0.5,
                           s * independent / len(q) ** 0.5, s * adj[gate, "radius"][0],
                           s * adj[gate, "radius"][1]])  # fmt: skip
-    write(out / "fdv_steps.csv", ["case", "h", "fd", "se", "independent", "adj", "adj_se"], steps)
-    for gate in CASES:
+    for gate in cases:
         write(out / f"fdv_steps_{gate}.csv", ["h", "fd", "se", "independent", "adj", "adj_se"],
               [r[1:] for r in steps if r[0] == gate])  # fmt: skip
-    (out / "fdv_linear.tex").write_text("\n".join(linear) + "\n")
+    (out / f"fdv_linear{name}.tex").write_text("\n".join(linear) + "\n")
 
 
 def shade(value, small, moderate):
@@ -169,9 +203,9 @@ def shade(value, small, moderate):
     return "\\devA " if value <= small else "\\devB " if value <= moderate else "\\devC "
 
 
-def agreement(out, adj, fd):
+def agreement(out, cases, adj, fd, general, name):
     zrows, vrows, inside = [], [], defaultdict(int)
-    for gate, label in CASES.items():
+    for gate, label in cases.items():
         j0 = np.mean([r["objective"] for r in ladder(gate)])
         s = R0 / j0
         table = []
@@ -181,9 +215,16 @@ def agreement(out, adj, fd):
             for h in (0.05, 0.025):
                 f, fse, _ = fd[gate, c, h]
                 row += [s * f, 1.96 * s * fse]
+            if general:
+                row += [s * general[gate, c][0], 1.96 * s * general[gate, c][1]]
             table.append(row)
-        write(out / f"fdv_agree_{gate}.csv", ["i", "adj", "adj_err", "fd05", "fd05_err", "fd025", "fd025_err"],
-              table)  # fmt: skip
+        header = ["i", "adj", "adj_err", "fd05", "fd05_err", "fd025", "fd025_err"]
+        write(out / f"fdv_agree_{gate}.csv", header + ["gen", "gen_err"] * bool(general), table)
+        if general:
+            g = np.array([general[gate, c][0] for c in CONTROLS])
+            f = np.array([fd[gate, c, 0.05][0] for c in CONTROLS])
+            print(f"{gate}: general adjoint, vector error "
+                  f"{100 * np.linalg.norm(g - f) / np.linalg.norm(f):.1f} %")  # fmt: skip
         cells, vector = [], []
         for h in (0.05, 0.025):
             z = [fd[gate, c, h][2] for c in CONTROLS]
@@ -198,9 +239,9 @@ def agreement(out, adj, fd):
                        f"{a @ f / np.linalg.norm(a) / np.linalg.norm(f):.4f}"]  # fmt: skip
         zrows.append(f"{label} & " + " & ".join(cells) + r" \\")
         vrows.append(f"{label} & " + " & ".join(vector) + r" \\")
-    (out / "fdv_z.tex").write_text("\n".join(zrows) + "\n")
-    (out / "fdv_vector.tex").write_text("\n".join(vrows) + "\n")
-    print("within 1.96 SE:", dict(inside), "of", len(CASES) * len(CONTROLS))
+    (out / f"fdv_z{name}.tex").write_text("\n".join(zrows) + "\n")
+    (out / f"fdv_vector{name}.tex").write_text("\n".join(vrows) + "\n")
+    print("within 1.96 SE:", dict(inside), "of", len(cases) * len(CONTROLS))
 
 
 def omissions(out):
@@ -290,8 +331,12 @@ def main():
     ap.add_argument("--out", type=Path, default=REPO / "docs/paper/figures/data")
     out = ap.parse_args().out
     adj, fd = adjoint_values()
-    sweeps(out, adj)
-    agreement(out, adj, fd)
+    sweeps(out, CASES, adj, {}, "")
+    agreement(out, CASES, adj, fd, {}, "")
+    adj, fd, general = limit_values()
+    limits = {gate: label for gate, (label, _) in LIMITS.items()}
+    sweeps(out, limits, adj, general, "_limit")
+    agreement(out, limits, adj, fd, general, "_limit")
     omissions(out)
     budget(out)
     forward(out)
