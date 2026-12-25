@@ -1,0 +1,29 @@
+[runtime] pm-gpu on nid001261: jax env /pscratch/sd/a/aajain/sparta-scaling/envs/jax-pm-gpu (0.12.1), spa /pscratch/sd/a/aajain/sparta-scaling/builds/sparta-pm-gpu-default/spa
+[2026-12-24T17:29:07-08:00] job 63856832 opt-pm-gpu: 1 node(s) nid001261...
+plan /global/homes/a/aajain/JAX-DSMC-sparta/bench/plans/pm-gpu/opt-pm-gpu-R-1224172341.plan: 2 runs
+[2026-12-24T17:29:07-08:00] run 1: timeout 500 $(pf_launch 1 1 bind) python3 bench/opt_gate.py --out ${RESULTS_DIR}/opt --parts R
+R deck=free n=32768000 options={} ms_per_step=3.6878 speedup=1 ncoll=0 nbound=70928535 identical=True
+R deck=free n=32768000 options={'hits': 'lag'} ms_per_step=2.6237 speedup=1.4056 ncoll=0 nbound=70928535 identical=True
+R deck=free n=32768000 options={} ms_per_step=3.688 speedup=0.99995 ncoll=0 nbound=70928535 identical=True
+R deck=collide n=32768000 options={} ms_per_step=13.292 speedup=1 ncoll=1851082547 nbound=70942073 identical=True
+R deck=collide n=32768000 options={'hits': 'lag'} ms_per_step=12.242 speedup=1.0858 ncoll=1851082547 nbound=70942073 identical=True
+R deck=collide n=32768000 options={'starts': 'edges'} ms_per_step=12.743 speedup=1.0431 ncoll=1851082547 nbound=70942073 identical=True
+R deck=collide n=32768000 options={'hits': 'lag', 'starts': 'edges'} ms_per_step=11.691 speedup=1.137 ncoll=1851082547 nbound=70942073 identical=True
+R deck=collide n=32768000 options={} ms_per_step=13.291 speedup=1.0001 ncoll=1851082547 nbound=70942073 identical=True
+R deck=sphere n=4096000 options={} ms_per_step=3.4338 speedup=1 ncoll=37760055 nbound=0 identical=True
+R deck=sphere n=4096000 options={'collide_tail': 1} ms_per_step=3.8915 speedup=0.88237 ncoll=37760055 nbound=0 identical=True
+R deck=sphere n=4096000 options={'collide_tail': 8} ms_per_step=3.3881 speedup=1.0135 ncoll=37760055 nbound=0 identical=True
+R deck=sphere n=4096000 options={'collide_scatter': 'one'} ms_per_step=3.2679 speedup=1.0508 ncoll=37760055 nbound=0 identical=True
+R deck=sphere n=4096000 options={'starts': 'edges'} ms_per_step=3.7172 speedup=0.92377 ncoll=37760055 nbound=0 identical=True
+R deck=sphere n=4096000 options={'collide_tail': 8, 'collide_scatter': 'one'} ms_per_step=3.2388 speedup=1.0602 ncoll=37760055 nbound=0 identical=True
+R deck=sphere n=4096000 options={} ms_per_step=3.422 speedup=1.0034 ncoll=37760055 nbound=0 identical=True
+[2026-12-24T17:31:21-08:00] run 1 done in 134 s
+[2026-12-24T17:31:21-08:00] run 2: timeout 300 $(pf_launch 1 1 bind) python3 bench/lowprec_gate.py --out ${RESULTS_DIR}/lowprec/counters --parts A --decks collide --sizes 32768000 --variants today p32v64-nocount p32v64-lag p32v64-fold-lag p32v32-fold-lag
+[  15.5 s] A deck=collide n=32768000 variant=today mpsps=2465.55 speedup=1 ns_per_step_particle=0.40559 nattempt=675966708 ncoll=463227246 nbound=17732232
+[  25.9 s] A deck=collide n=32768000 variant=p32v64-nocount mpsps=4317.08 speedup=1.75096 ns_per_step_particle=0.231638 nattempt=675946317 nbound=0 nclip=0 ncoll=463217095
+[  36.4 s] A deck=collide n=32768000 variant=p32v64-lag mpsps=4277.03 speedup=1.73472 ns_per_step_particle=0.233807 nattempt=675946317 nbound=17733315 nclip=0 ncoll=463217095
+[  46.8 s] A deck=collide n=32768000 variant=p32v64-fold-lag mpsps=4289.5 speedup=1.73978 ns_per_step_particle=0.233127 nattempt=675946317 nbound=17733315 nclip=0 ncoll=463217095
+[  59.6 s] A deck=collide n=32768000 variant=p32v32-fold-lag mpsps=4276.21 speedup=1.73439 ns_per_step_particle=0.233852 nattempt=675969345 nbound=17729362 nclip=0 ncoll=463212544
+failed parts: none
+[2026-12-24T17:32:23-08:00] run 2 done in 62 s
+[2026-12-24T17:32:23-08:00] 2 runs, 0 failed, 0 skipped
