@@ -5,7 +5,7 @@
 
 K  kernels alone on random keys at the sizes of collide (33M) and sphere (4M): sort full / narrow /
    pack with their bucket starts, the cells' sort by attempt count (int64 as before / uint32 now)
-R  collide (33M) and sphere (4M) end to end, today's fp64 code, one row per option set
+R  free, collide (33M) and sphere (4M) end to end, today's fp64 code, one row per option set
 Each result is one JSON row in <out>/rows.jsonl, printed as well."""
 
 import argparse
@@ -72,13 +72,14 @@ def kernels(out, a):
         out("K", what=what, sort="cells by count, uint32", ms=timed(lambda n: S._prefix_order(n, len(n)), n, a.reps)[1])
 
 
-# option sets of the end-to-end runs; reorder_every is only statistically equivalent, the rest
-# must give identical results
-LOOP = {"collide_ladder": 4, "collide_tail": 4}
-ALL = {"starts": "edges", "hits": "store", **LOOP}
-OPTIONS = ({}, {"starts": "edges"}, {"sort": "narrow"}, {"hits": "store"}, {"collide_ladder": 4}, {"collide_tail": 4},
-           {"collide_scatter": "one"}, ALL, {**ALL, "collide_scatter": "one"}, {**ALL, "reorder_every": 1},
-           {**ALL, "reorder_every": 10})
+# option sets of the end-to-end runs per deck; all must give identical results.  {} runs twice, first
+# and last: the difference is the noise
+OPTIONS = {
+    "free": ({}, {"hits": "lag"}, {}),
+    "collide": ({}, {"hits": "lag"}, {"starts": "edges"}, {"hits": "lag", "starts": "edges"}, {}),
+    "sphere": ({}, {"collide_tail": 1}, {"collide_tail": 8}, {"collide_scatter": "one"}, {"starts": "edges"},
+               {"collide_tail": 8, "collide_scatter": "one"}, {}),
+}
 
 
 def runs(out, a):
@@ -88,12 +89,10 @@ def runs(out, a):
         dt = deck.runs[-1].dt
         st, _ = S.run(S.reset_vremax(st, cfg), 0, deck.runs[0].dt, 1, consts, cfg, warm)  # developed, slots mixed
         st0, base, ref = S.reset_vremax(st, cfg), None, None
-        for kw in OPTIONS:
-            if name == "sphere" and "hits" in kw and len(kw) == 1:
-                continue  # an outflow box has no wall hits
+        for kw in OPTIONS[name]:
             c = dataclasses.replace(cfg, **kw)
-            st, best, s0, ncoll = jax.tree.map(jnp.copy, st0), math.inf, warm, 0
-            if c.hits == "store":
+            st, best, s0, ncoll, nbound = jax.tree.map(jnp.copy, st0), math.inf, warm, 0, 0
+            if c.lagged:
                 st = st._replace(hits=jnp.zeros(cfg.capacity, jnp.int8))
             for rep in range(4):  # the first compiles
                 jax.block_until_ready(st)
@@ -103,11 +102,11 @@ def runs(out, a):
                 best = min(best, time.perf_counter() - t) if rep else best
                 s0 += a.steps
                 ncoll += int(np.asarray(stats.ncoll, np.int64).sum())
+                nbound += int(np.asarray(stats.nbound, np.int64).sum())
             ms = 1e3 * best / a.steps
-            chk = [ncoll, *(float(jnp.sum(jnp.where(st.cell < cfg.ncell_local, q, 0.0))) for q in (st.x, st.vx, st.vy))]
+            chk = [ncoll, nbound, *(float(jnp.sum(jnp.where(st.cell < cfg.ncell_local, q, 0.0))) for q in (st.x, st.vx, st.vy))]
             base, ref = base or ms, ref or chk
-            out("R", deck=name, n=n, options=kw, ms_per_step=ms, speedup=base / ms, ncoll=ncoll, identical=chk == ref,
-                exact_expected="reorder_every" not in kw)
+            out("R", deck=name, n=n, options=kw, ms_per_step=ms, speedup=base / ms, ncoll=ncoll, nbound=nbound, identical=chk == ref)
             del st, stats
         del st0
 
@@ -120,10 +119,10 @@ def main():
     a = p.parse_args()
     a.keys = (("collide 33M", 32_815_104, 3_276_800, 32_768_000, 1.0), ("sphere 4M", 4_907_008, 409_600, 3_958_000, 0.148))
     a.reps, a.steps = 40, 200
-    a.runs = (("collide", 32_768_000, 30), ("sphere", 4_096_000, 1000))
+    a.runs = (("free", 32_768_000, 30), ("collide", 32_768_000, 30), ("sphere", 4_096_000, 1000))
     if a.smoke:
         a.keys, a.reps, a.steps = (("smoke", 12_000, 1000, 9_700, 1.0),), 2, 10
-        a.runs = (("collide", 10_000, 10), ("sphere", 10_000, 50))
+        a.runs = (("free", 10_000, 10), ("collide", 10_000, 10), ("sphere", 10_000, 50))
     os.makedirs(a.out, exist_ok=True)
 
     def out(part, **kw):

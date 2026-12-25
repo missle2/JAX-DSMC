@@ -138,6 +138,9 @@ for name, n in (("collide", (12, 8, 8)), ("sphere", (12, 12, 12))):
         res = driver.run_deck_decomposed(d, nrank, seed=7)
         r = res["runs"][-1]
         out[name][nrank] = {{"np": r["np_end"], "moves": r["particle_moves"], **r["totals"]}}
+    if name == "collide":
+        r = driver.run_deck_decomposed(d, 8, seed=7, hits="lag")["runs"][-1]
+        out["lag"] = r["totals"]["nbound"]
 print("RESULT" + json.dumps(out))
 """
 
@@ -160,6 +163,7 @@ def test_decomposition_8_ranks_matches_1():
     out = json.loads(line[0][6:])
     box = out["collide"]
     assert box["1"]["np"] == box["8"]["np"] == 7680
+    assert out.pop("lag") == box["8"]["nbound"] > 0
     for name in out:
         for nr in ("1", "8"):
             assert out[name][nr]["overflow"] == 0
@@ -179,15 +183,15 @@ def test_collide_variants_are_bitwise_identical():
     state, _ = S.run(state, 0, d.runs[0].dt, 11, consts, cfg, 10)  # large dt: many attempts per cell
     outs = []
     for kw in ({}, {"collide_mode": "prefix"}, {"collide_unroll": 3}, {"sort": "full"}, {"sort": "full", "starts": "edges"},
-               {"sort": "narrow"}, {"collide_mode": "prefix", "sort": "narrow"}, {"hits": "store"},
+               {"sort": "narrow"}, {"collide_mode": "prefix", "sort": "narrow"}, {"hits": "lag"},
                {"collide_mode": "prefix", "collide_ladder": 4, "collide_tail": 3, "collide_scatter": "one"}):
         c2 = dataclasses.replace(cfg, **kw)
         st = jax.tree.map(jnp.copy, state)
-        if c2.hits == "store":
-            st = st._replace(hits=jnp.zeros(cfg.capacity, jnp.int8))
+        if c2.lagged:  # hits left by an earlier run must not be counted
+            st = st._replace(hits=jnp.ones(cfg.capacity, jnp.int8))
         st, stats = S.run(st, 10, d.runs[0].dt, 11, consts, c2, 5)
         outs.append((np.asarray(st.vx), np.asarray(st.vremax), np.asarray(stats.ncoll), np.asarray(stats.nbound)))
-    assert outs[0][2].sum() > 100
+    assert outs[0][2].sum() > 100 and outs[0][3].min() > 0
     for o in outs[1:]:
         for a, b in zip(outs[0], o, strict=True):
             assert np.array_equal(a, b)

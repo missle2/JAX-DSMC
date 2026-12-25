@@ -113,14 +113,21 @@ class Config:
     # attempts per iteration of the last, shortest loop (fewer host round trips); one scatter per
     # velocity component ("one") instead of one per partner ("two")
     collide_ladder: int = 1
-    collide_tail: int = 1
+    collide_tail: int = 4  # A100 sphere 4M: 1.14x over 1, collide 33M: no change (job 63843706)
     collide_scatter: str = "two"
     # "sum": the wall-hit counter reduces the mirror count directly.  XLA:GPU then splits the move
     # of a reflecting box into two kernels that hand over 10 boolean arrays (A100 free, fp64: 148
-    # bytes per particle-step instead of 104, job 63800652).  "store": the hits are an int8 array of
-    # the State, written by the move like ``cell`` and summed from there -- the form of the alive
-    # count, which XLA does keep in the move's kernel (+1 byte per slot).  Same results.
+    # bytes per particle-step instead of 104, job 63800652).  "lag": the hits are an int8 array of
+    # the State, summed at the NEXT step from the stored array, and ``settle`` shifts the counts back
+    # (A100 free 33M: fp64 1.07x -> 1.47x, packed storage 2.4x -> 4.5x, job 63810337).  Summing the
+    # array in the step that writes it gains nothing: XLA pulls the move into the sum again (job
+    # 63843706).  Same results.
     hits: str = "sum"
+
+    @property
+    def lagged(self):
+        """Wall hits counted one step late (only a box without a body mirrors in the dense move)."""
+        return self.hits == "lag" and self.boundary == "r" and not self.has_surf
 
     @property
     def ncell_local(self):
@@ -168,7 +175,7 @@ class State(NamedTuple):
     ftop: jax.Array  # () int32: order[ftop:] are free slots (a stack: emit/arrivals pop, departures push)
     vremax: jax.Array  # (Cl,)
     remain: jax.Array  # (Cl,)
-    hits: jax.Array | None = None  # (N,) int8 wall hits of the last move (Config.hits == "store")
+    hits: jax.Array | None = None  # (N,) int8 wall hits of the last move (Config.lagged)
 
 
 class Stats(NamedTuple):
@@ -351,7 +358,7 @@ def empty_state(cfg: Config) -> State:
         ftop=jnp.int32(0),
         vremax=jnp.full(Cl, cfg.vremax0),
         remain=jnp.zeros(Cl),
-        hits=jnp.zeros(N, jnp.int8) if cfg.hits == "store" else None,
+        hits=jnp.zeros(N, jnp.int8) if cfg.lagged else None,
     )
 
 
@@ -633,9 +640,8 @@ def dense_move(state: State, dt, consts: Consts, cfg: Config):
         cell=new_cell.astype(jnp.int32),
     )
     hits = jnp.where(alive & safe, nb, 0)
-    if cfg.hits == "store":
-        st = st._replace(hits=hits.astype(jnp.int8))  # at most 3 mirrors per axis
-        return st, _isum(st.hits)
+    if cfg.lagged:  # the previous step's hits; at most 3 mirrors per axis
+        return st._replace(hits=hits.astype(jnp.int8)), _isum(state.hits)
     return st, _isum(hits)
 
 
@@ -1500,6 +1506,14 @@ def step(state: State, istep, dt, seed, consts: Consts, cfg: Config, migrate=Non
     return state, stats
 
 
+def settle(state: State, stats: Stats, cfg: Config):
+    """Stats of a scan over ``step`` with the lagged wall hits moved to the step they belong to:
+    drop the hits from before the scan, append those of its last move."""
+    if not cfg.lagged:
+        return stats
+    return stats._replace(nbound=jnp.concatenate([stats.nbound[1:], _isum(state.hits)[None]]))
+
+
 def _scan_body(state, istep, dt, seed, consts, cfg):
     return step(state, istep, dt, seed, consts, cfg)
 
@@ -1512,7 +1526,8 @@ def run(state: State, step0, dt, seed, consts: Consts, cfg: Config, nsteps: int)
     body = functools.partial(
         _scan_body, dt=jnp.asarray(dt, jnp.float64), seed=jnp.asarray(seed, jnp.uint64), consts=consts, cfg=cfg
     )
-    return jax.lax.scan(body, state, steps)
+    state, stats = jax.lax.scan(body, state, steps)
+    return state, settle(state, stats, cfg)
 
 
 @functools.partial(jax.jit, static_argnames=("cfg",))

@@ -478,6 +478,7 @@ def _inner_run(state, consts, seeds, step0, dt, cfg, layout, L, M, nsteps):
     body = functools.partial(S.step, dt=dt, seed=seed, consts=c, cfg=cfg, migrate=mig)
     steps = step0 + 1 + jnp.arange(nsteps, dtype=jnp.int32)
     st, stats = jax.lax.scan(lambda s, i: body(s, i), st, steps)
+    stats = S.settle(st, stats, cfg)
     stats = jax.tree.map(lambda a: a[:, None], stats)  # (nsteps, 1) per rank
     return _global_state(st), stats
 

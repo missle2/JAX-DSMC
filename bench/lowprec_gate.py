@@ -73,11 +73,10 @@ V_32 = Variant("p32v32", "p32v32")
 #   sum2     one variadic reduction with the move (split)
 #   nocount  none: the ceiling
 #   pack     hits and alive in one int64 sum
-#   lag      hits stored as int8 (-1 dead), summed at the next step from the stored array (free only:
-#            it borrows State.order)
+#   lag      hits stored as int8 (-1 dead), summed at the next step from the stored array
 COUNTS = ("nocount", "pack", "lag")
-# today-store: sim3d.run with Config.hits = "store" (hits kept in the State, summed in the move)
-SPEED = {"today": None, "today-store": None, "f64one": V_F64, "f32": V_F32, "p32v64": V_64, "p32v32": V_32}  # None: sim3d.run
+# today-lag: sim3d.run with Config.hits = "lag"
+SPEED = {"today": None, "today-lag": None, "f64one": V_F64, "f32": V_F32, "p32v64": V_64, "p32v32": V_32}  # None: sim3d.run
 for _v in (V_F64, V_64, V_32):
     SPEED |= {f"{_v.name}-{c}": _v._replace(name=f"{_v.name}-{c}", count=c) for c in COUNTS}
 for _v in (V_64, V_32):
@@ -191,7 +190,7 @@ def counted(st, nb, alive, V):
         t = jnp.sum((hits.astype(jnp.int64) << 32) | alive.astype(jnp.int64))
         return st, (t >> 32).astype(I32), (t & 0xFFFFFFFF).astype(I32)
     if V.count == "lag":  # this step's numbers are summed at the next step (run shifts them back)
-        return st._replace(order=jnp.where(alive, nb, -1).astype(jnp.int8)), *lagged(st.order)
+        return st._replace(hits=jnp.where(alive, nb, -1).astype(jnp.int8)), *lagged(st.hits)
     return st, jnp.int32(0), jnp.int32(0)
 
 
@@ -404,14 +403,13 @@ def step(st, istep, dt, seed, consts, cfg, V):
 def run(st, step0, dt, seed, consts, cfg, nsteps, V):
     steps = jnp.asarray(step0, I32) + 1 + jnp.arange(nsteps, dtype=I32)
     dt, seed = jnp.asarray(dt, jnp.float64), jnp.asarray(seed, U64)
-    order = st.order
     if V.count == "lag":
-        st = st._replace(order=jnp.zeros(order.shape, jnp.int8))
+        st = st._replace(hits=jnp.zeros(st.cell.shape, jnp.int8))
     st, stats = jax.lax.scan(lambda s, i: step(s, i, dt, seed, consts, cfg, V), st, steps)
     if V.count == "lag":
-        for k, last in zip(("nbound", "np"), lagged(st.order), strict=True):
+        for k, last in zip(("nbound", "np"), lagged(st.hits), strict=True):
             stats[k] = jnp.concatenate([stats[k][1:], last[None]])
-        st = st._replace(order=order)
+        st = st._replace(hits=None)
     return st, stats
 
 
@@ -475,13 +473,13 @@ def part_a(out, a):
             dt, base = deck.runs[-1].dt, None
             for vname in a.variants:
                 V = SPEED[vname]
-                if V is not None and name != "free" and (V.store == "f64one" or V.count == "lag"):
+                if V is not None and name != "free" and V.store == "f64one":
                     continue
                 store = "f64one" if V is None else V.store
                 st, best, s0 = to_store(st0, cfg0, store), math.inf, 30
                 cfg = cfg0
-                if vname == "today-store":
-                    cfg = dataclasses.replace(cfg0, hits="store")
+                if vname == "today-lag":
+                    cfg = dataclasses.replace(cfg0, hits="lag")
                     st = st._replace(hits=jnp.zeros(cfg.capacity, jnp.int8))
                 for rep in range(4):  # the first compiles
                     jax.block_until_ready(st)
