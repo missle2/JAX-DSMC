@@ -371,20 +371,35 @@ def test_pooled_fields_drop_only_empty_places(sided):
     ids, valid, *_ = ensemble_device.cell_nodes(x, jnp.ones(n, bool), grid, npc)
     valid = valid & jnp.asarray(rng.uniform(size=n) < 0.9)[ids]
     tables = (x[ids], v[ids], valid, lam[ids])
-    normals = jnp.asarray(np.tile([1.0, 0.0, 0.0], (n, 1)))
+    # surface normals in some cells only: elsewhere the side fits are not computed
+    normals = jnp.where(x[:, :1] < 4.0, jnp.asarray([1.0, 0.0, 0.0]), 0.0)
     split = ensemble_device._split_context(normals, ids, valid, basis) if sided else None
-    assert len(ensemble_device._pool_widths(144, 9, npc, n)) > 2
-    got = ensemble_device._field(tables, jnp.ones(5), basis, grid, split, nodes=n)
+    assert len(ensemble_device._pool_widths(9, npc)) > 2
+    got = ensemble_device._field(tables, jnp.ones(5), basis, grid, split)
     if sided:
         wide = ensemble_device.pooled_tables((*tables, split[0]), grid, 1)
         want = cell_fit.fit_split(*wide, *split[1:], jnp.ones(5), basis,
                                   own_x=tables[0], own_valid=valid)  # fmt: skip
+        want = cell_fit.stack(want)
     else:
         wide = ensemble_device.pooled_tables(tables, grid, 1)
         want = cell_fit.fit(*wide, jnp.ones(5), basis, own_x=tables[0], own_valid=valid)
     assert jax.tree.structure(got) == jax.tree.structure(want)
     for g, w in zip(jax.tree.leaves(got), jax.tree.leaves(want), strict=True):
         np.testing.assert_allclose(np.asarray(g), np.asarray(w), rtol=1e-6, atol=1e-7)
+    # restricted to some cells: the same fits there
+    need = jnp.arange(144) % 3 == 0
+    some = ensemble_device._field(tables, jnp.ones(5), basis, grid, split, need=need)
+    q = jnp.arange(n)
+    cell = ensemble_device.cell_nodes(x, jnp.ones(n, bool), grid, npc)[2]
+    query = functools.partial(
+        ensemble_device._query, cell=cell[q], q_x=x, q_v=v, q_normal=normals if sided else None,
+        scale=jnp.ones(5), k=32, basis=basis, chunk=4096,
+    )  # fmt: skip
+    np.testing.assert_allclose(
+        np.asarray(query(some))[need[cell]], np.asarray(query(got))[need[cell]], rtol=1e-6,
+        atol=1e-7,
+    )
 
 
 @pytest.mark.parametrize("poly", ["linear", "quad", "quad_full", "cubicv", "cubic"])

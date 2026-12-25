@@ -102,6 +102,19 @@ def test_step_field_restores_the_partner_and_counts_explicit_hit_once(monkeypatc
         )
         return partner, own
 
+    # the field fitted in the queried cells alone is the same field
+    q_cells = jnp.zeros(4, jnp.int32)
+    for ref in (None, CircleReference(f, None)):
+        conf = {**setup, "wall_reference": ref}
+        full, basis, *_ = shape._step_field(rec, x[:, 0] * v[:, 0], conf, scale)
+        few = shape._step_field(rec, x[:, 0] * v[:, 0], conf, scale, q_cells)[0]
+        cell = jnp.zeros(n, jnp.int32)
+        np.testing.assert_allclose(
+            shape._field_value(few.field, basis, scale, 32, few.row[cell], x, -v, normal),
+            shape._field_value(full, basis, scale, 32, cell, x, -v, normal),
+            atol=1e-12,
+        )
+
     base, own = evaluate(None)
     np.testing.assert_allclose(base, 0.0)
     np.testing.assert_allclose(own, 4.0)
@@ -276,3 +289,12 @@ def test_diffuse_sided_increment_can_jump_at_grazing():
         field, jnp.zeros(2, int), x[0, :2], q, normal[:2], jnp.ones(5), 0, basis, 16
     )
     np.testing.assert_allclose(traces, [7.0, -3.0], atol=1.0e-6)
+
+
+def test_query_rows_of_the_last_cell_are_fitted():
+    """The unused places must not take the row of the grid's last cell."""
+    q_cells = jnp.asarray([7, 2, 7, 2, 2, 7])
+    cells, row, n_used = shape._query_rows(q_cells, 8)
+    assert int(n_used) == 2
+    assert np.all(np.asarray(row[q_cells]) < 2)
+    np.testing.assert_array_equal(cells[row[q_cells]], q_cells)

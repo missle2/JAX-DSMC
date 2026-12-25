@@ -115,13 +115,24 @@ _phi_jit = jax.jit(levelset_mod.value)
 _phi_grad_jit = jax.jit(levelset_mod.value_and_grad)
 
 
+PHI_PAD_MIN = 256
+"""Smallest padded point count of :func:`_phi`."""
+
+
 def _phi(body: LevelSet, x: np.ndarray, chunk: int = 1 << 18) -> np.ndarray:
-    """``phi`` at host points, ``f64[N]`` (chunked through the jitted evaluator)."""
+    """``phi`` at host points, ``f64[N]`` (chunked through the jitted evaluator).
+
+    Each chunk is padded to a power of two: a mesh build asks for hundreds of different
+    point counts (every cut cell's), and each used to compile its own program -- ~300
+    compilations, most of the build's time, again for every new body."""
     x = np.asarray(x, dtype=np.float64)
-    out = [
-        np.asarray(_phi_jit(body, jnp.asarray(x[i : i + chunk])))
-        for i in range(0, x.shape[0], chunk)
-    ]
+    out = []
+    for i in range(0, x.shape[0], chunk):
+        part = x[i : i + chunk]
+        n = part.shape[0]
+        size = max(PHI_PAD_MIN, 1 << (n - 1).bit_length())
+        padded = np.pad(part, ((0, size - n), (0, 0)), mode="edge")
+        out.append(np.asarray(_phi_jit(body, jnp.asarray(padded)))[:n])
     return np.concatenate(out) if out else np.zeros(0)
 
 
@@ -858,6 +869,10 @@ def split_regions(
 _SUB_CELL_BLOCK = 4
 """Sub-cell slots are allocated in blocks of this many (unused ones have zero volume), so
 an optimiser whose shape gains or loses a split recompiles rarely."""
+_SPLIT_ROW_BLOCK = 16
+"""Rows of ``split_table`` likewise: its shape is in every jitted program that takes the grid,
+so one more split cell recompiled the whole gradient (~7 min on an H200) although the
+sub-cell count had not changed."""
 
 
 def split_tables(regions, volume: np.ndarray, n_cart: int):
@@ -870,7 +885,8 @@ def split_tables(regions, volume: np.ndarray, n_cart: int):
     n_sub = -(-extra // _SUB_CELL_BLOCK) * _SUB_CELL_BLOCK
     split_of = np.full(n_cart, -1, np.int32)
     n_strata = regions[0][1].size if regions else 1
-    table = np.zeros((len(regions), n_strata), np.int32)
+    rows = -(-len(regions) // _SPLIT_ROW_BLOCK) * _SPLIT_ROW_BLOCK
+    table = np.zeros((rows, n_strata), np.int32)
     sub_parent = np.zeros(n_sub, np.int32)
     vol = np.concatenate((np.asarray(volume, np.float64), np.zeros(n_sub)))
     j = 0

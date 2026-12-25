@@ -148,6 +148,28 @@ class SplitField(NamedTuple):
     behind_empty: jax.Array
 
 
+class StackedSplit(NamedTuple):
+    """A :class:`SplitField` with its three fits stacked along the cells (``parts``: ahead,
+    behind, both; cell ``c`` of part ``i`` is row ``i C + c``), so a query chooses its
+    polynomial first and evaluates that one only."""
+
+    parts: CellField
+    normal: jax.Array
+    complex: jax.Array
+    ahead_empty: jax.Array
+    behind_empty: jax.Array
+
+
+def stack(field):
+    """The :class:`StackedSplit` of a :class:`SplitField`."""
+    parts = jax.tree.map(_concat, field.ahead, field.behind, field.both)
+    return StackedSplit(parts, field.normal, field.complex, field.ahead_empty, field.behind_empty)
+
+
+def _concat(*arrays):
+    return jnp.concatenate(arrays)
+
+
 def cell_normals(node_normal, node_valid, align):
     """``(normal f64[C, 3], complex bool[C])`` of a node normal table ``(C, P, 3)``: the
     unit mean of the nodes' normals (zero rows without any) and ``R < align``."""
@@ -327,9 +349,9 @@ def _fit_guard(design, weights, vals, keep, order, spec, squeeze, centre):
         centre,
         levels[:, -1, :, 0] if squeeze else levels[:, -1],
         levels[..., 0] if squeeze else levels,
-        # single precision: only compared with the guard (~1e-3 relative at cond 1e8), and
-        # the per-query gather of this matrix is the guard's cost
-        whiten.astype(jnp.float32),
+        # double precision although it is only compared with the guard: in single, rounding
+        # chose the order of a query near the threshold (6e-4 of a collision term)
+        whiten,
         jnp.max(jnp.where(keep, order[None, :], 0), axis=1),
     )
 
@@ -419,6 +441,19 @@ def fit_split(
     ``own``.  A side holds about half the cell's nodes, so its polynomial order is capped
     at no more columns than nodes (``adapt`` floor 1: a sparse side fits a plane or its
     mean instead of an underdetermined quadratic); an empty side defers to ``both``."""
+    own = {"own_x": own_x, "own_valid": own_valid}
+    ahead, behind, ahead_empty, behind_empty = fit_sides(
+        node_x, node_v, node_valid, node_val, node_normal, normal, scale, basis, **own
+    )
+    both = fit(node_x, node_v, node_valid, node_val, scale, basis, **own)
+    return SplitField(ahead, behind, both, normal, complex_, ahead_empty, behind_empty)
+
+
+def fit_sides(
+    node_x, node_v, node_valid, node_val, node_normal, normal, scale, basis, own_x=None,
+    own_valid=None,
+):  # fmt: skip
+    """``(ahead, behind, ahead_empty, behind_empty)`` of :func:`fit_split`."""
     if parse(basis).own:
         dot = jnp.sum(node_v * node_normal, axis=-1)
         free = jnp.all(node_normal == 0.0, axis=-1)
@@ -429,15 +464,30 @@ def fit_split(
     part = functools.partial(fit, node_x, node_v, node_val=node_val, scale=scale, basis=basis,
                              own_x=own_x, own_valid=own_valid)  # fmt: skip
     ahead_valid, behind_valid = node_valid & ahead_side, node_valid & behind_side
-    return SplitField(
+    return (
         part(node_valid=ahead_valid, adapt=1.0),
         part(node_valid=behind_valid, adapt=1.0),
-        part(node_valid=node_valid),
-        normal,
-        complex_,
         ~jnp.any(ahead_valid, axis=1),
         ~jnp.any(behind_valid, axis=1),
     )
+
+
+def split_cells(normal, basis):
+    """``bool[C]``: the cells whose side fits need computing.  Elsewhere (no surface normal:
+    every node is ``behind``) ``behind`` is ``both`` and ``ahead`` is :func:`no_nodes`."""
+    spec = parse(basis)
+    if spec.own or spec.adapt < 1.0:  # the sides differ from both in every cell
+        return jnp.ones(normal.shape[0], bool)
+    return jnp.any(normal != 0.0, axis=1)
+
+
+def no_nodes(field):
+    """The :class:`CellField` that :func:`fit` gives cells without nodes, shaped as ``field``."""
+    out = jax.tree.map(jnp.zeros_like, field)
+    if out.whiten is None:
+        return out
+    eye = jnp.eye(out.whiten.shape[-1], dtype=out.whiten.dtype)
+    return out._replace(whiten=jnp.broadcast_to(eye, out.whiten.shape))
 
 
 def take_trace():
@@ -457,7 +507,7 @@ def _record(counts):
     TRACE[counts.shape[0]] = total + counts
 
 
-GUARD_BATCH = 8192
+GUARD_BATCH = 32768
 
 
 def _leverage(args, whiten, sizes):
@@ -480,7 +530,9 @@ def _leverage_tables(whiten, f, sizes, layout):
     return h, (n_cells, per, rank)
 
 
-def _guard_level(field, c, f, guard, q_valid, sizes, layout=None, jac=None, slope=0.0):
+def _guard_level(
+    field, c, f, guard, q_valid, sizes, layout=None, jac=None, slope=0.0, n_cells=None
+):
     """The order ``int[Q]`` a guard fit uses at each query (design ``f (Q, p)``); ``layout``
     (slot-aligned queries, :func:`_leverage_tables`) avoids the per-query gather."""
     if layout is not None:
@@ -508,7 +560,8 @@ def _guard_level(field, c, f, guard, q_valid, sizes, layout=None, jac=None, slop
     level = jnp.max(jnp.where(ok, levels[None, :], 0), axis=1)
     if TRACE is not None:
         hit = jax.nn.one_hot(level, h.shape[1], dtype=jnp.int64) * q_valid[:, None]
-        counts = jax.ops.segment_sum(hit, c, num_segments=field.centre.shape[0])
+        rows = field.centre.shape[0] if n_cells is None else n_cells  # a split field: 3 C
+        counts = jax.ops.segment_sum(hit, c % rows, num_segments=rows)
         jax.debug.callback(_record, counts)
     return level
 
@@ -519,35 +572,38 @@ def evaluate(
     """The fitted value at ``Q`` queries in cells ``c`` -- ``f64[Q]`` (``f64[Q, R]`` for a
     field fitted to value columns) -- and with ``gradients`` its ``(grad_x, grad_v)`` per
     unscaled coordinate (``f64[Q, D]``, ``f64[Q, 3]``, trailing ``R`` likewise).  A
-    :class:`SplitField` needs the queries' own surface normals ``q_normal (Q, 3)`` (zero
-    rows: no surface near, the ``both`` field).  ``q_valid bool[Q]`` only masks a ``guard`` fit's
-    :data:`TRACE` counts (dead slots' sentinel queries).  ``layout = (ids, rank)`` declares the
-    queries slot-aligned (query ``i`` belongs to slot ``i`` of cell ``c[i]``, rank ``rank[i]``):
-    a ``guard`` fit then forms its leverages per cell (:func:`_leverage_tables`), the same
-    numbers without the per-query gather."""
+    :class:`SplitField` (or its :class:`StackedSplit`) needs the queries' own surface normals
+    ``q_normal (Q, 3)`` (zero rows: no surface near, the ``both`` field); each query evaluates
+    the one of the three polynomials it takes.  ``q_valid bool[Q]`` only masks a ``guard``
+    fit's :data:`TRACE` counts (dead slots' sentinel queries).  ``layout = (ids, rank)``
+    declares the queries slot-aligned (query ``i`` belongs to slot ``i`` of cell ``c[i]``,
+    rank ``rank[i]``): an unsplit ``guard`` fit then forms its leverages per cell
+    (:func:`_leverage_tables`), the same numbers without the per-query gather.  A split field
+    gathers per query: its tables would be ``(C, P)`` wide, ``P`` the fullest cell."""
     if isinstance(field, SplitField):
+        field = stack(field)
+    spec = parse(basis)
+    n_cells = None
+    if isinstance(field, StackedSplit):
         near = jnp.any(q_normal != 0.0, axis=1)
-        side_normal = q_normal.astype(q_v.dtype) if parse(basis).own else field.normal[c]
+        side_normal = q_normal.astype(q_v.dtype) if spec.own else field.normal[c]
         ahead = jnp.sum(q_v * side_normal, axis=1) > 0.0
-        parts = [
-            evaluate(f, c, q_x, q_v, scale, basis, gradients, q_valid=q_valid, layout=layout)
-            for f in (field.ahead, field.behind, field.both)
-        ]
-        sided = jax.tree.map(functools.partial(_pick, ahead), parts[0], parts[1])
         empty = jnp.where(ahead, field.ahead_empty[c], field.behind_empty[c])
         use_sided = near & ~empty
-        if parse(basis).both:
+        if spec.both:
             use_sided = use_sided & ~field.complex[c]
-        return jax.tree.map(functools.partial(_pick, use_sided), sided, parts[2])
-    spec = parse(basis)
+        part = jnp.where(use_sided, jnp.where(ahead, 0, 1), 2)
+        n_cells = field.normal.shape[0]
+        c = c + part * n_cells
+        field = field.parts
+        layout = None  # the queries' rows are no longer their slots' cells
     q = jnp.concatenate((q_x, q_v), axis=-1) / scale
     o = q - field.centre[c]
     jac = None
     if gradients or spec.slope:
         jac = jax.vmap(jax.jacfwd(functools.partial(features, poly=spec.poly)))(o)
     if spec.guard:
-        # the leverage only gates the order: single precision (its whitening is float32 too)
-        f = features(o.astype(jnp.float32), spec.poly)
+        f = features(o, spec.poly)
         valid = jnp.ones(c.shape, bool) if q_valid is None else q_valid
         level = _guard_level(
             field,
@@ -558,6 +614,7 @@ def evaluate(
             _prefix_sizes(spec.poly, q_x.shape[-1]),
             layout,
             **({"jac": jac, "slope": spec.slope} if spec.slope else {}),
+            **({} if n_cells is None else {"n_cells": n_cells}),
         )
         # only the chosen order's coefficients: (C, G, ...) flattened to (C G, ...)
         flat = field.levels.reshape((-1, *field.levels.shape[2:]))
