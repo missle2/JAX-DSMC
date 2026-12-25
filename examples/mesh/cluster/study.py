@@ -1980,7 +1980,9 @@ def _wallsetting_jobs(gpus_per_node: int) -> dict[str, str]:
 # gradient there at a weight of 0.3 (3-D) and 0.5-5 (2-D) x J_0 (scratch/skeleton/weight.py).
 # Every run has the same length (no early stop), the step on a cosine to step / 16.
 PAPER_ITERATIONS = 150
-PAPER_WEIGHT = 1.0  # of the thickness penalty, x J_0: set from ``paperthick``
+# The thickness penalty's weight, x J_0.  2-D: of 0, 0.3, 1 and 3 (``paperthick``) only 3 left
+# no surface under the limit.  3-D: about three times the balance, as 3 is in 2-D.
+PAPER_WEIGHT, PAPER_WEIGHT_3D = 3.0, 1.0
 CELL_BASIS = "cell:cubicv:adapt1.5:guard32:align0.9:both"  # ensemble_backward.CELL_BASIS
 SPHERE_DRAG, SPHERE_VOLUME = 2.443238526935362, 4.214628770157608  # SPHERE_REFS (diffuse)
 PAPER_ADJOINT = (
@@ -2004,7 +2006,7 @@ def _paper_flags(wall: str, thickness: float, weight: float = PAPER_WEIGHT) -> s
     )
 
 
-def _paper2d(tag: str, wall: str, arm: str, seeds: int = 1, start: int = 32) -> str:
+def _paper2d(tag, wall, arm, seeds=1, start=32, weight=PAPER_WEIGHT) -> str:
     """Minimum drag at fixed area from the circle, M 10, Kn 0.5, ~50 particles per free cell
     (the 3-D runs' order; half the cost of the gates' 125)."""
     optimizer, update = {
@@ -2017,42 +2019,44 @@ def _paper2d(tag: str, wall: str, arm: str, seeds: int = 1, start: int = 32) -> 
         f"--seed-start {start} --workers 1 {COARSE} {LONG} --step 0.05 --smooth 8 --band 1.0 "
         f"--keepout {KEEPOUT} --area-mode tangent --boundary free --optimizer {optimizer} "
         f"{update} --recentre 1 {FIX} --knudsen 0.5 --mach 10 --dt 2.5e-5 --a-max 256 "
-        f"{KNPULLBACK} {WARM} {_paper_flags(wall, 1.0)}"
+        f"{KNPULLBACK} {WARM} {_paper_flags(wall, 1.0, weight)}"
     )
     return cmd.replace("--fnum-scale 2 ", "--fnum-scale 5 ", 1)
 
 
 def _paperthick_jobs(gpus_per_node: int) -> dict[str, str]:
     """``paperthick``: the thickness penalty's weight (none, 0.3, 1, 3 x J_0 at two cells) and
-    the limit (one cell) on the specular 2-D problem, before the other paper groups.  ``w1`` is
+    the limit (one cell) on the specular 2-D problem, before the other paper groups.  ``w3`` is
     ``paperopt``'s ``spec_hz_adam`` (one tag, so it is not run twice).  Read with
     ``scratch/skeleton/thick_report.py``."""
     del gpus_per_node
-    base = _paper2d("paper2d_spec_hz_adam", "spec", "hz_adam")
+    base = _paper2d("paper2d_spec_hz_adam", "spec", "hz_adam", weight=1.0)
     runs = {"w0": (0.0, 1.0), "w0.3": (0.3, 1.0), "w3": (3.0, 1.0), "w1_t0.5": (1.0, 0.5)}
     jobs = {"w1": base}
     for name, (weight, limit) in runs.items():
         cmd = base.replace("--tag paper2d_spec_hz_adam", f"--tag paper2d_thick_{name}", 1)
         jobs[name] = cmd.replace(
-            _paper_flags("spec", 1.0), _paper_flags("spec", limit, weight), 1
+            _paper_flags("spec", 1.0, 1.0), _paper_flags("spec", limit, weight), 1
         )
         assert jobs[name] != cmd, name
     return jobs
 
 
 def _paperopt_jobs(gpus_per_node: int) -> dict[str, str]:
-    """``paperopt``: the paper's filter and update-rule comparison on both walls (under 5 GB)."""
+    """``paperopt``: the paper's filter and update-rule comparison on both walls (under 5 GB).
+    The specular Helmholtz + Adam run exists: ``paperthick``'s ``w3``."""
     del gpus_per_node
     return {
-        f"{wall}_{arm}": _paper2d(f"paper2d_{wall}_{arm}", wall, arm)
+        f"{wall}_{arm}": _paper2d(f"paper2d_w3_{wall}_{arm}", wall, arm)
         for wall in PAPER_WALLS
         for arm in ("hz_adam", "band_adam", "hz_mma")
+        if (wall, arm) != ("spec", "hz_adam")
     }
 
 
 def _paperseeds_jobs(gpus_per_node: int) -> dict[str, str]:
     """``paperseeds``: realisations per iterate at the same iterates, repeated on other random
-    numbers; ``paperopt``'s ``spec_hz_adam`` is the first repeat with one.  S > 2 needs more than
+    numbers; ``paperthick``'s ``w3`` is the first repeat with one.  S > 2 needs more than
     a day: resubmit to resume."""
     del gpus_per_node
     repeats = {1: (132, 232), 2: (32, 132), 4: (32, 132), 8: (32,)}
@@ -2082,7 +2086,7 @@ def _paper3d_jobs(gpus_per_node: int) -> dict[str, str]:
     designs = {"drag": ("spec", "--area-mode tangent"), "lift": ("diff", lift)}
     return {
         name: f"python3 -m examples.mesh.optimize --tag paper3d_{name} {base} {problem} "
-        f"{_paper_flags(wall, 0.4)}"
+        f"{_paper_flags(wall, 0.4, PAPER_WEIGHT_3D)}"
         for name, (wall, problem) in designs.items()
     }
 
@@ -2236,6 +2240,23 @@ def _levelpool_jobs(gpus_per_node: int) -> dict[str, str]:
         for name, args, seeds in runs
         for a in seeds
     }
+
+
+def _levelcheck_jobs(gpus_per_node: int) -> dict[str, str]:
+    """One node: is the diffuse sphere's 11 % low expansion (``levelpool``) a density error?  The
+    same adjoint at 48 per free cell, with pooled and with own-cell collision fits; and seed 2560
+    of either wall again with the faster code of 2026-12-25, into its own folder (the gradients
+    must repeat; its timings are the paper's)."""
+    del gpus_per_node
+    gate = "OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py sphere flight"
+    merged = "--pooled --fnum 1 --out examples/mesh/results/fitgate/level_merged"
+    runs = {
+        "dense_pool": "--diffuse --pooled --fnum 0.33",
+        "dense_own": "--diffuse --fnum 0.33",
+        "merged_diffuse": f"--diffuse {merged}",
+        "merged_specular": merged,
+    }
+    return {name: f"{gate} {flags} --seeds 2560 2561" for name, flags in runs.items()}
 
 
 def _disklevel_jobs(gpus_per_node: int) -> dict[str, str]:
@@ -3154,6 +3175,7 @@ NEW_GROUPS = {
     "disklevel": _disklevel_jobs,
     "levelnext": _levelnext_jobs,
     "levelpool": _levelpool_jobs,
+    "levelcheck": _levelcheck_jobs,
     "walllevelfd": lambda n: _walllevel_jobs(n, fd=True),
     "wallswitch": _wallswitch_jobs,
     "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),
