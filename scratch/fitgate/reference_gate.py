@@ -96,6 +96,23 @@ def planar_variants():
     }
 
 
+# name: (config changes, (substeps, partners), leverage bound).  Production: band 0.03 m,
+# grazing floor 0.01, 4 x 8, 32.  The forward does not read any of them.
+SETTINGS = {
+    "production": ({}, (4, 8), 32),
+    "band_half": ({"silhouette_band": 0.015}, (4, 8), 32),
+    "band_double": ({"silhouette_band": 0.06}, (4, 8), 32),
+    "grazing_half": ({"grazing": 0.005}, (4, 8), 32),
+    "grazing_double": ({"grazing": 0.02}, (4, 8), 32),
+    "samples_half": ({}, (2, 8), 32),
+    "samples_double": ({}, (8, 8), 32),
+    "partners_half": ({}, (4, 4), 32),
+    "partners_double": ({}, (4, 16), 32),
+    "leverage_half": ({}, (4, 8), 16),
+    "leverage_double": ({}, (4, 8), 64),
+}
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument(
@@ -179,6 +196,11 @@ def main():
         help="also record the order term from the slots' own increments (own_order.py)",
     )
     p.add_argument("--scale-case", choices=scale_cases.CASES)
+    p.add_argument(
+        "--setting",
+        choices=SETTINGS,
+        help="one numerical setting halved or doubled on the signed study's trajectories",
+    )
     args = p.parse_args()
     if args.trace_source:
         if args.departure:
@@ -216,6 +238,11 @@ def main():
         if args.scale_case or args.modes != ["mapped_flight"] or args.local or args.long:
             p.error("signed study requires the original gate and mapped_flight")
         args.out = args.out / "signed_adj"
+
+    if args.setting:
+        if not args.signed_study or args.own_order or args.wall_bins or args.mixed:
+            p.error("--setting varies a plain signed study")
+        args.out = args.out / "settings" / args.setting
 
     if args.wall_slopes and "mapped_flight" not in args.modes:
         p.error("--wall-slopes requires mapped_flight")
@@ -294,6 +321,10 @@ def main():
             p.error("--audit-slopes needs mapped_flight")
         args.wall_slopes = True
     cfg.update(order_form="wall", membership_band=0.0)
+    changes, sampling, guard = SETTINGS.get(args.setting, ({}, (4, 8), 32))
+    if "silhouette_band" in changes and not cfg["silhouette_band"]:
+        p.error("this wall has no silhouette band")
+    cfg.update(changes)
     if args.local:
         cfg.update(fnum_scale=8.0, warmup=360, steps=80, window=50, a_max=96)
         args.out = args.out / "local80"
@@ -361,7 +392,14 @@ def main():
         for line in path.read_text().splitlines():
             row = json.loads(line)
             done[row["seed"], row["mode"]] = row["objective"]
-    ensemble_backward.configure("virtual", 4, 8, "staged", gates.BASES["base"])
+    basis = gates.BASES["base"]
+    if guard != 32:
+        basis = basis.replace("guard32", f"guard{guard}")
+        for name, spec in shape.VARIANTS.items():
+            shape.VARIANTS[name] = tuple(
+                v.replace("guard32", f"guard{guard}") if isinstance(v, str) else v for v in spec
+            )
+    ensemble_backward.configure("virtual", *sampling, "staged", basis)
     em.forward = functools.partial(gates.cached_forward, em.forward)
     weights = {}
     for seed in range(*args.seeds):

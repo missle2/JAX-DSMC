@@ -1951,6 +1951,29 @@ def _walltrace_jobs(gpus_per_node: int, *, confirm=False) -> dict[str, str]:
     }
 
 
+def _wallsetting_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Each numerical setting of the adjoint halved and doubled (reference_gate.SETTINGS) on
+    the same trajectories as a production run, one specular and one diffuse case, two seeds per
+    task (four ~25 min tasks per Perlmutter node; 80 GB cards).  Read with
+    ``scratch/fitgate/setting_report.py``."""
+    del gpus_per_node
+    names = ("grazing", "samples", "partners", "leverage")
+    cases = (
+        ("spec10", "c10_spec", "--audit-slopes", 512, names),
+        ("hot10", "c10_hot_m2", "--transfer --order-probe --trace-source", 1056, ("band", *names)),
+    )
+    return {
+        f"{label}_{name}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/reference_gate.py --gate {gate} "
+            f"--modes mapped_flight --signed-study {flags} --setting {name} "
+            f"--seeds {a} {a + 2}"
+        )
+        for label, gate, flags, first, settings in cases
+        for name in ("production", *(f"{n}_{size}" for n in settings for size in ("half", "double")))
+        for a in (first, first + 2)
+    }
+
+
 # (job tag, gate, adjoint seeds, FD seeds, seeds per FD job)
 _REGIME = (
     ("spec03", "c10_spec_M032_h1000", 32, 256, 4),
@@ -2090,7 +2113,8 @@ def _levelpool_jobs(gpus_per_node: int) -> dict[str, str]:
     runs = [
         ("drag_pool", "drag flight --next-hit --pooled --fnum 1", (2561, 2562, 2563, 2564)),
         ("sphere_pool", "sphere flight --pooled --fnum 1", (2560, 2561)),
-        ("sphere_pool_diffuse", "sphere flight --diffuse --pooled --fnum 1", (2560, 2561)),
+        ("sphere_pool_diffuse", "sphere flight --diffuse --pooled --fnum 1",
+         (2560, 2561, 2562, 2563)),
         ("sphere_fd_diffuse", "sphere fd --diffuse --fnum 0.33 --bounces 256",
          (2561, 2562, 2563, 2565)),
     ]  # fmt: skip
@@ -3006,6 +3030,7 @@ NEW_GROUPS = {
     "wallregimefd": lambda n: _wallregime_jobs(n, fd=True),
     "wallretryfd": _level_retry_jobs,
     "walltrace": _walltrace_jobs,
+    "wallsetting": _wallsetting_jobs,
     "walllevel": _walllevel_jobs,
     "leveldensity": _leveldensity_jobs,
     "leveldiffuse": _leveldiffuse_jobs,

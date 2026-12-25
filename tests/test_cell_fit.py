@@ -331,6 +331,31 @@ def test_pooled_query_fits_widen_only_the_queried_cells(cap, monkeypatch):
                                    atol=1e-12)  # fmt: skip
 
 
+@pytest.mark.parametrize("sided", [False, True])
+def test_pooled_fields_are_the_same_in_passes(sided, monkeypatch):
+    """Bounding the nodes widened at once (memory) leaves every cell's pooled fit unchanged,
+    also when the last pass is padded (36 cells, passes of 5)."""
+    n, npc = 900, 64
+    rng = np.random.default_rng(6)
+    grid = GridSpec(jnp.zeros(2), jnp.asarray([6.0, 6.0]), (6, 6))
+    x = jnp.asarray(rng.uniform(0, 6, (n, 2)))
+    v = jnp.asarray(rng.normal(0, 1, (n, 3)))
+    alive = jnp.asarray(rng.uniform(size=n) < 0.95)
+    lam = jnp.asarray(rng.normal(size=(n, 2)))
+    basis = "cell:cubicv:adapt1.5:guard32:align0.9:both:pool1"
+    ids, valid, *_ = ensemble_device.cell_nodes(x, alive, grid, npc)
+    tables = (x[ids], v[ids], valid, lam[ids])
+    normals = jnp.asarray(np.tile([1.0, 0.0, 0.0], (n, 1)))
+    split = ensemble_device._split_context(normals, ids, valid, basis) if sided else None
+    args = (tables, jnp.ones(5), basis, grid, split)
+    want = ensemble_device._field(*args)
+    monkeypatch.setattr(ensemble_device, "POOL_FIT_NODES", 5 * 9 * npc)
+    got = ensemble_device._field(*args)
+    assert jax.tree.structure(got) == jax.tree.structure(want)
+    for g, w in zip(jax.tree.leaves(got), jax.tree.leaves(want), strict=True):
+        np.testing.assert_allclose(np.asarray(g), np.asarray(w), rtol=1e-6, atol=1e-7)
+
+
 @pytest.mark.parametrize("poly", ["linear", "quad", "quad_full", "cubicv", "cubic"])
 @pytest.mark.parametrize("dim", [1, 2, 3])
 def test_features_equal_the_column_products_bitwise(poly, dim):

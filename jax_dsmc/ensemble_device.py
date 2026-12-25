@@ -856,6 +856,38 @@ class _ResidualField(NamedTuple):
     zero_after_hit: bool = False
 
 
+POOL_FIT_NODES = 1 << 21
+"""Padded nodes one pass of :func:`_pooled_field` may widen.  A block is ``3^D`` times the
+fullest cell's occupancy wide in EVERY cell, and the fit's design matrix holds ~40 doubles per
+node: all cells at once needed 82 GiB around a cold diffuse sphere (2026-12-24)."""
+
+
+def _pooled_cells(cells, tables, scale, basis, grid, split):
+    """The pooled fits of the cells ``cells`` ``i32[K]`` alone, rows in their order."""
+    wide = tables if split is None else (*tables, split[0])
+    wide = pooled_tables(wide, grid, cell_fit.parse(basis).pool, cells)
+    own = {"own_x": tables[0][cells], "own_valid": tables[2][cells]}
+    if split is None:
+        return cell_fit.fit(*wide, scale, basis, **own)
+    return cell_fit.fit_split(*wide, split[1][cells], split[2][cells], scale, basis, **own)
+
+
+def _pooled_field(tables, scale, basis, grid, split):
+    """Every cell's pooled fit, at most :data:`POOL_FIT_NODES` widened nodes at a time (a cell's
+    fit depends on its own block only, so the passes change nothing but the memory)."""
+    n_cells, occupancy = tables[2].shape
+    block = (2 * cell_fit.parse(basis).pool + 1) ** tables[0].shape[-1]
+    batch = min(n_cells, max(1, POOL_FIT_NODES // (block * occupancy)))
+    fit = functools.partial(
+        _pooled_cells, tables=tables, scale=scale, basis=basis, grid=grid, split=split
+    )
+    cells = jnp.arange(n_cells, dtype=jnp.int32)
+    if batch == n_cells:
+        return fit(cells)
+    padded = jnp.pad(cells, (0, -n_cells % batch)).reshape(-1, batch)
+    return jax.tree.map(functools.partial(_unchunk, q=n_cells), lax.map(fit, padded))
+
+
 def _field(tables, scale, basis, grid, split=None, fallback=0, reference=None):
     """The fitted field of node tables ``(x, v, valid, lam)`` ``(C, P, .)``: the tables
     themselves for the per-query fit (:func:`cell_query`), or a per-cell
@@ -878,16 +910,13 @@ def _field(tables, scale, basis, grid, split=None, fallback=0, reference=None):
         )
     if not cell_fit.is_cell(basis):
         return tables
-    pool = cell_fit.parse(basis).pool
-    own = {}
-    wide = tables if split is None else (*tables, split[0])
-    if pool:
-        own = {"own_x": tables[0], "own_valid": tables[2]}
-        wide = pooled_tables(wide, grid, pool)
-    if split is None:
-        return cell_fit.fit(*wide, scale, basis, **own)
-    field = cell_fit.fit_split(*wide, split[1], split[2], scale, basis, **own)
-    return _Hybrid(field, tables, fallback) if fallback else field
+    if cell_fit.parse(basis).pool:
+        field = _pooled_field(tables, scale, basis, grid, split)
+    elif split is None:
+        return cell_fit.fit(*tables, scale, basis)
+    else:
+        field = cell_fit.fit_split(*tables, *split, scale, basis)
+    return _Hybrid(field, tables, fallback) if fallback and split is not None else field
 
 
 def _split_context(normals, ids, valid, basis):
