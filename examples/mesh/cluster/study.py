@@ -2244,19 +2244,19 @@ def _levelpool_jobs(gpus_per_node: int) -> dict[str, str]:
 
 def _levelcheck_jobs(gpus_per_node: int) -> dict[str, str]:
     """One node: is the diffuse sphere's 11 % low expansion (``levelpool``) a density error?  The
-    same adjoint at 48 per free cell, with pooled and with own-cell collision fits; and seed 2560
-    of either wall again with the faster code of 2026-12-25, into its own folder (the gradients
-    must repeat; its timings are the paper's)."""
+    same adjoint at 40 per free cell, two seeds with pooled and two with own-cell collision fits.
+    At 48 the shape pull-back failed (2026-12-26) for want of one 27 GiB block with 33 GiB free
+    in pieces: hence the pool taken whole at the start (one process per GPU)."""
     del gpus_per_node
-    gate = "OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py sphere flight"
-    merged = "--pooled --fnum 1 --out examples/mesh/results/fitgate/level_merged"
-    runs = {
-        "dense_pool": "--diffuse --pooled --fnum 0.33",
-        "dense_own": "--diffuse --fnum 0.33",
-        "merged_diffuse": f"--diffuse {merged}",
-        "merged_specular": merged,
+    gate = (
+        "XLA_PYTHON_CLIENT_PREALLOCATE=true OPENBLAS_NUM_THREADS=1 "
+        "python3 scratch/fitgate/level_gate.py sphere flight --diffuse --fnum 0.4"
+    )
+    return {
+        f"dense_{name}_s{a}": f"{gate}{flag} --seeds {a} {a + 1}"
+        for name, flag in (("pool", " --pooled"), ("own", ""))
+        for a in (2560, 2561)
     }
-    return {name: f"{gate} {flags} --seeds 2560 2561" for name, flags in runs.items()}
 
 
 def _disklevel_jobs(gpus_per_node: int) -> dict[str, str]:

@@ -41,7 +41,7 @@ if __name__ == "__main__":
                     print(show(f"FD {folder} h{h}", rows(folder, f"{case}_fd"), f"{name}_{h}"))
     print("diffuse sphere")
     for name in NAMES[:3]:
-        for folder in ("density_f0.33", "density_f1_pool1"):
+        for folder in ("density_f1_pool1", "density_f0.4", "density_f0.4_pool1"):
             print(name, show("adj " + folder, rows(folder, "sphere_flight_diffuse"), name))
         for h in (0.02, 0.01):
             print(name, show(f"FD h{h}", rows("density_f0.33", "sphere_fd_diffuse"), f"{name}_{h}"))
