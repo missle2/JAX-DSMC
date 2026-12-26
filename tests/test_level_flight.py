@@ -165,3 +165,20 @@ def test_extended_reach_sees_the_far_hit():
     assert far.body.n_sample == 40
     # the impulse 2 |v| of a head-on hit, full over the first half of the reach
     np.testing.assert_allclose(flight.Flight(far, 0, True)(x, v), [2.0], rtol=1e-6)
+
+
+def test_trace_of_a_path_of_whole_cells_skips_only_clear_windows(monkeypatch):
+    """A reach of exactly ``4 h`` (the reference's ``radius = 2 dx``): rays whose 4-cell window
+    is clear are not traced, and every hit is the one tracing all of them finds."""
+    s = cavity(3)
+    rng = np.random.default_rng(0)
+    x = jnp.asarray(rng.uniform(-0.99, 0.99, (20000, 3)))
+    v = rng.normal(size=(20000, 3))
+    v = jnp.asarray(v / np.linalg.norm(v, axis=1, keepdims=True))
+    got = s.trace(x, v, 0.4)
+    monkeypatch.setattr(flight, "WITHIN", 2.0)  # every ray passes the length test
+    every = s._replace(free=jnp.full_like(s.free, -1.0)).trace(x, v, 0.4)
+    np.testing.assert_array_equal(got[0], every[0])
+    hit = np.isfinite(got[0])
+    assert hit.sum() > 100
+    np.testing.assert_array_equal(got[1][hit], every[1][hit])

@@ -89,7 +89,9 @@ def adj(cfg, body, key):
     terms, info, setup = em.shape_terms(cfg, key, body, "radius", 32, cfg["timing_band"], names)
     t = terms[variant]
     grad = optimize.seed_gradient(t, setup["volume"])
-    assert np.isfinite(grad).all() and not info["stuck"]
+    bad = {k: int((~np.isfinite(np.asarray(v.pathwise_x))).sum()) for k, v in terms.items()}
+    if info["stuck"] or not np.isfinite(grad).all():
+        raise RuntimeError(f"rejected: {info['stuck']} stuck particles, non-finite slopes {bad}")
     weights = {**directions(body), **shifts(np.asarray(body.coef), body.h)}
     values = {k: float(jnp.sum(grad * w)) for k, w in weights.items()}
     parts = {

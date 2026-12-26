@@ -10,6 +10,11 @@ import jax.numpy as jnp
 
 from jax_dsmc.mesh import levelset as ls
 
+# ``free = (1 - CULL_SLACK) k h`` where the window of ``k`` cells is positive: a path of up to
+# ``k h`` from a start off the cell faces stays in that window.  Comparing the raw length with
+# ``free`` traced every path of exactly ``k h`` (the reference's usual ``radius = 4 h``).
+WITHIN = 1.0 - ls.CULL_SLACK - 1.0e-12
+
 
 class Surface(NamedTuple):
     """Shared across the capture. cot[k] prices a hit in move k+1."""
@@ -41,7 +46,7 @@ class Surface(NamedTuple):
             & inside
             & (speed > 0)
             & (length > 0)
-            & ((length > clear) | ls._cell_edge(self.body, x))
+            & ((length * WITHIN > clear) | ls._cell_edge(self.body, x))
         )
         count = len(x)
         size = min(4096, count)
@@ -146,6 +151,13 @@ class Flight(NamedTuple):
             x + self.surface.dt * v[:, : x.shape[-1]], v, self.surface.dt, valid.reshape(-1)
         )
         return y.reshape((*shape, *y.shape[1:]))
+
+    def slot_nodes(self, x, v, active, ids, valid):
+        """:meth:`nodes` of the node tables ``(x[ids], v[ids], valid)`` from slot arrays
+        (``active`` covering every slot a valid entry names): each slot is traced once
+        instead of every table place."""
+        y = self.value(x + self.surface.dt * v[:, : x.shape[-1]], v, self.surface.dt, active)
+        return jnp.where(valid.reshape(valid.shape + (1,) * (y.ndim - 1)), y[ids], 0.0)
 
     def gradients(self, x, v, active=True):
         """``(d value / dx f64[N, D], d value / dv f64[N, 3])`` of a scalar reference at

@@ -1953,6 +1953,146 @@ def _walltrace_jobs(gpus_per_node: int, *, confirm=False) -> dict[str, str]:
     }
 
 
+def _wallsetting_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Each numerical setting of the adjoint halved and doubled (reference_gate.SETTINGS) on
+    the same trajectories as a production run, one specular and one diffuse case, two seeds per
+    task (four ~25 min tasks per Perlmutter node; 80 GB cards).  Read with
+    ``scratch/fitgate/setting_report.py``."""
+    del gpus_per_node
+    names = ("grazing", "samples", "partners", "leverage")
+    cases = (
+        ("spec10", "c10_spec", "--audit-slopes", 512, names),
+        ("hot10", "c10_hot_m2", "--transfer --order-probe --trace-source", 1056, ("band", *names)),
+    )
+    return {
+        f"{label}_{name}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/reference_gate.py --gate {gate} "
+            f"--modes mapped_flight --signed-study {flags} --setting {name} "
+            f"--seeds {a} {a + 2}"
+        )
+        for label, gate, flags, first, settings in cases
+        for name in ("production", *(f"{n}_{size}" for n in settings for size in ("half", "double")))
+        for a in (first, first + 2)
+    }
+
+
+# The paper's optimisations with the validated adjoint (2026-12-24): level_gate's flight mode, on
+# both walls.  Thickness: two collision cells, not two knots -- at two knots (one cell) the
+# measure flags nothing on the earlier drag run's needle nose; the penalty balances the drag
+# gradient there at a weight of 0.3 (3-D) and 0.5-5 (2-D) x J_0 (scratch/skeleton/weight.py).
+# Every run has the same length (no early stop), the step on a cosine to step / 16.
+PAPER_ITERATIONS = 150
+# The thickness penalty's weight, x J_0.  2-D: of 0, 0.3, 1 and 3 (``paperthick``) only 3 left
+# no surface under the limit.  3-D: about three times the balance, as 3 is in 2-D.
+PAPER_WEIGHT, PAPER_WEIGHT_3D = 3.0, 1.0
+CELL_BASIS = "cell:cubicv:adapt1.5:guard32:align0.9:both"  # ensemble_backward.CELL_BASIS
+SPHERE_DRAG, SPHERE_VOLUME = 2.443238526935362, 4.214628770157608  # SPHERE_REFS (diffuse)
+PAPER_ADJOINT = (
+    "--hit-map true --map-wall-partners true --compact-frame true --level-map true "
+    "--level-flight true"
+)
+PAPER_WALLS = {
+    "spec": "--variant wf_weight_along --order-form wall",
+    "diff": "--variant wf_arrival --order-form guard --acc 1 --t-wall 273.15 "
+    "--silhouette-band 0.03",
+}
+
+
+def _paper_flags(wall: str, thickness: float, weight: float = PAPER_WEIGHT) -> str:
+    """The adjoint on ``wall`` and the constraints every paper run shares."""
+    return (
+        f"{PAPER_ADJOINT} {PAPER_WALLS[wall]} --thickness-method skeleton "
+        f"--thickness {weight:g} --thickness-min {thickness:g} --thickness-ramp-start 20 "
+        f"--thickness-ramp-end 60 --topology-guard 1 --converge-window 0 --iterations {PAPER_ITERATIONS} "
+        f"--step-decay {PAPER_ITERATIONS}"
+    )
+
+
+def _paper2d(tag, wall, arm, seeds=1, start=32, weight=PAPER_WEIGHT) -> str:
+    """Minimum drag at fixed area from the circle, M 10, Kn 0.5, ~50 particles per free cell
+    (the 3-D runs' order; half the cost of the gates' 125)."""
+    optimizer, update = {
+        "hz_adam": ("ox_adam", f"{HELM} {NO_REINIT}"),
+        "band_adam": ("ox_adam", "--save-gradient 1"),
+        "hz_mma": ("mma_s", f"{HELM} {NO_REINIT}"),
+    }[arm]
+    cmd = (
+        f"python3 -m examples.mesh.optimize --tag {tag} --seeds-per-iterate {seeds} "
+        f"--seed-start {start} --workers 1 {COARSE} {LONG} --step 0.05 --smooth 8 --band 1.0 "
+        f"--keepout {KEEPOUT} --area-mode tangent --boundary free --optimizer {optimizer} "
+        f"{update} --recentre 1 {FIX} --knudsen 0.5 --mach 10 --dt 2.5e-5 --a-max 256 "
+        f"{KNPULLBACK} {WARM} {_paper_flags(wall, 1.0, weight)}"
+    )
+    return cmd.replace("--fnum-scale 2 ", "--fnum-scale 5 ", 1)
+
+
+def _paperthick_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``paperthick``: the thickness penalty's weight (none, 0.3, 1, 3 x J_0 at two cells) and
+    the limit (one cell) on the specular 2-D problem, before the other paper groups.  ``w3`` is
+    ``paperopt``'s ``spec_hz_adam`` (one tag, so it is not run twice).  Read with
+    ``scratch/skeleton/thick_report.py``."""
+    del gpus_per_node
+    base = _paper2d("paper2d_spec_hz_adam", "spec", "hz_adam", weight=1.0)
+    runs = {"w0": (0.0, 1.0), "w0.3": (0.3, 1.0), "w3": (3.0, 1.0), "w1_t0.5": (1.0, 0.5)}
+    jobs = {"w1": base}
+    for name, (weight, limit) in runs.items():
+        cmd = base.replace("--tag paper2d_spec_hz_adam", f"--tag paper2d_thick_{name}", 1)
+        jobs[name] = cmd.replace(
+            _paper_flags("spec", 1.0, 1.0), _paper_flags("spec", limit, weight), 1
+        )
+        assert jobs[name] != cmd, name
+    return jobs
+
+
+def _paperopt_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``paperopt``: the paper's filter and update-rule comparison on both walls (under 5 GB).
+    The specular Helmholtz + Adam run exists: ``paperthick``'s ``w3``."""
+    del gpus_per_node
+    return {
+        f"{wall}_{arm}": _paper2d(f"paper2d_w3_{wall}_{arm}", wall, arm)
+        for wall in PAPER_WALLS
+        for arm in ("hz_adam", "band_adam", "hz_mma")
+        if (wall, arm) != ("spec", "hz_adam")
+    }
+
+
+def _paperseeds_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``paperseeds``: realisations per iterate at the same iterates, repeated on other random
+    numbers; ``paperthick``'s ``w3`` is the first repeat with one.  S > 2 needs more than
+    a day: resubmit to resume."""
+    del gpus_per_node
+    repeats = {1: (132, 232), 2: (32, 132), 4: (32, 132), 8: (32,)}
+    return {
+        f"S{n}_r{a}": _paper2d(f"paper2d_spec_S{n}_r{a}", "spec", "hz_adam", n, a)
+        for n, starts in repeats.items()
+        for a in starts
+    }
+
+
+def _paper3d_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``paper3d``: the two final designs at M 10, Kn 0.5, 16 particles per free cell with the
+    collision fits pooled over 27 cells (80 GB cards): minimum drag at fixed volume on specular
+    walls, and with a lift floor on diffuse ones from the inclined ellipsoid (no heat cap).
+    Resubmit to resume."""
+    del gpus_per_node
+    base = (
+        f"{SPHERE_LONG} --knudsen 0.5 --mach 10 --dt 2.5e-5 {KNPULLBACK} --optimizer ox_adam "
+        f"--a-max 16 {FIX} {HELM} {NO_REINIT} --backward-basis {CELL_BASIS}:pool1"
+    )
+    lift = (
+        "--objective drag_lift --constraints penalty --lift-rate 2 --lift-multiplier 1 "
+        f"--lift-min {DLHE_LIFT_MIN} --lift-ref {SPHERE_DRAG} --area-ref {SPHERE_VOLUME} "
+        "--area-mode floor --area-floor 0.8 "
+        "--initial ellipsoid --initial-thickness 0.5 --initial-aoa 20"
+    )
+    designs = {"drag": ("spec", "--area-mode tangent"), "lift": ("diff", lift)}
+    return {
+        name: f"python3 -m examples.mesh.optimize --tag paper3d_{name} {base} {problem} "
+        f"{_paper_flags(wall, 0.4, PAPER_WEIGHT_3D)}"
+        for name, (wall, problem) in designs.items()
+    }
+
+
 # (job tag, gate, adjoint seeds, FD seeds, seeds per FD job)
 _REGIME = (
     ("spec03", "c10_spec_M032_h1000", 32, 256, 4),
@@ -2068,18 +2208,57 @@ def _leveldensity_jobs(gpus_per_node: int) -> dict[str, str]:
 
 
 def _levelnext_jobs(gpus_per_node: int) -> dict[str, str]:
-    """The specular 3-D gates with the wall slope's next ballistic hit exact, beside the plain
-    slope on the same trajectories, at 16 per free cell (~20 GiB; 48 GB cards).  The sphere is
-    the control: a convex body has no next hit.  FDs exist (``walllevelfd``, ``leveldensity``)."""
+    """The drag-optimised body with the wall slope's next ballistic hit exact, beside the plain
+    slope on the same trajectories, at 16 per free cell (~20 GiB, 40 GB cards).  One seed per
+    task: a Perlmutter node runs four in ~30 min.  FDs exist (``walllevelfd``, ``leveldensity``);
+    a convex body has no next hit, so no sphere."""
     del gpus_per_node
     return {
-        f"{label}_next_s{a}": (
-            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py {label} flight "
-            f"--next-hit --fnum 1 --seeds {a} {a + 2}"
+        f"drag_next_s{a}": (
+            "OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py drag flight "
+            f"--next-hit --fnum 1 --seeds {a} {a + 1}"
         )
-        for label, seeds in (("drag", 12), ("ldfl", 8), ("sphere", 2))
-        for a in range(2560, 2560 + seeds, 2)
+        for a in range(2560, 2568)
     }
+
+
+def _levelpool_jobs(gpus_per_node: int) -> dict[str, str]:
+    """What the paper's 3-D table still needs, one seed per task, at 16 per free cell with the
+    collision fits pooled over 27 cells (80 GB cards): the drag body with the exact next hit on
+    ``levelnext``'s trajectories (so the effect of pooling is paired), the sphere with either
+    wall, and more FD histories of the diffuse sphere (14 GiB, any card)."""
+    del gpus_per_node
+    gate = "OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py"
+    runs = [
+        ("drag_pool", "drag flight --next-hit --pooled --fnum 1", (2561, 2562, 2563, 2564)),
+        ("sphere_pool", "sphere flight --pooled --fnum 1", (2560, 2561)),
+        ("sphere_pool_diffuse", "sphere flight --diffuse --pooled --fnum 1",
+         (2560, 2561, 2562, 2563)),
+        ("sphere_fd_diffuse", "sphere fd --diffuse --fnum 0.33 --bounces 256",
+         (2561, 2562, 2563, 2565)),
+    ]  # fmt: skip
+    return {
+        f"{name}_s{a}": f"{gate} {args} --seeds {a} {a + 1}"
+        for name, args, seeds in runs
+        for a in seeds
+    }
+
+
+def _levelcheck_jobs(gpus_per_node: int) -> dict[str, str]:
+    """One node: is the diffuse sphere's 11 % low expansion (``levelpool``) a density error?  The
+    same adjoint at 48 per free cell, with pooled and with own-cell collision fits; and seed 2560
+    of either wall again with the faster code of 2026-12-25, into its own folder (the gradients
+    must repeat; its timings are the paper's)."""
+    del gpus_per_node
+    gate = "OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py sphere flight"
+    merged = "--pooled --fnum 1 --out examples/mesh/results/fitgate/level_merged"
+    runs = {
+        "dense_pool": "--diffuse --pooled --fnum 0.33",
+        "dense_own": "--diffuse --fnum 0.33",
+        "merged_diffuse": f"--diffuse {merged}",
+        "merged_specular": merged,
+    }
+    return {name: f"{gate} {flags} --seeds 2560 2561" for name, flags in runs.items()}
 
 
 def _disklevel_jobs(gpus_per_node: int) -> dict[str, str]:
@@ -2195,6 +2374,41 @@ def _wallorderfd_jobs(gpus_per_node: int) -> dict[str, str]:
             ("diff3", "c10_diff_M3_kn02", 32, 8, 12),
         )
         for a in range(4096, 4096 + count, size)
+    }
+
+
+def _cellrate_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Own-order adjoints on fresh seeds, saving every collision cell's increment: what
+    ``cellratefd`` predicts (and more statistics for ``wallorder``)."""
+    del gpus_per_node
+    return {
+        f"{name}_s{a}": (
+            f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/reference_gate.py --gate {gate} "
+            "--modes mapped_flight --signed-study --transfer --order-probe --own-order "
+            f"--seeds {a} {a + size}"
+        )
+        for name, gate, size in (
+            ("diff3", "c10_diff_M3_kn02", 4),
+            ("hot10", "c10_hot_m2", 4),
+            ("diff25", "c25_diff_m2", 2),
+        )
+        for a in range(520, 528, size)
+    }
+
+
+def _cellratefd_jobs(gpus_per_node: int) -> dict[str, str]:
+    """The collision-volume term from the forward alone (cell_rate.py): four rate patterns."""
+    del gpus_per_node
+    return {
+        f"{name}_s{a}": (
+            f"python3 scratch/fitgate/cell_rate.py --gate {gate} --reps 4 --seeds {a} {a + size}"
+        )
+        for name, gate, count, size in (
+            ("hot10", "c10_hot_m2", 64, 8),
+            ("diff25", "c25_diff_m2", 32, 4),
+            ("diff3", "c10_diff_M3_kn02", 64, 8),
+        )
+        for a in range(8192, 8192 + count, size)
     }
 
 
@@ -2952,16 +3166,25 @@ NEW_GROUPS = {
     "wallregimefd": lambda n: _wallregime_jobs(n, fd=True),
     "wallretryfd": _level_retry_jobs,
     "walltrace": _walltrace_jobs,
+    "wallsetting": _wallsetting_jobs,
+    "paperthick": _paperthick_jobs,
+    "paperopt": _paperopt_jobs,
+    "paperseeds": _paperseeds_jobs,
+    "paper3d": _paper3d_jobs,
     "walllevel": _walllevel_jobs,
     "leveldensity": _leveldensity_jobs,
     "leveldiffuse": _leveldiffuse_jobs,
     "disklevel": _disklevel_jobs,
     "levelnext": _levelnext_jobs,
+    "levelpool": _levelpool_jobs,
+    "levelcheck": _levelcheck_jobs,
     "walllevelfd": lambda n: _walllevel_jobs(n, fd=True),
     "wallswitch": _wallswitch_jobs,
     "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),
     "wallorder": _wallorder_jobs,
     "wallorderfd": _wallorderfd_jobs,
+    "cellrate": _cellrate_jobs,
+    "cellratefd": _cellratefd_jobs,
     "walldepart": _walldepart_jobs,
     "walldepartfd": lambda n: _walldepart_jobs(n, fd=True),
     "wallsigned": _wallsigned_jobs,

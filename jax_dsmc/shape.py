@@ -64,10 +64,10 @@ import jax.numpy as jnp
 import numpy as np
 from jax import lax
 
-from jax_dsmc import boundary, ensemble_backward, ensemble_device, step_axis
+from jax_dsmc import boundary, cell_fit, ensemble_backward, ensemble_device, step_axis
 from jax_dsmc.collide.ntc import attempts_per_cell, step_v_post
 from jax_dsmc.ensemble_device import node_gradients
-from jax_dsmc.grid import cell_volume, collision_cell, spacing
+from jax_dsmc.grid import cell_neighbourhood, cell_volume, collision_cell, num_cells, spacing
 from jax_dsmc.mesh import geometry as mesh_geometry
 from jax_dsmc.mesh import levelset as levelset_mod
 from jax_dsmc.mesh import surface as surface_mod
@@ -629,8 +629,54 @@ def _frame_chunk(chunk, dim, width):
     return min(chunk, 64 if dim == 3 else 256, max(1, (1 << 18) // width))
 
 
-def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chunk, direction,
-                    pool, klass, queries, halfspace, *, compact=False):  # fmt: skip
+def _packed(tables, width):
+    """Node tables ``(x, v, valid, ...)`` ``(C, P, .)`` with each row's valid nodes moved to
+    the front, in order, and cut to ``width``; ``(tables, lost)``, ``lost`` if a row has more.
+
+    A pooled row is ``(2 pool + 1)^D npc_max`` wide, the fullest cell's occupancy times the
+    block, and a fit's cost goes with the width: most of it was empty places."""
+    valid = tables[2]
+    rows, wide = valid.shape
+    if width is None or width >= wide:
+        return tables, jnp.zeros((), bool)
+    place = jnp.where(valid, jnp.cumsum(valid, axis=1, dtype=jnp.int32) - 1, width)
+    at = jnp.zeros((rows, width), jnp.int32)
+    at = at.at[jnp.arange(rows)[:, None], place].set(
+        jnp.arange(wide, dtype=jnp.int32)[None, :], mode="drop"
+    )
+    count = jnp.sum(valid, axis=1, dtype=jnp.int32)
+    out = [jnp.take_along_axis(t, at.reshape(at.shape + (1,) * (t.ndim - 2)), axis=1)
+           for t in (tables[0], tables[1], *tables[3:])]  # fmt: skip
+    packed = jnp.arange(width)[None, :] < count[:, None]
+    # the barrier keeps XLA from fusing this gather into its users: without it jax 0.6.2 on
+    # a laptop GPU returned a wrong replay and wrong slopes when two packed tables met in the
+    # step (the replay check caught it; CPU was right).  It is also faster.
+    return lax.optimization_barrier(((out[0], out[1], packed, *out[2:]), jnp.any(count > width)))
+
+
+def _occupancy_step(carry, xs, grid, nbr, exists):
+    x, alive = xs
+    n_cells = nbr.shape[0]
+    cell = jnp.where(alive, collision_cell(x, grid), n_cells)
+    count = jnp.zeros(n_cells, jnp.int32).at[cell].add(1, mode="drop")
+    block = jnp.sum(jnp.where(exists, count[nbr], 0), axis=1, dtype=jnp.int32)
+    return (jnp.maximum(carry[0], jnp.max(count)), jnp.maximum(carry[1], jnp.max(block))), None
+
+
+@functools.partial(jax.jit, static_argnames=("pool",))
+def occupancy(records, grid, pool):
+    """``(cell, block)``: the most alive particles in any cell and in any ``(2 pool + 1)^D``
+    block of cells over the captured steps, the widths a node table and a pooled one need
+    (``npc_max`` and ``block_max`` of :func:`gradient_variants`).  On the device:
+    :func:`ensemble_backward.max_occupancy` brings every step's positions to the host."""
+    nbr, exists = cell_neighbourhood(grid, pool)
+    step = functools.partial(_occupancy_step, grid=grid, nbr=nbr, exists=exists)
+    zero = jnp.zeros((), jnp.int32)
+    return lax.scan(step, (zero, zero), (records.x, records.alive))[0]
+
+
+def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chunk, direction,  # noqa: PLR0915
+                    pool, klass, queries, halfspace, *, compact=False, width=None):  # fmt: skip
     """``(grad_x f64[N, D], grad_v f64[N, 3], lost f64)``: :func:`node_gradients`' pooled query
     fits (``pool``, ``queries``) in WALL-FRAME velocity coordinates (2026-12-04).
 
@@ -649,7 +695,8 @@ def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chun
 
     ``M(x)`` the rotation at ``x`` (autodiff of the frame normal).  One-sided as the lab fit:
     a node enters if it moves away from its OWN surface (``w . n_ref = v . n_node > 0``).
-    ``lost`` is 1 when more than :data:`FRAME_QUERY_CELLS` cells hold queries."""
+    ``lost`` is 1 when more than :data:`FRAME_QUERY_CELLS` cells hold queries, or a block holds
+    more than ``width`` nodes (:func:`_packed`; ``None``: the full padded tables)."""
     if not pool or queries is None:
         raise ValueError("frame_gradients is the pooled query fit (pool > 0, queries)")
     n = x.shape[0]
@@ -687,6 +734,8 @@ def frame_gradients(x, v, alive, lam, grid, mesh, npc_max, scale, k, basis, chun
         wide[2] & (facing | plain),
         *wide[3:],
     )
+    wide, over = _packed(wide, width)
+    lost = jnp.where(over, 1.0, lost)
     ref_q = ref[row]
     vq = min_rotate(nrm[qs], ref_q, v[qs])
     dq = None if direction is None else min_rotate(nrm[qs], ref_q, direction[qs])
@@ -788,7 +837,58 @@ class Silhouette(NamedTuple):
     r_alt: jax.Array
 
 
-def silhouette_cotangent(geo, to_go, rec_k, lam_k, setup, fit, band):
+SILHOUETTE_ROWS = 512
+"""Query cells per pass of :func:`_band_value` (more cells: more passes)."""
+
+
+def _band_pass(i, out, cells, cq, tables, q_x, q_v, grid, fit, direction, halfspace, active, width):
+    """Pass ``i`` of :func:`_band_value`: the tables of its cells and their queries' values."""
+    out, lost = out
+    n_cells = tables[2].shape[0]
+    size = min(SILHOUETTE_ROWS, n_cells)
+    rows = lax.dynamic_slice_in_dim(cells, i * size, size)
+    safe = jnp.minimum(rows, n_cells - 1)
+    if fit["pool"]:
+        wide = ensemble_device.pooled_tables(tables, grid, fit["pool"], safe)
+        wide, over = _packed(wide, width)
+    else:
+        wide, over = tuple(t[safe] for t in tables), False
+    row = jnp.clip(jnp.searchsorted(rows, cq), 0, size - 1)
+    here = active & (rows[row] == cq)
+    value = ensemble_device.cell_query(
+        wide, row, q_x, q_v, fit["scale"], fit["k"], fit["basis"], fit["chunk"],
+        direction=direction, halfspace=halfspace, active=here,
+    )  # fmt: skip
+    return jnp.where(here, value, out), lost | over
+
+
+def _band_value(x, v, alive, lam, grid, q_x, q_v, direction, active, fit, width):
+    """:func:`ensemble_device.value_query` of the ``active`` queries (zeros elsewhere),
+    ``(value, lost)``.  It builds the pooled node table of the cells that hold an active
+    query only, :data:`SILHOUETTE_ROWS` at a time, packed to ``width``: ``value_query``
+    widens EVERY cell's table (``C x 27 npc_max`` nodes) for a few hundred band particles."""
+    fit = {"basis": "quadratic_full", "chunk": 4096, "pool": 0, "halfspace": None, **fit}
+    ids, valid, _cell, _, count = ensemble_device.cell_nodes(x, alive, grid, fit["npc_max"])
+    tables = (x[ids], v[ids], valid, lam[ids])
+    n_cells = count.shape[0]
+    lo, hi = grid.lo, grid.hi
+    q_x = jnp.clip(q_x, lo + 1e-9 * (hi - lo), hi - 1e-9 * (hi - lo))
+    q_c = jnp.minimum(collision_cell(q_x, grid), n_cells - 1)
+    cq = jnp.where(active, q_c, n_cells)
+    size = min(SILHOUETTE_ROWS, n_cells)
+    held = jnp.zeros(n_cells + 1, bool).at[cq].set(True)[:n_cells]
+    total = -(-n_cells // size) * size
+    cells = jnp.nonzero(held, size=total, fill_value=n_cells)[0]
+    passes = (jnp.sum(held, dtype=jnp.int32) + size - 1) // size
+    body = functools.partial(
+        _band_pass, cells=cells, cq=cq, tables=tables, q_x=q_x, q_v=q_v, grid=grid, fit=fit,
+        direction=direction, active=active, width=width,
+        halfspace=ensemble_device._halfspace_length(fit["halfspace"], grid),
+    )  # fmt: skip
+    return lax.fori_loop(0, passes, body, (jnp.zeros(q_x.shape[0]), jnp.zeros((), bool)))
+
+
+def silhouette_cotangent(geo, to_go, rec_k, lam_k, setup, fit, band, width=None):
     """The silhouette band term of one step as a cotangent ``c_i`` on ``phi`` at the
     closest-approach point ``x*_i`` of every survivor's *undeflected* flight, and the
     points: ``(c f64[N], x_star f64[N, D])``; ``geo`` is the step's
@@ -823,10 +923,12 @@ def silhouette_cotangent(geo, to_go, rec_k, lam_k, setup, fit, band):
     # a re-emitted particle has, and a particle that grazes past the tip is from then on
     # one that left the surface there -- the approaching population carries the value of
     # the hit it is about to make, which is exactly what the virtual miss does not get
-    lam_alt = ensemble_device.value_query(
-        rec_k.x, rec_k.v, rec_k.alive, lam_k, setup["grid"], geo.x_alt, geo.v_alt,
-        direction=geo.side, active=geo.in_band, **fit,
+    lam_alt, lost = _band_value(
+        rec_k.x, rec_k.v, rec_k.alive, lam_k, setup["grid"], geo.x_alt, geo.v_alt, geo.side,
+        geo.in_band, fit, width,
     )  # fmt: skip
+    # a block wider than `width` would drop nodes: no number is better than a wrong one
+    lam_alt = jnp.where(lost, jnp.nan, lam_alt)
     v_actual = to_go.start
     v_virtual = lam_alt + jnp.where(geo.hit_first, 0.0, geo.r_alt)
     # V_hit - V_miss
@@ -1065,7 +1167,123 @@ def _wall_increment(
     return weight * jnp.mean((q * four).reshape(n_hits, p), axis=1)
 
 
-def _step_field(rec_k, lam_k, setup, scale):
+class _CellRows(NamedTuple):
+    """A value field fitted in a few cells only: cell ``c`` is its row ``row[c]``."""
+
+    field: object
+    row: jax.Array
+
+
+HIT_FIT_ROWS = 256
+"""Most cells per pass of :func:`_field_rows`; a pass beyond the cells in use is skipped."""
+
+
+def _rows_fit(cells, tables, context, scale, basis, grid, width):
+    """One pass of :func:`_field_rows`: ``(field, lost)`` of the cells ``cells``."""
+    pool = cell_fit.parse(basis).pool
+    extra = () if context is None else (context[0],)
+    wide = (*tables, *extra)
+    lost = jnp.zeros((), bool)
+    own = {}
+    if pool:
+        wide = ensemble_device.pooled_tables(wide, grid, pool, cells)
+        wide, lost = _packed(wide, width)
+        own = {"own_x": tables[0][cells], "own_valid": tables[2][cells]}
+    else:
+        wide = tuple(t[cells] for t in wide)
+    if context is None:
+        return cell_fit.fit(*wide, scale, basis, **own), lost
+    normals = context[1][cells], context[2][cells]
+    return cell_fit.fit_split(*wide, *normals, scale, basis, **own), lost
+
+
+def _rows_skip(cells, shapes):
+    return jax.tree.map(_zeros_of, shapes)
+
+
+def _zeros_of(shape_dtype):
+    return jnp.zeros(shape_dtype.shape, shape_dtype.dtype)
+
+
+def _rows_pass(xs, fit, shapes):
+    cells, used = xs
+    return lax.cond(used, fit, functools.partial(_rows_skip, shapes=shapes), cells)
+
+
+def _field_rows(cells, n_used, tables, context, scale, basis, grid, width):
+    """:func:`ensemble_device._field` of the cells ``cells`` ``i32[R]`` alone, row ``j`` the
+    fit of ``cells[j]``: the same nodes per cell, a pooled block's packed to ``width``
+    (:func:`_packed`).  Rows from ``n_used`` on are not queried and may be left zero.  As
+    :func:`ensemble_device._pooled_field`, at most ``POOL_FIT_NODES`` padded nodes a pass."""
+    rows = cells.shape[0]
+    pool = cell_fit.parse(basis).pool
+    block = (2 * pool + 1) ** len(grid.n) * tables[2].shape[1]
+    wide = block if width is None else min(width, block)
+    batch = max(1, min(rows, HIT_FIT_ROWS, ensemble_device.POOL_FIT_NODES // wide))
+    padded = jnp.pad(cells, (0, -rows % batch), mode="edge").reshape(-1, batch)
+    fit = functools.partial(
+        _rows_fit, tables=tables, context=context, scale=scale, basis=basis, grid=grid,
+        width=width,
+    )  # fmt: skip
+    used = jnp.arange(padded.shape[0]) * batch < n_used
+    body = functools.partial(_rows_pass, fit=fit, shapes=jax.eval_shape(fit, padded[0]))
+    field, lost = lax.map(body, (padded, used))
+    field = jax.tree.map(functools.partial(ensemble_device._unchunk, q=rows), field)
+    # a block wider than `width` would drop nodes: no number is better than a wrong one
+    return jax.tree.map(functools.partial(_nan_if, jnp.any(lost)), field)
+
+
+def _nan_if(flag, a):
+    return jnp.where(flag, jnp.nan, a) if jnp.issubdtype(a.dtype, jnp.inexact) else a
+
+
+def _query_rows(q_cells, n_cells):
+    """``(cells i32[R], row i32[C], n_used)``: the distinct cells of ``q_cells`` first, and the
+    row of each.  The places left over repeat the last cell but never claim its row: they come
+    after ``n_used``, where :func:`_field_rows` may skip the fit."""
+    size = min(q_cells.shape[0], n_cells)
+    cells = jnp.unique(q_cells, size=size, fill_value=n_cells)
+    n_used = jnp.sum(cells < n_cells, dtype=jnp.int32)
+    row = jnp.zeros(n_cells, jnp.int32)
+    row = row.at[cells].set(jnp.arange(size, dtype=jnp.int32), mode="drop")
+    return jnp.minimum(cells, n_cells - 1), row, n_used
+
+
+def _hit_cell_field(q_cells, tables, context, reference, rec_k, cell, rank, scale, basis, grid,
+                    width):  # fmt: skip
+    """:func:`_step_field`'s field in the cells ``q_cells`` alone (:class:`_CellRows`).  The
+    order term queries the hits' cells only, a few hundred of them: fitting every cell's
+    block, step after step, was most of the shape terms' time."""
+    n_cells = tables[2].shape[0]
+    cells, row, n_used = _query_rows(q_cells, n_cells)
+    zero_after_hit = getattr(reference, "zero_after_hit", False)
+    if reference is not None:
+        ref = reference.fit(tables, scale, context)
+        x, v, valid, value = tables
+        if isinstance(ref, ensemble_device.flight.Flight):
+            # once per slot of the blocks in use, not over every cell's table
+            pool = cell_fit.parse(basis).pool
+            nbr, exists = cell_neighbourhood(grid, pool)
+            used = jnp.zeros(n_cells + 1, bool).at[jnp.where(exists[cells], nbr[cells], n_cells)]
+            used = used.set(True)[:n_cells]
+            c = jnp.minimum(cell, n_cells - 1)
+            active = (cell < n_cells) & used[c] & (rank < valid.shape[1])
+            dt = ref.surface.dt
+            start = rec_k.x + dt * rec_k.v[:, : rec_k.x.shape[1]]
+            ids = ensemble_device.cell_nodes(rec_k.x, rec_k.alive, grid, valid.shape[1])[0]
+            predicted = ref.value(start, rec_k.v, dt, active)[ids]
+            predicted = jnp.where(valid.reshape(valid.shape + (1,) * (value.ndim - 2)),
+                                  predicted, 0.0)  # fmt: skip
+        else:
+            predicted = ref(x, v)
+        tables, reference = (x, v, valid, value - predicted), ref
+    field = _field_rows(cells, n_used, tables, context, scale, basis, grid, width)
+    if reference is not None:
+        field = ensemble_device._ResidualField(field, reference, zero_after_hit)
+    return _CellRows(field, row)
+
+
+def _step_field(rec_k, lam_k, setup, scale, q_cells=None):
     """The virtual pull-back's value field of one step (``ensemble_device._substep``'s: the
     split per-cell fit of :data:`ensemble_backward.VIRTUAL_BASIS` to ``lam_k`` with the slots'
     nearest surface normals): ``(field, basis, normals f64[N, 3], (ids, cell, rank, count),
@@ -1101,9 +1319,15 @@ def _step_field(rec_k, lam_k, setup, scale):
         reference = reference.bind(setup["wall_hit_circle"])
     # The same residual fit must price the partner before and after scattering.
     # wall_value handles the immediate hit separately at the outgoing velocity.
-    field = ensemble_device._field(
-        tables, scale, basis, grid, context, reference=reference
-    )
+    if q_cells is not None and cell_fit.is_cell(basis):
+        field = _hit_cell_field(
+            q_cells, tables, context, reference, rec_k, cell, rank, scale, basis, grid,
+            setup.get("width"),
+        )  # fmt: skip
+    else:
+        field = ensemble_device._field(
+            tables, scale, basis, grid, context, reference=reference
+        )
     n_att = attempts_per_cell(rec_k.pairs, rec_k.x.shape[0])
     per_particle = jnp.where(count > 0, 2.0 * n_att / jnp.maximum(count, 1), 0.0)
     return field, basis, normals, (ids, cell, rank, count), per_particle / rec_k.sigma
@@ -1210,7 +1434,16 @@ def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with t
     x_w = head.x_hit[0][q]
     cot = cot_momentum[jnp.minimum(head.face[0][q], cot_momentum.shape[0] - 1)]
     n_slots = rec_k.x.shape[0]
-    field, basis, normals, (ids, cell, rank, count), rate = _step_field(rec_k, lam_k, setup, scale)
+    # the cells the field is queried in: the arrival cells (and the impact cells of a probe)
+    grid = setup["map"]["grid"]
+    arrival = jnp.minimum(collision_cell(rec_k.x[q], grid), num_cells(grid) - 1)
+    q_cells = arrival
+    if probe:
+        q_cells = jnp.concatenate((arrival, jnp.minimum(collision_cell(x_w, grid),
+                                                        num_cells(grid) - 1)))  # fmt: skip
+    field, basis, normals, (ids, cell, rank, count), rate = _step_field(
+        rec_k, lam_k, setup, scale, q_cells
+    )
     c = jnp.minimum(cell[q], count.shape[0] - 1)
     if probe:
         model = setup["map"]
@@ -1226,9 +1459,12 @@ def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with t
     n_q, p = q.shape[0], ORDER_PARTNERS
     other = cross if probe in ("impact", "impact_all") else jnp.zeros_like(c, dtype=bool)
     j = _partner_ids(ids, c, count, rank[q], other, k_j, p)
-    c_r = jnp.repeat(c, p)
+    at = c
+    if isinstance(field, _CellRows):
+        field, at = field.field, field.row[c]
+    at_r = jnp.repeat(at, p)
     on = functools.partial(_field_value, field, basis, scale, chunk)
-    value = (functools.partial(on, c_r), functools.partial(on, c))
+    value = (functools.partial(on, at_r), functools.partial(on, at))
     x_j, v_j, normal_j = rec_k.x[j], rec_k.v[j], normals[j]
     # Map partners before and after scattering. The tagged state is
     # normally priced at the wall, except in the endpoint probe.
@@ -1248,7 +1484,7 @@ def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with t
         def partner_value(x, v, normal):
             return ensemble_device.mapped_query(
                 field,
-                c_r,
+                at_r,
                 x,
                 v,
                 normal,
@@ -1281,7 +1517,7 @@ def order_jump_wall(  # noqa: PLR0915 -- share the field and sampling law with t
                 rep = x.shape[0] // n_q
                 return ensemble_device.mapped_query(
                     field,
-                    jnp.repeat(c, rep),
+                    jnp.repeat(at, rep),
                     x,
                     v,
                     normal,
@@ -1481,8 +1717,15 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         mesh = with_geometry(setup["map"]["mesh"], jax.lax.stop_gradient(geom))
         end = _frame_normal(rec_k.x, setup["map"]["grid"], mesh)
         projection = endpoint_direction(direction, end, rec_k.v)
+    # estimators that differ in the along-flight treatment only share their fit
+    fitted_x = {}
+    keys = []
     for fit in fits:
-        if fit["frame"]:
+        key_fit = tuple(fit[name] for name in FIT_KEYS)
+        keys.append(key_fit)
+        if key_fit in fitted_x:
+            gx, gv = fitted_x[key_fit]
+        elif fit["frame"]:
             settings = _fit_settings(fit)
             if fit["frame_basis"]:
                 settings["basis"] = fit["frame_basis"]
@@ -1493,7 +1736,7 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
             gx, gv, lost_f = gradients(
                 rec_k.x, rec_k.v, rec_k.alive, lam_k, setup["map"]["grid"],
                 with_geometry(setup["map"]["mesh"], jax.lax.stop_gradient(geom)),
-                compact=setup.get("compact_frame", False),
+                compact=setup.get("compact_frame", False), width=setup.get("width"),
                 direction=direction, klass=klass_k, queries=queries, **settings,
             )  # fmt: skip
             err = jnp.maximum(err, lost_f)
@@ -1509,6 +1752,7 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
                 queries=queries,
                 **_fit_settings(fit),
             )
+        fitted_x[key_fit] = (gx, gv)
         if fit["along"]:
             # v . grad_x V = -T - L* V: the collision increment dt L* lam over dt
             t_k = lam_timing_k if coll_k is None else lam_timing_k + coll_k / setup["map"]["dt"]
@@ -1548,6 +1792,10 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         gx = jnp.where(survivors[:, None], gx, 0.0)
         gv = jnp.where(survivors[:, None], gv, 0.0)
         cotangents.append((gx, zeros[1], zeros[2], zeros[3], zeros[4], zeros[5]))
+    # grad_v is the fit's alone: one pull-back per distinct fit
+    distinct = list(fitted_x)
+    for key_fit in distinct:
+        gv = jnp.where(survivors[:, None], fitted_x[key_fit][1], 0.0)
         cotangents.append((zeros[0], gv, zeros[2], zeros[3], zeros[4], zeros[5]))
     split = as_split(events)
     rewards = _masked(_as_event_array(r_k, events), survivors, split.slot)
@@ -1619,9 +1867,10 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         cot_mem = jnp.where(survivors[:, None], cot_mem, 0.0)
         cotangents.append((cot_mem, zeros[1], zeros[2], zeros[3], zeros[4], zeros[5]))
     pulled = _pullbacks(vjp, cotangents)
-    n_fit = 2 * len(fits)
-    g_x = tuple(jax.tree.map(jnp.add, g, d) for g, d in zip(g_x, pulled[0:n_fit:2], strict=True))
-    g_v = tuple(jax.tree.map(jnp.add, g, d) for g, d in zip(g_v, pulled[1:n_fit:2], strict=True))
+    n_fit = len(fits) + len(distinct)
+    g_x = tuple(jax.tree.map(jnp.add, g, d) for g, d in zip(g_x, pulled[: len(fits)], strict=True))
+    of_fit = [pulled[len(fits) + distinct.index(key_fit)] for key_fit in keys]
+    g_v = tuple(jax.tree.map(jnp.add, g, d) for g, d in zip(g_v, of_fit, strict=True))
     g_score = jax.tree.map(jnp.add, g_score, pulled[n_fit])
     rest = pulled[n_fit + 1 :]
     if tally_cotangent is not None:
@@ -1642,13 +1891,18 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
             setup["map"], silhouette_band, reward,
         )  # fmt: skip
         sil = []
+        done = {}
         for fit, g in zip(fits, g_sil, strict=True):
-            c_sil, x_star = silhouette_cotangent(
-                geo, to_go, rec_k, lam_k, setup["map"], _fit_settings(fit), silhouette_band
-            )
-            _phi, vjp_phi = jax.vjp(functools.partial(_phi_at, ls=mesh_g.body, x_star=x_star), geom)
-            (d_sil,) = vjp_phi(c_sil)
-            sil.append(jax.tree.map(jnp.add, g, d_sil))
+            settings = _fit_settings(fit)
+            key_sil = tuple(settings[name] for name in ("pool", "k", "basis", "halfspace"))
+            if key_sil not in done:
+                c_sil, x_star = silhouette_cotangent(
+                    geo, to_go, rec_k, lam_k, setup["map"], settings, silhouette_band,
+                    setup.get("width"),
+                )  # fmt: skip
+                phi = functools.partial(_phi_at, ls=mesh_g.body, x_star=x_star)
+                (done[key_sil],) = jax.vjp(phi, geom)[1](c_sil)
+            sil.append(jax.tree.map(jnp.add, g, done[key_sil]))
         g_sil = tuple(sil)
     hit_tail = (split.tail.face >= 2 * dim) & _tail_of(survivors, split.slot)[None, :]
     n_hits = jnp.sum((split.head.face >= 2 * dim) & survivors[None, :], dtype=jnp.int32)
@@ -1667,6 +1921,10 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         g_mem,
         err,
     ), n_hits
+
+
+FIT_KEYS = ("pool", "k", "halfspace", "basis", "frame", "frame_basis", "flight")
+"""The entries of an estimator that fix its fitted gradients."""
 
 
 def _fit_settings(fit):
@@ -1825,6 +2083,7 @@ def next_move_weights(weights):
         "order_form",
         "compact_frame",
         "slope_reach",
+        "block_max",
     ),
 )
 def _gradient(
@@ -1869,6 +2128,7 @@ def _gradient(
     wall_hit_circle=None,
     compact_frame=False,
     slope_reach=0.0,
+    block_max=None,
 ):
     """:func:`gradient` for several ``grad lambda`` estimators ``(pool, k, along)`` at once
     (a tuple of :class:`ShapeTerms`, one per estimator): one wall-map replay and one
@@ -1887,6 +2147,7 @@ def _gradient(
     )
     setup["wall_hit_circle"] = wall_hit_circle
     setup["compact_frame"] = compact_frame
+    setup["width"] = block_max
     geom = geometry(mesh)
     fits = tuple(
         {"npc_max": npc_max, "scale": scale, "k": k_e,

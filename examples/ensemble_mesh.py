@@ -52,7 +52,16 @@ import forward as F
 
 from examples.ensemble_inlet_shock import device_backward
 from examples.gradient_bench import RESULTS
-from jax_dsmc import ensemble_backward, ensemble_device, initialize, sample, shape, simulate, sort
+from jax_dsmc import (
+    cell_fit,
+    ensemble_backward,
+    ensemble_device,
+    initialize,
+    sample,
+    shape,
+    simulate,
+    sort,
+)
 from jax_dsmc import species_data as sd
 from jax_dsmc.constants import K_BOLTZ
 from jax_dsmc.grid import n_cartesian, num_cells
@@ -591,6 +600,28 @@ def forward(cfg, parameter, value, key, capture, body=None, frames_every=0, rest
 # npc_max is a static argument of the backward and the shape gradient: each new multiple of this
 # recompiles both (~1200 s on H200; 3x in the 300-iterate optm M 10 run, 2026-10-16)
 NPC_BUCKET = 64
+
+
+# the pooled tables of the shape terms are packed to the densest block's nodes, rounded up to
+# this: a static argument of the shape gradient, so it only grows within a process
+BLOCK_BUCKET = 512
+_block_seen = {}
+
+
+def table_widths(rec, grid, static):
+    """``(npc_max, block_max)``: the widths of the node tables of this record, for the
+    backward and the shape gradient.  ``npc_max`` is the densest cell's occupancy (a narrower
+    table would drop nodes; checked by the backward) -- the fits' and partner draws' cost
+    scales with it.  Both are static arguments of jitted functions: rounded up so that seeds
+    and iterates with slightly different occupancies share one compilation (the padded rows
+    are masked out of every fit and partner draw, so the result does not depend on it)."""
+    spec = cell_fit.parse(ensemble_backward.VIRTUAL_BASIS)
+    cell, block = (int(a) for a in shape.occupancy(rec, grid, max(1, spec.pool)))
+    npc_max = -(-(cell + 8) // NPC_BUCKET) * NPC_BUCKET
+    width = -(-(block + 1) // BLOCK_BUCKET) * BLOCK_BUCKET
+    seen = (static.N, tuple(grid.n))
+    _block_seen[seen] = max(width, _block_seen.get(seen, 0))
+    return npc_max, _block_seen[seen]
 
 
 @functools.lru_cache(maxsize=16)
@@ -1211,13 +1242,7 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
     dx = (np.asarray(grid.hi) - np.asarray(grid.lo)) / np.asarray(grid.n)
     v_scale = float(np.sqrt(K_BOLTZ * F.TEMP / float(mass)))
     fit_scale = jnp.concatenate((jnp.asarray(dx), jnp.full(3, v_scale)))
-    # the node tables' width: the densest cell of the record (a narrower table would drop
-    # nodes; checked by the backward) -- the fits' and partner draws' cost scales with it.
-    # A static argument of the jitted backward and gradient: rounded up so that seeds and
-    # iterates with slightly different occupancies share one compilation (the padded rows
-    # are masked out of every fit and partner draw, so the result does not depend on it)
-    npc_max = int(ensemble_backward.max_occupancy(rec, grid)) + 8
-    npc_max = -(-npc_max // NPC_BUCKET) * NPC_BUCKET
+    npc_max, block_max = table_widths(rec, grid, static)
     t0 = time.time()
     # one-sided fits next to the body in the backward (the virtual pull-back's four-term
     # values): lam jumps across v . n = 0 there (about to hit / just left)
@@ -1293,6 +1318,7 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
         slope_reach=float(cfg.get("slope_reach", 0.0)),
         batch=int(cfg.get("shape_batch", 1)),
         reward_weight=weight,
+        block_max=block_max,
     )
     s["volume"] = _volume_term(dev, rec, grid, mesh)
     t_shape = time.time() - t0
@@ -1301,6 +1327,7 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
             raise RuntimeError(f"replay error {float(t.replay_error):g}")
     lam = np.asarray(dev.lam)
     alive = np.asarray(rec.alive)
+    carried = np.abs(lam[alive])
     info = {
         "objective": check,
         # the windowed mean force (N/m in 2-D): x the drag, y the lift
@@ -1313,8 +1340,8 @@ def shape_terms(  # noqa: PLR0915 -- one seed's pipeline, kept whole
         "alive_final": int(final.alive.sum()),
         "lambda_rms": [float(np.sqrt(np.mean(lam[k][alive[k]] ** 2))) for k in (0, m // 2, m - 1)],
         # a few wild carried values hide in the rms (thin-body gate, 2026-10-17): every step
-        "lambda_absmax": float(np.abs(lam[alive]).max(initial=0.0)),
-        "lambda_p9999": float(np.percentile(np.abs(lam[alive]), 99.99)) if alive.any() else 0.0,
+        "lambda_absmax": float(carried.max(initial=0.0)),
+        "lambda_p9999": float(np.percentile(carried, 99.99)) if alive.any() else 0.0,
         "seconds_backward": t_backward,
         "seconds_shape": t_shape,
         # the traced replay's (bounce passes, lane) -- a change between iterates recompiles
@@ -1400,8 +1427,7 @@ def _objective_shape_terms(
     dx = (np.asarray(grid.hi) - np.asarray(grid.lo)) / np.asarray(grid.n)
     v_scale = float(np.sqrt(K_BOLTZ * F.TEMP / float(mass)))
     fit_scale = jnp.concatenate((jnp.asarray(dx), jnp.full(3, v_scale)))
-    npc_max = int(ensemble_backward.max_occupancy(rec, grid)) + 8
-    npc_max = -(-npc_max // NPC_BUCKET) * NPC_BUCKET
+    npc_max, block_max = table_widths(rec, grid, static)
     sided = (mesh, s["faces"]) if cfg.get("backward_normals", False) else None
     t0 = time.time()
     hit_devs, timing_devs = _objective_backwards(
@@ -1430,6 +1456,7 @@ def _objective_shape_terms(
             value_class=cfg.get("value_class", "none"), hit_fits=True,
             compact_frame=cfg.get("compact_frame", False),
             batch=int(cfg.get("shape_batch", 1)), reward_weight=weight,
+            block_max=block_max,
         )  # fmt: skip
         volumes[name] = _volume_term(dev, rec, grid, mesh)
         for t in all_terms[name].values():

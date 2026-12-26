@@ -331,6 +331,77 @@ def test_pooled_query_fits_widen_only_the_queried_cells(cap, monkeypatch):
                                    atol=1e-12)  # fmt: skip
 
 
+@pytest.mark.parametrize("sided", [False, True])
+def test_pooled_fields_are_the_same_in_passes(sided, monkeypatch):
+    """Bounding the nodes widened at once (memory) leaves every cell's pooled fit unchanged,
+    also when the last pass is padded (36 cells, passes of 5)."""
+    n, npc = 900, 64
+    rng = np.random.default_rng(6)
+    grid = GridSpec(jnp.zeros(2), jnp.asarray([6.0, 6.0]), (6, 6))
+    x = jnp.asarray(rng.uniform(0, 6, (n, 2)))
+    v = jnp.asarray(rng.normal(0, 1, (n, 3)))
+    alive = jnp.asarray(rng.uniform(size=n) < 0.95)
+    lam = jnp.asarray(rng.normal(size=(n, 2)))
+    basis = "cell:cubicv:adapt1.5:guard32:align0.9:both:pool1"
+    ids, valid, *_ = ensemble_device.cell_nodes(x, alive, grid, npc)
+    tables = (x[ids], v[ids], valid, lam[ids])
+    normals = jnp.asarray(np.tile([1.0, 0.0, 0.0], (n, 1)))
+    split = ensemble_device._split_context(normals, ids, valid, basis) if sided else None
+    args = (tables, jnp.ones(5), basis, grid, split)
+    want = ensemble_device._field(*args)
+    monkeypatch.setattr(ensemble_device, "POOL_FIT_NODES", 5 * 9 * npc)
+    got = ensemble_device._field(*args)
+    assert jax.tree.structure(got) == jax.tree.structure(want)
+    for g, w in zip(jax.tree.leaves(got), jax.tree.leaves(want), strict=True):
+        np.testing.assert_allclose(np.asarray(g), np.asarray(w), rtol=1e-6, atol=1e-7)
+
+
+@pytest.mark.parametrize("sided", [False, True])
+def test_pooled_fields_drop_only_empty_places(sided):
+    """Tables cut to the bound on each cell's nodes (one cell far fuller than the rest, holes
+    in the tables) give the fits of the full-width blocks."""
+    npc = 200
+    rng = np.random.default_rng(7)
+    grid = GridSpec(jnp.zeros(2), jnp.asarray([12.0, 12.0]), (12, 12))
+    x = jnp.asarray(np.r_[rng.uniform(0, 12, (900, 2)), rng.uniform(5, 6, (150, 2))])
+    n = len(x)
+    v = jnp.asarray(rng.normal(0, 1, (n, 3)))
+    lam = jnp.asarray(rng.normal(size=(n, 2)))
+    basis = "cell:cubicv:adapt1.5:guard32:align0.9:both:pool1"
+    ids, valid, *_ = ensemble_device.cell_nodes(x, jnp.ones(n, bool), grid, npc)
+    valid = valid & jnp.asarray(rng.uniform(size=n) < 0.9)[ids]
+    tables = (x[ids], v[ids], valid, lam[ids])
+    # surface normals in some cells only: elsewhere the side fits are not computed
+    normals = jnp.where(x[:, :1] < 4.0, jnp.asarray([1.0, 0.0, 0.0]), 0.0)
+    split = ensemble_device._split_context(normals, ids, valid, basis) if sided else None
+    assert len(ensemble_device._pool_widths(9, npc)) > 2
+    got = ensemble_device._field(tables, jnp.ones(5), basis, grid, split)
+    if sided:
+        wide = ensemble_device.pooled_tables((*tables, split[0]), grid, 1)
+        want = cell_fit.fit_split(*wide, *split[1:], jnp.ones(5), basis,
+                                  own_x=tables[0], own_valid=valid)  # fmt: skip
+        want = cell_fit.stack(want)
+    else:
+        wide = ensemble_device.pooled_tables(tables, grid, 1)
+        want = cell_fit.fit(*wide, jnp.ones(5), basis, own_x=tables[0], own_valid=valid)
+    assert jax.tree.structure(got) == jax.tree.structure(want)
+    for g, w in zip(jax.tree.leaves(got), jax.tree.leaves(want), strict=True):
+        np.testing.assert_allclose(np.asarray(g), np.asarray(w), rtol=1e-6, atol=1e-7)
+    # restricted to some cells: the same fits there
+    need = jnp.arange(144) % 3 == 0
+    some = ensemble_device._field(tables, jnp.ones(5), basis, grid, split, need=need)
+    q = jnp.arange(n)
+    cell = ensemble_device.cell_nodes(x, jnp.ones(n, bool), grid, npc)[2]
+    query = functools.partial(
+        ensemble_device._query, cell=cell[q], q_x=x, q_v=v, q_normal=normals if sided else None,
+        scale=jnp.ones(5), k=32, basis=basis, chunk=4096,
+    )  # fmt: skip
+    np.testing.assert_allclose(
+        np.asarray(query(some))[need[cell]], np.asarray(query(got))[need[cell]], rtol=1e-6,
+        atol=1e-7,
+    )
+
+
 @pytest.mark.parametrize("poly", ["linear", "quad", "quad_full", "cubicv", "cubic"])
 @pytest.mark.parametrize("dim", [1, 2, 3])
 def test_features_equal_the_column_products_bitwise(poly, dim):

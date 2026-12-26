@@ -16,6 +16,7 @@ CPU, seconds.
 
 from __future__ import annotations
 
+import collections
 import types
 
 import jax
@@ -354,3 +355,29 @@ def test_weighted_along_sparse_3d():
         err = np.linalg.norm(grad[q[:11]] - truth) / np.linalg.norm(truth)
         print("weighted relative error", err)
         assert err < 0.01
+
+
+def test_packed_pooled_tables_change_nothing():
+    """The frame fit and the silhouette's value on tables cut to the densest block's nodes."""
+    grid, mesh, x, v, live, lam, q, common = _fit_case(n=6000, n_query=12)
+    records = collections.namedtuple("Records", "x alive")(x[None], live[None])
+    cell, block = (int(a) for a in shape.occupancy(records, grid, 1))
+    assert cell <= common["npc_max"] and block < 27 * common["npc_max"]
+    queries = jnp.full(32, -1, jnp.int32).at[::3].set(q[:11])
+    common.update(chunk=8, queries=queries, compact=True)
+    full = shape.frame_gradients(x, v, live, lam, grid, mesh, **common)
+    cut = shape.frame_gradients(x, v, live, lam, grid, mesh, width=block, **common)
+    for a, b in zip(full, cut, strict=True):
+        np.testing.assert_allclose(a, b, atol=1e-10, rtol=1e-9)
+    assert float(shape.frame_gradients(x, v, live, lam, grid, mesh, width=8, **common)[2]) == 1
+
+    fit = {name: common[name] for name in ("npc_max", "scale", "k", "basis", "chunk", "pool")}
+    active = jnp.zeros(x.shape[0], bool).at[q[:11]].set(True)
+    direction = x / jnp.linalg.norm(x, axis=1, keepdims=True)
+    want = ensemble_device.value_query(
+        x, v, live, lam, grid, x, v, direction=direction, active=active, halfspace=0.25, **fit
+    )
+    fit["halfspace"] = 0.25
+    got, lost = shape._band_value(x, v, live, lam, grid, x, v, direction, active, fit, block)
+    assert not bool(lost)
+    np.testing.assert_allclose(got, want, atol=1e-10, rtol=1e-9)

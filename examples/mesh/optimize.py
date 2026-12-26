@@ -105,7 +105,6 @@ import optimizers as OZ
 
 from examples import ensemble_mesh as EM
 from jax_dsmc import ensemble_backward
-from jax_dsmc.mesh import cut
 from jax_dsmc.mesh import helmholtz as HZ
 from jax_dsmc.mesh import levelset as L
 from jax_dsmc.mesh import skeleton as SK
@@ -1563,12 +1562,6 @@ def run(cfg, out: Path, argv=()):  # noqa: PLR0912, PLR0915 -- one optimiser loo
         nu = cfg["area_linear"] * price
     while k < cfg["iterations"] and not converged_objective(cfg, history):
         t0 = time.time()
-        # the mesh of the current iterate (an uncovered box raises here; split cells get
-        # sub-cells since 2026-09-23)
-        if not cfg["surrogate"]:  # the surrogate needs no mesh (34 s a 3-D build)
-            cut.build_mesh(
-                ls, dataclasses.replace(grid, volume=jnp.zeros(0)), radius=cfg["radius_cells"]
-            )
         # the trust region's re-evaluation on new seeds after a rejection at its floor
         # (optimizers.judge) moves every later iterate to the next seeds; the warm starts of
         # the new seed indices begin from the empty box
