@@ -231,15 +231,19 @@ def reemit(t: SpeciesTable, cfg: ChemStatic, wall: Wall, s, v_in, internal, norm
 
 
 def wall_hit(t: SpeciesTable, cfg: ChemStatic, sr, wall: Wall, s, v, internal, normal, u):
-    """One hit with ``surf_react prob``: ``(reaction, out_i, out_j)``.
+    """One hit with ``surf_react prob`` or ``global``: ``(reaction, out_i, out_j)``.
 
-    ``sr`` ``None``: no chemistry.  The new particle J starts with the incident velocity and zero
+    ``sr``: :class:`SurfReactionData`, :class:`GlobalReaction` (``reaction`` 0 destroy, 1 create)
+    or ``None`` (no chemistry).  The new particle J starts with the incident velocity and zero
     internal energy; I keeps its own, so after a *specular* reflection a product carries the
     internal energy of the reactant (SPARTA).
     """
     n = n_uniforms_reemit(t, cfg)
     if sr is None:
         reaction, s_i, s_j = jnp.full(s.shape, NONE, jnp.int32), s, jnp.full(s.shape, NONE)
+    elif isinstance(sr, GlobalReaction):
+        reaction = choose(global_probabilities(sr, s), u[:, 0])
+        s_i, s_j = global_products(s, reaction)
     else:
         reaction = react(sr, s, u[:, 0])
         s_i, s_j = products(sr, s, reaction)

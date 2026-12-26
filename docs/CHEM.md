@@ -50,22 +50,56 @@ holds what code must agree on. Project rules are in `HANDOFF.md` and `PLAN.md`.
 `dissociation_scatter = "sparta" | "two_stage"`, `channel_choice = "sparta" | "normalised"`,
 `cap_margin`, `spare_rows`.
 
+## Wall interface (F5, F5b, F6)
+
+The forward with chemistry moves particles in its own module, `chem/track.py`, so main's tracker
+(`wall_adjoint.py`) is untouched. It reuses `mesh.geometry.first_hit`, `surface_normal`, box faces
+from `boundary.py`, and works on packed static lanes; what does not fit is counted and fails
+`require_valid`, never dropped silently. `simulate.run(move_fn=None, ...)` selects it, like
+`collide_fn`; `None` is today's path, bitwise.
+
+```
+class Hits(NamedTuple):      # one row per lane, B rows; rows with on=False are ignored
+    on; element; species; v; internal; normal; x; remaining; slot; u   # u: f64[B, model.n_uniforms]
+
+class HitResult(NamedTuple):
+    out_i: Outgoing          # species -1: the particle is gone
+    out_j: Outgoing          # species -1: none; else a new particle at Hits.x, flying `remaining`
+    heat: f64[B]             # reaction energy, for the tally
+    hold: bool[B] | None     # sticking wall: I stays on `element`
+
+class Births(NamedTuple):    # particles a surface releases after the collisions
+    out: Outgoing; x; left; element; normal    # each flies `left` seconds in the next move
+
+class WallModel:             # frozen static dataclass; subclasses in chem/walls.py, chem/adsorb_wall.py
+    n_uniforms: int
+    start(params, n_elements) -> wstate                             # a pytree, () if none
+    hit(params, wstate, hits) -> (wstate, HitResult)                # may run several times a step
+    finish(params, wstate, step, key) -> (wstate, Births | None)    # after collisions
+```
+
+`wstate` and the per-element `HitTally` are carried by the step scan. `hit` must add to `wstate`
+only through sums over `on` rows (order must not matter). New particles take dead slots in
+(pass, lane) order; a refused one is counted.
+
+Surface ids: box faces `0..2D-1`, then mesh element `e` as `2D + e`. A model that holds particles sets
+`holds = True` and provides `release(params, species, available, u)` and `emit(params, wstate, hits)`.
+The scan carries `WallCarry(model, left, held)`. The docstring of `chem/track.py` is the reference.
+`simulate.run(move_fn=, move_params=, move_state=)` returns
+`((state, cstate, wall_carry), (out, diag, tally))`.
+
 ## File ownership while the parts are built in parallel
 
 All parts share this one worktree. Edit only your own files. **No git writes** (commit, add,
-branch, stash, checkout, worktree): the user runs those.
+branch, stash, checkout, worktree): the user runs those. Propose changes to other files (and to
+this one, `chem/tables.py`, `chem/sparta_files.py`, `examples/chem/bench/groups.py`) to the lead.
 
 | Part | Files |
 |---|---|
-| F0/F1 plumbing, inert mixtures, inflow | every existing file under `jax_dsmc/`, `tests/test_chem_mixture.py`, `tests/test_chem_gate.py`, `examples/chem/mixture.py` |
-| F2 internal energy | `chem/energy.py`, `tests/test_chem_energy.py` |
-| F3 gas chemistry | `chem/tce.py`, `chem/collide.py`, `tests/test_chem_tce.py`, `tests/test_chem_collide.py` |
-| F5/F5b/F6 surfaces | `chem/surface.py`, `chem/adsorb.py`, `tests/test_chem_surface.py`, `tests/test_chem_adsorb.py` |
-| SPARTA and Bird references | `examples/chem/sparta/`, `examples/chem/reference/` |
-| F4b H2/O2 mechanism | `examples/chem/h2o2/` |
-| Adjoint derivation | `docs/math/chem_adjoint.tex` (and its pdf) |
-
-`chem/tables.py`, `chem/sparta_files.py` and this file are shared: propose changes to the lead.
+| Walls (F5, F5b) | `chem/track.py`, `chem/walls.py`, `chem/surface.py`, `simulate.py` (hook only), `examples/chem/circle.py`, `tests/test_chem_track.py`, `tests/test_chem_surface.py` |
+| Adsorbing wall (F6) | `chem/adsorb_wall.py`, `chem/adsorb.py`, `examples/chem/adsorb_case.py`, `tests/test_chem_adsorb.py`, `tests/test_chem_adsorb_wall.py` |
+| H2/O2 (F4b) | `examples/chem/h2o2/` |
+| Remaining gas gates (F1-F4a) | `examples/chem/gas_gates.py`, `examples/chem/gas_boxes.py`, `examples/chem/mixture.py`, `examples/chem/reference/`, `examples/chem/sparta/`, `tests/test_chem_gates.py`; fixes in `chem/energy.py`, `chem/tce.py`, `chem/collide.py`, `chem/rounds.py` |
 
 ## Findings
 
@@ -80,6 +114,21 @@ branch, stash, checkout, worktree): the user runs those.
   collision step floors the cap by a bound at the cell temperature. Set the cap in any new
   transient deck.
 
+- **SPARTA's relaxation numbers are not the relaxation rate.** Rotation relaxes 1.024 times faster
+  than 1/Z (omega 0.74), cold N2 vibration (smooth) 2 to 8 times faster than Landau-Teller at 12 to 3 kK.
+  Our kernels use the same formulas; the ensemble check through the collision step is being built. Theory and numbers: `examples/chem/sparta/README.md`, `theory.py`.
+- **Attempt counts:** SPARTA carries the fractional attempt over to the next step (`remain yes`);
+  ours rounds it at random. Same mean.
+- `surf_react adsorb` reports no reaction heat (`reaction_coeff` returns 0 in SPARTA too), so `echem`
+  is zero there.
+
+- `create_particles ... n N region R` places only the part of `N` that falls inside `R`: use `n 0`
+  (the density and `fnum` then set the number).
+
+- A particle desorbed by `surf_react adsorb` flies a whole `dt` in the next step in SPARTA (it draws
+  `dt U`, then overwrites it), and is left out of `compute surf`. Ours does both by default; a wall
+  model leaves births out of the tally by giving them `Births.element = n_elements`.
+
 ## Status of the forward gates
 
 | Gate | Result |
@@ -88,6 +137,22 @@ branch, stash, checkout, worktree): the user runs those.
 | F3 N2/N reactor, 12 seeds | agrees at all 11 times |
 | F4a reacting tube, 64 seeds vs 96 of SPARTA | all profiles pass; 19 reaction counts agree (chi-square 15). Open: the coldest tenth of the tube is 4.5 % cooler than SPARTA (2.6 s.e. on the block mean, worst of ten blocks); not SPARTA's starting cap |
 | F4a inert tube, 16 seeds | all pass |
+
+Laptop results of 2026-12-25, to be settled by the `chemfwd` cluster job (`examples/chem/bench/groups.py`):
+
+| Part | So far | Open |
+|---|---|---|
+| F1 diffusion | driver only | everything |
+| F3 rates, air 20 kK partial, 8 seeds | 18 of 20 pass, N2+O -1.1 % (2.5 s.e.) | other temperatures, recombination |
+| F2 CO2 levels, 8 seeds | temperatures 7 of 7; levels 22 pass, 8 fail (up to 4.9 s.e., 0.8 %) | the failures are unexplained |
+| Inflow, 16 seeds | fluxes and energies 6 of 6; tube profiles 9 of 11 (u, t_vib off 0.4 %) | O2+N dissociation -7 % (2.6 s.e.) |
+| F4a cold end of the tube | no cause found by reading | pre-registered test, 256 new seeds per code |
+| F4b H2/O2 | ran to 0.2 us only; main reaction counts agree | ignition; Ar total (1.0 +- 0.65 %) |
+| F5 circle, both chemistries, 1 seed | drag +0.04 %, heat +0.06 % | 16 seeds, the other three cases |
+| F5b sticking wall | balances exact, population within a loose limit | 16 seeds |
+| F6 adsorb, 16 seeds | coverage cases 40 of 41 each | `beam_ps` 18 of 22; `beam_gs`, `circle_gs_ps` need seeds |
+
+`cap_margin` 1.2 can be exceeded in hot dense cells, which fails the run; the new cases use 1.6.
 
 ## Speed
 
@@ -151,3 +216,18 @@ Reacting tube, 16 times the length, laptop (steps 250-300, same collisions):
 | before the fixes | 101.6 | 82.0 | 1903 | 427 | 16.8 |
 | cap, event table, sums | 91.3 | 75.2 | 1909 | 418 | 13.8 |
 | all | 86.5 | 65.5 | 1604 | 366 | 3.1 |
+
+### A100 after the fixes (job 63859056, 2026-12-24)
+
+ms/step averaged over the 500 steps; SPARTA Kokkos: median of 3 seeds, `react/retry yes` when reacting
+(without it those runs aborted; its cost to SPARTA is not measured).
+
+| Length | Inert JAX (before) | SPARTA | Ratio | Reacting JAX (before) | SPARTA | Ratio |
+|---|---|---|---|---|---|---|
+| 1 | 1.76 (2.17) | 1.83 | 0.96 | 4.30 (5.37) | 5.14 | 0.84 |
+| 4 | 2.25 (3.10) | 2.25 | 1.00 | 6.29 (9.20) | 5.85 | 1.08 |
+| 16 | 4.11 (5.46) | 2.92 | 1.41 | 11.01 (19.28) | 8.29 | 1.33 |
+| 64 | 11.61 (15.61) | 5.81 | 2.00 | 28.92 (54.72) | 21.44 | 1.35 |
+
+Reacting trace at length 16: busy 17.7 -> 9.7 ms, `collision_cap` 4.7 -> 0.3, `_reaction_step`
+2.0 -> 0.7, copies 2.6 -> 1.0, launches (kernels) 1754 -> 1462.

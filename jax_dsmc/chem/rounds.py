@@ -578,7 +578,7 @@ def _reaction_step(state: Pass, fix: Fixed, t, opt: Opt):
     n_free = jnp.minimum(fix.n_free, opt.lanes.born)
     new, granted = C.claim(wants, state.used, provisional, n_free, state.p.v.shape[0])
     reaction = jnp.where(wants & ~granted, NONE, reaction)
-    out = C.collide_pair(t, rx, cfg, reaction, s.species, s.v, s.internal, d)
+    out = C.collide_pair(t, rx, cfg, C.performed(cfg, reaction), s.species, s.v, s.internal, d)
     p, pk = C._commit(state.p, s, out, merges, new)
     member, after_count, waits = C.update_members(
         state.member, base, before_count, fix.room[cells], s.j, merges, granted, new

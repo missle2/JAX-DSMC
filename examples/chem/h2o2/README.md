@@ -9,6 +9,10 @@ Eight reacting species (H2, H, O2, O, OH, H2O, HO2, H2O2) and argon. 105 TCE lin
 | `build_h2o2.py` | writes `h2o2.{species,vss,vib,tce}` and prints the audit |
 | `ignition.py` | 0-D constant-volume reference, validation, feasibility table, SPARTA comparison |
 | `in.ignite` | SPARTA 0-D ignition box |
+| `in.tube` | SPARTA preheated tube |
+| `reactor.py`, `tube.py` | the same cases with `jax_dsmc.chem.rounds.collide`; comparison with SPARTA |
+| `sparta_ref.py` | runs the SPARTA seeds and writes the reference JSON |
+| `job.sh` | the whole verification on one GPU |
 
 SPARTA use: `species h2o2.species ... vibfile h2o2.vib`, `collide_modify vibrate discrete`,
 `fix ID vibmode`, `react tce h2o2.tce`, with the default `partial_energy yes`.
@@ -154,6 +158,27 @@ cell, dt = 0.2 / collision frequency:
 | 2800 | 1729 | 3,600 | 18,000 | 3e5 | 3e11 |
 
 These ratios are the same at n2 = 1e23 and 1e24. A shock-ignited tube from room temperature is out of reach of a
-laptop and marginal in 1-D on a cluster. Affordable instead: a **preheated** tube with inflow at 2000-2500 K.
+laptop and marginal in 1-D on a cluster. Affordable instead: a **preheated** tube at 2000-2500 K (built closed and radical-seeded: `in.tube`).
 At 2500 K, 1e24 and 1000 m/s the induction length is about 1.8 mm = 1000 mfp, so five lengths take 5000 cells and
 5e4 steps, about 1.3e10 particle-steps in 1-D. Start with the 0-D box at 2500 K.
+
+## JAX against SPARTA
+
+`bash examples/chem/h2o2/job.sh` (laptop: `LOCAL=1`, small: `EXTRA="--outputs 2 --every 20"`).
+Both codes use `rboost 100` (above), and SPARTA's collision cap starts from 10,000 K
+(`docs/CHEM.md`).  Seeds of one JAX batch run side by side as separate segments of one domain
+(`reactor.py`).  Cases:
+
+| case | what | steps, dt |
+|---|---|---|
+| `box2500`, `box3000` | stoichiometric H2/O2, 1e24 m^-3, 20,000 particles, 64 cells | 20,000 and 10,000 of 0.2 ns |
+| `box2000` (optional) | the same at 2000 K | 30,000 of 0.4 ns |
+| `tube` | 0.5 mm closed tube, H2/O2/H/Ar, 2500 K left, 2000 K right (`tube.py`) | 5000 of 0.2 ns |
+
+The `box` cells move particles in 1-D only (cell 2.5 um), SPARTA's in 3-D (4 x 4 x 4 cells).
+Tvib in these comparisons is the temperature of the block's mean vibrational energy at the
+block's composition, computed the same way for both codes (not SPARTA's `tvib/grid`).
+
+In `in.tube`, `create_particles ... n 0` is needed: a count together with a region is cut down
+to the region, which gave half the density.
+

@@ -363,6 +363,11 @@ def collide_pair(t, rx, cfg, reaction, species, v, internal, d):
     )
 
 
+def performed(cfg, reaction):
+    """The reaction the collision carries out: none with ``tally_only``."""
+    return jnp.full_like(reaction, NONE) if cfg.tally_only else reaction
+
+
 # --- the slot scan ----------------------------------------------------------
 
 
@@ -450,7 +455,7 @@ def _react(s: _Pick, count, per_volume, d, t, rx, cfg):
     chosen = jnp.take_along_axis(listed, jnp.maximum(column, 0)[..., None], axis=-1)[..., 0]
     reaction = jnp.where(s.accept & (column >= 0), chosen, NONE)
     kind = np.array(rx.kind)
-    happens = reaction >= 0
+    happens = (reaction >= 0) & (not cfg.tally_only)
     return (
         reaction,
         jnp.where(s.accept, jnp.sum(p, axis=-1), 0.0),
@@ -486,7 +491,7 @@ def _slot(carry: Carry, xs, n, base, room, sigma, per_volume, free, n_free, t, r
     reaction, total, wants, merges = _react(s, carry.count, per_volume, d, t, rx, cfg)
     new, granted = claim(wants, carry.used, free, n_free, carry.p.v.shape[0])
     reaction = jnp.where(wants & ~granted, NONE, reaction)
-    out = collide_pair(t, rx, cfg, reaction, s.species, s.v, s.internal, d)
+    out = collide_pair(t, rx, cfg, performed(cfg, reaction), s.species, s.v, s.internal, d)
     p, pk = _commit(carry.p, s, out, merges, new)
     member, count, waits = update_members(
         carry.member, base, carry.count, room, s.j, merges, granted, new

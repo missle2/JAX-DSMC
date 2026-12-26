@@ -7,6 +7,9 @@
 \usepackage{amsmath}
 \usepackage{amssymb}
 \usepackage{amsthm}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,decorations.pathreplacing}
 \usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue]{hyperref}
 \numberwithin{equation}{section}
 \setlength{\textwidth}{16cm}
@@ -50,8 +53,764 @@ Larsen--Borgnakke (LB), TCE, \code{surf\_react prob} and \code{adsorb}.  Kernel 
 of \code{docs/CHEM.md}.  Each result is boxed and followed by its estimator; statements without
 proof are marked as conjectures.  The checks are small NumPy scripts (quadrature, a Kac gas, a
 0-D rate equation); no check here uses the JAX-DSMC forward.
+Section~\ref{sec:fwd} describes the forward reacting model itself, for reference; its status
+statements are separate from the checks of the derivation.
 
 \tableofcontents
+\clearpage
+
+% =======================================================================================
+% Section 0: the forward.  Numbered 0 so that the numbers of the following sections and of
+% their equations do not change.
+\setcounter{section}{-1}
+\section{The forward reacting model, step by step}
+\label{sec:fwd}
+
+This section describes what the forward solver computes, for a reader who knows kinetic theory
+and DSMC but not this code.  Each part gives the idea, the equations and then the algorithm.  It
+follows SPARTA's models; departures are stated where they occur.  Section~\ref{sec:fwd-status}
+says what has been checked and section~\ref{sec:fwd-summary} is a one-page summary.  Parts marked
+\textbf{[under construction]} are being built and are \emph{not yet verified}.
+
+\subsection{State, species data and one time step}
+\label{sec:fwd-state}
+
+\paragraph{Idea.}  Each simulated particle stands for $\Fn$ real molecules.  It carries a
+position, a velocity, a species label and its own internal energy.  A time step moves all
+particles and then lets particles in the same cell collide at random with the right rates.
+
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+particle field & meaning & code\\
+\hline
+$x\in\R^{1\text{--}3}$, $v\in\R^3$ & position, velocity (always three components) & \code{x}, \code{v}\\
+$s$ & species index into the species table & \code{species}\\
+$e_r$ & rotational energy, J & \code{erot}\\
+$e_v$ & total vibrational energy, J & \code{evib}\\
+$n=(n_1,\dots,n_M)$ & vibrational level of each mode (discrete style only) & \code{vlevel}\\
+alive & whether the slot holds a particle & \code{alive}\\
+\hline
+\end{tabular}
+\end{center}
+With discrete levels $e_v=\sum_m n_m\kB\theta_m$ always, $\theta_m$ the characteristic temperature
+of mode $m$ and $\kB$ Boltzmann's constant.  The arrays have a fixed length; a removed particle
+leaves a dead slot that a new particle can take.  One weight $\Fn$ serves all species.
+
+\begin{center}
+\small
+\begin{tabular}{@{}llp{8.6cm}@{}}
+\hline
+species input & file & meaning\\
+\hline
+$m_s$ & \code{.species} & mass\\
+$\zeta_{r}, \zeta_{v}$ & \code{.species} & rotational dof (0, 2 or 3); vibrational dof (2 per mode)\\
+$\phi_r, \phi_v$ & \code{.species} & constant exchange probabilities ($=1/Z_r$, $1/Z_v$)\\
+$\theta_m$ & \code{.species}, \code{.vib} & vibrational temperatures (several for a polyatomic)\\
+$d, \omega, T_{\mathrm{ref}}, \alpha$ & \code{.vss} & VSS reference diameter, viscosity index, reference temperature, scattering exponent\\
+$Z_{r,\infty}, T^*, C_1, C_2$ & \code{.vss} & variable relaxation constants\\
+\hline
+\end{tabular}
+\end{center}
+
+\paragraph{Unlike pairs.}  As in SPARTA, each of $d,\omega,T_{\mathrm{ref}},\alpha$ of a pair is
+the arithmetic mean of the two species values, unless the \code{.vss} file lists the pair; the
+reduced mass is computed:
+\begin{equation}
+\label{eq:f-mix}
+d_{ij}=\tfrac12(d_i+d_j),\quad \omega_{ij}=\tfrac12(\omega_i+\omega_j),\ \dots,\qquad
+m_r=\frac{m_i m_j}{m_i+m_j}.
+\end{equation}
+\emph{Example.}  N$_2$--O: $d=\frac12(4.07+3.0)\times10^{-10}=3.535\times10^{-10}$\,m,
+$\omega=\frac12(0.74+0.80)=0.77$, $m_r=1.688\times10^{-26}$\,kg.
+
+\paragraph{One step.}
+\begin{center}
+\begin{tikzpicture}[node distance=3.5mm and 6mm, >={Stealth},
+  box/.style={draw, rounded corners, align=center, font=\small, minimum width=7.6cm, inner sep=3pt},
+  note/.style={font=\footnotesize, align=left, text width=6.2cm}]
+\node[box] (mv) {\textbf{move}: $x\to x+v\,\Delta t$};
+\node[box, below=of mv] (wl) {\textbf{walls and faces}: reflect, react, absorb, stick};
+\node[box, below=of wl] (in) {\textbf{inflow}: new particles enter through open faces};
+\node[box, below=of in] (so) {\textbf{sort}: list the particles of each cell};
+\node[box, below=of so] (co) {\textbf{collide}: NTC pairs; exchange energy, react, scatter};
+\node[box, below=of co] (sa) {\textbf{sample}: cell moments and wall tallies};
+\foreach \a/\b in {mv/wl, wl/in, in/so, so/co, co/sa} \draw[->] (\a) -- (\b);
+\draw[->] (sa.west) -- ++(-6mm,0) |- node[pos=0.25, left, font=\footnotesize, rotate=90, anchor=south] {next step} (mv.west);
+\node[note, right=of wl] {An entering particle flies a random part $\Delta t\,U$ of the step
+($U$ uniform on $[0,1)$).};
+\node[note, right=of co] {Particles in the same cell only; positions do not change here.};
+\end{tikzpicture}
+\end{center}
+With the reacting wall models (\code{chem/track.py}, \textbf{[under construction]}) the entering
+particles are created first and moved together with the others, attached particles are hidden
+from sorting and collisions, and particles released by a surface are added after the
+collisions.
+
+\subsection{Choosing collision pairs: NTC with many species}
+\label{sec:fwd-ntc}
+
+\paragraph{Idea.}  Testing every pair is too expensive.  The no-time-counter (NTC) method tests
+a small random set of pairs, sized from an upper bound on the collision rate in the cell, and
+accepts each in proportion to its own rate.
+
+For a pair with relative speed $g=|v_i-v_j|$, the VSS total cross-section times the speed is
+\begin{equation}
+\label{eq:f-q}
+q=\sigma_T g=\frac{\pi d^2}{\Gamma(\frac52-\omega)}
+\Big(\frac{2\kB T_{\mathrm{ref}}}{m_r}\Big)^{\omega-\frac12}\big(g^2\big)^{1-\omega},
+\end{equation}
+with the pair's $d,\omega,T_{\mathrm{ref}}$.  In a cell of volume $V_c$ with $N_c$ particles,
+and a bound $\Sigma_c\ge q$ for all its pairs, the number of attempts is
+\begin{equation}
+\label{eq:f-natt}
+\natt=\Big\lfloor \tfrac12 N_c(N_c-1)\,\frac{\Fn\,\Sigma_c\,\Delta t}{V_c}+U\Big\rfloor .
+\end{equation}
+Each attempt draws two different particles uniformly from the cell and accepts them if
+\begin{equation}
+\label{eq:f-accept}
+U'\,\Sigma_c<q(v_i,v_j,s_i,s_j),\qquad U'\ \text{uniform on }[0,1).
+\end{equation}
+There is one collision group: all species pairs share one $\Sigma_c$ and one pool of attempts, so
+the species of a pair comes out of the random draw with the right frequency.  The attempt count
+is fixed at the start of the step, also when reactions then change the cell.
+(SPARTA's default carries the fraction of~\eqref{eq:f-natt} to the next step, \code{remain yes};
+this code rounds it at random, SPARTA's \code{remain no}.)
+
+\paragraph{The bound $\Sigma_c$.}
+\begin{itemize}
+\item \emph{SPARTA} starts every cell from $2\pi d^2 c_{\mathrm{mp}}$, with $c_{\mathrm{mp}}$ the most probable
+thermal speed at the temperature of the mixture given to \code{collide}, and only raises it when a
+larger $q$ is met.
+\item \emph{This code} recomputes it every step from the cell's own particles.  Let $c_a$ be the
+largest speed, relative to the cell's mean velocity, of any particle of species $a$.  Then
+\begin{equation}
+\label{eq:f-cap}
+\Sigma_c=\kappa_{\mathrm{cap}}\,\max_{a,b}\;q_{ab}\big(g=c_a+c_b\big),\qquad
+\kappa_{\mathrm{cap}}=\text{\code{cap\_margin}}=1.2 .
+\end{equation}
+If reactions are on, a species the cell does not yet hold is given the largest $c$ of the others.
+\end{itemize}
+The bound~\eqref{eq:f-cap} holds for the velocities at the start of the step.  A collision or
+reaction can produce a faster particle; an attempt with $q>\Sigma_c$ is counted
+(\code{majorant\_violations}), and a run with any such attempt fails validation.
+
+\emph{Why it differs.}  SPARTA's starting value biases short transients: in the cold end of a
+shock tube there are too few attempts for it to catch up, and fast particles cross without
+colliding (790\,K at the end wall instead of 455\,K, \code{docs/CHEM.md}).  The tighter bound
+also means fewer attempts, at the price of a noisier accept/reject score in gradients.
+
+\emph{Example.}  $N_c=100$, $\Fn N_c/V_c=10^{22}$\,m$^{-3}$ (so $\Fn/V_c=10^{20}$\,m$^{-3}$),
+$\Delta t=10^{-8}$\,s, $\Sigma_c=1.2\times10^{-15}$\,m$^3$/s: \eqref{eq:f-natt} gives 5.94
+attempts, that is 5 or 6.  An N$_2$--O pair with $g=2000$\,m/s has $q=4.75\times10^{-16}$\,m$^3$/s
+($\sigma_T=2.37\times10^{-19}$\,m$^2$) and is accepted with probability $0.40$.
+
+\paragraph{Scattering with unequal masses.}  Momentum is conserved by working in the centre of
+mass (CM) frame: $V=(m_iv_i+m_jv_j)/(m_i+m_j)$, $v_r=v_i-v_j$.  The new relative speed follows
+from the energy left for translation $E_t'$, its direction from the VSS law about $v_r$:
+\begin{equation}
+\label{eq:f-scatter}
+\begin{aligned}
+&g'=\sqrt{2E_t'/m_r'},\qquad \cos\chi=2U_\chi^{1/\alpha}-1,\qquad\phi_{\mathrm{az}}=2\pi U_\phi,\\
+&v_1'=V+\frac{m_2}{m_1+m_2}\,g'\hat n,\qquad v_2'=V-\frac{m_1}{m_1+m_2}\,g'\hat n,
+\end{aligned}
+\end{equation}
+$\hat n$ the unit vector at angle $\chi$ to $v_r$ with azimuth $\phi_{\mathrm{az}}$; $m_1,m_2$
+and $\alpha$ belong to the outgoing species.  Without energy exchange or reaction $E_t'=E_t$.
+$\alpha=1$ is isotropic (hard-sphere like, VHS).
+
+\subsection{Internal energy: Larsen--Borgnakke exchange}
+\label{sec:fwd-lb}
+
+\paragraph{Idea.}  In a collision, each rotational or vibrational mode exchanges energy with the
+collision's translational energy with some probability.  When it does, the new split is drawn
+from the equilibrium distribution of the total energy the two share.
+
+\paragraph{Which collisions exchange.}  Particle $i$ then $j$; rotation then vibration; each mode
+trades with the translational pool alone.  With $E$ the running pool (initially $E_t$) and
+$\Ec=E+e$ the energy the mode shares ($e$ its current energy), the mode exchanges with
+probability $\phi$:
+\begin{equation}
+\label{eq:f-phi}
+\begin{aligned}
+\text{constant:}\quad&\phi_r,\ \phi_v\ \text{from the species file};\\
+\text{variable, rotation:}\quad&\phi_r=\min\Big(1,\frac{1+c_2/\sqrt{T_c}+c_3/T_c}{Z_{r,\infty}}\Big),
+ \quad T_c=\frac{\Ec}{\kB(\frac52-\omega_s+\zeta_r/2)},\\
+ &\quad c_2=\tfrac12\pi^{3/2}\sqrt{T^*},\quad c_3=(\pi+\pi^2/4)\,T^*;\\
+\text{variable, vibration:}\quad&\phi_v=\min\Big(1,\frac{T_c^{\,\omega_s}}{C_1}\exp\big(-C_2\,T_c^{-1/3}\big)\Big),
+ \quad T_c=\frac{\Ec}{\kB(\frac72-\omega_s)} .
+\end{aligned}
+\end{equation}
+$\omega_s$ is the species' own index.  For a polyatomic one decision covers all its modes,
+with the first mode's constants (SPARTA).
+
+\paragraph{The new energy.}  Let $b=\frac52-\omega$ ($\omega$ of the pair).  A classical mode of
+$\zeta$ degrees of freedom takes a Beta-distributed fraction of $\Ec$,
+\begin{equation}
+\label{eq:f-beta}
+e'=F\,\Ec,\quad F\sim\mathrm{Beta}(\zeta/2,\,b);\qquad \zeta=2:\ F=1-U^{1/b};\qquad
+E'=\Ec-e' .
+\end{equation}
+A discrete vibrational mode takes a level $n'$:
+\begin{equation}
+\label{eq:f-level}
+p(n')\propto\Big(1-\frac{n'\kB\theta}{\Ec}\Big)^{b-1},\quad 0\le n'\le\lfloor\Ec/\kB\theta\rfloor,
+\qquad E'=\Ec-n'\kB\theta .
+\end{equation}
+A polyatomic treats its modes one after another, each with $\Ec$ built from its own level.
+
+\paragraph{Algorithm.}  SPARTA draws~\eqref{eq:f-beta}--\eqref{eq:f-level} by rejection.  This
+code draws the same distributions by direct formulas (fixed cost).  For levels
+(\code{chem/levels.py}): with $X=\Ec/\kB\theta$, $a=b-1$ and $S(y)=\sum_{m=0}^{\lfloor y\rfloor}(y-m)^a$,
+\begin{equation}
+\label{eq:f-levelinv}
+p(n)=\frac{(X-n)^a}{S(X)},\qquad n=\text{the largest }k\text{ with }S(X-k)>(1-U)\,S(X).
+\end{equation}
+$S$ is evaluated as six terms plus an Euler--Maclaurin tail; a continuous guess lands within one
+level of the answer and is then corrected.  No highest level is imposed.
+
+\paragraph{The input number is not the relaxation rate.}  The measured rate at which a gas
+relaxes differs from $1/Z$, because of how $Z$ enters per collision.  This is SPARTA's behaviour,
+reproduced on purpose.
+\begin{itemize}
+\item \emph{Rotation, constant $Z$.}  Relative to $\nu/Z$ ($\nu$ the collision frequency) the rate is
+\begin{equation}
+\label{eq:f-rotrate}
+\frac{\text{rate}}{\nu/Z}\simeq\frac53\,\frac{\frac52-\omega}{\frac72-\omega}
+\Big(1-\frac{1}{2Z(\frac72-\omega)}\Big),
+\end{equation}
+for $Z=5$: $0.960$ at $\omega=1$, $1.024$ at $\omega=0.74$.  The last factor comes from $j$
+drawing on the pool that $i$ has just changed.
+\item \emph{Vibration, variable $Z$.}  $\phi_v$ is evaluated at the energy of each collision, not at the
+gas temperature, and it rises steeply with that energy.  Excitation of cold N$_2$ in a hot bath
+then runs faster than the Landau--Teller rate $\nu\,\phi_v(T)\,E_{\mathrm{eq}}(T)$:
+\end{itemize}
+\begin{center}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\hline
+rate over Landau--Teller, cold N$_2$ & 3000\,K & 6000\,K & 12\,000\,K\\
+\hline
+smooth vibration & 7.79 & 3.59 & 1.97\\
+discrete vibration & 12.3 & 4.41 & 2.17\\
+\hline
+\end{tabular}
+\end{center}
+(Quadrature of SPARTA's formulas, \code{examples/chem/sparta/theory.py}, recomputed for this
+note; SPARTA runs give the same within their errors.)  So a measured Millikan--White time should
+not be read off the input $Z_v$ directly.
+
+\subsection{Gas reactions: Total Collision Energy (TCE)}
+\label{sec:fwd-tce}
+
+\paragraph{Idea.}  A colliding pair reacts with a probability that depends on its energy.  The
+energy dependence is chosen so that, averaged over an equilibrium gas, the Arrhenius rate
+\begin{equation}
+\label{eq:f-arr}
+k(T)=A\,T^{\,b}\,e^{-\Ea/\kB T}
+\end{equation}
+comes out.  (The exponent $b$ here and in the reaction file is not the Larsen--Borgnakke
+exponent $b=\frac52-\omega$ of~\eqref{eq:f-beta}.)  Each reaction has five inputs: $z$, $\Ea$,
+$A$, $b$ and the heat $Q$ ($Q>0$ released).
+
+\paragraph{Derivation.}  Take the energy that counts, $E=E_t+E_i$, with $E_i$ internal energy
+with $2z$ degrees of freedom, and try
+\begin{equation}
+\label{eq:f-ansatz}
+P(E)=K\,\frac{(E-\Ea)^{a}}{E^{\,z+3/2-\omega}}\quad(E>\Ea),\qquad a=z+b+\tfrac12 .
+\end{equation}
+In equilibrium $E_t/\kB T$ of \emph{colliding} pairs (weighted by $q\propto E_t^{1-\omega}$) is
+Gamma-distributed with shape $\frac52-\omega$, and $E_i/\kB T$ with shape $z$.  Their sum $E/\kB T$
+has shape $z+\frac52-\omega$, density $\propto E^{z+3/2-\omega}e^{-E/\kB T}$.  That power cancels the
+denominator of~\eqref{eq:f-ansatz}:
+\begin{equation}
+\label{eq:f-average}
+\langle P\rangle_{\mathrm{coll}}
+=\frac{K\int_{\Ea}^\infty(E-\Ea)^a e^{-E/\kB T}\dd E}{\Gamma(z+\frac52-\omega)(\kB T)^{z+5/2-\omega}}
+=K\,\frac{\Gamma(z+b+\frac32)}{\Gamma(z+\frac52-\omega)}\,(\kB T)^{\,b-1+\omega}\,e^{-\Ea/\kB T}.
+\end{equation}
+The mean rate of collisions is $\langle q\rangle=2\sqrt\pi\,d^2
+(2\kB T_{\mathrm{ref}}/m_r)^{1/2}(T/T_{\mathrm{ref}})^{1-\omega}$.  Require
+$\langle q\rangle\langle P\rangle_{\mathrm{coll}}=\epsilon\,k(T)$, with $\epsilon=2$ for like reactants
+(their collision rate is $\frac12n^2\langle q\rangle$) and 1 otherwise, and solve for $K$:
+\begin{equation}
+\label{eq:f-tce}
+\boxed{\;P(E)=\frac{\sqrt\pi\,\epsilon A}{2\pi d^2}\Big(\frac{m_r}{2\kB T_{\mathrm{ref}}}\Big)^{1/2}
+\frac{T_{\mathrm{ref}}^{1-\omega}}{\kB^{\,b-1+\omega}}\,
+\frac{\Gamma(z+\frac52-\omega)}{\Gamma(z+b+\frac32)}\,
+\frac{(E-\Ea)^{\,z+b+1/2}}{E^{\,z+3/2-\omega}}\;}
+\end{equation}
+($E$ and $\Ea$ in J; same as~\eqref{eq:tce}).  As in SPARTA,
+$\Gamma(z+b+\frac32)$ is floored at $10^{-6}$.
+
+\paragraph{Which energy counts} (\code{partial\_energy}):
+\begin{equation}
+\label{eq:f-ecc}
+\begin{aligned}
+\text{yes (default):}\quad & E=E_t+(e_{r,i}+e_{r,j})\,\frac{z}{\bar\zeta_r},\quad
+\bar\zeta_r=\tfrac12(\zeta_{r,i}+\zeta_{r,j}),\quad z \text{ from the file};\\
+\text{no:}\quad & E=E_t+\text{all rotational and vibrational energy},\quad
+z=\bar\zeta_r+\text{vibrational part}.
+\end{aligned}
+\end{equation}
+(The rotational term is dropped if $\bar\zeta_r\le0.1$.  In the second option the vibrational
+part is $\frac12(\zeta_{v,i}+\zeta_{v,j})$ for smooth vibration and an instantaneous effective
+value from the levels for discrete vibration.)
+
+\paragraph{Threshold.}  A reaction is closed for $E\le\max(\Ea,-Q)$: an endothermic reaction never
+runs without the energy it needs.
+
+\paragraph{Exactness.}  The derivation assumes that $E_i$ has the equilibrium law of $2z$ dof.
+For atom + molecule with $z=1$ it does, and \eqref{eq:f-arr} is recovered exactly.  For
+molecule + molecule with partial energy, $E_i=(e_{r,i}+e_{r,j})/2$ has the right mean but a
+narrower law, so the rate is \emph{not} Arrhenius ($0.28$, $0.50$, $0.81$ of it for
+N$_2$+N$_2$ at 5, 10, 20 thousand K; section~\ref{sec:threshold}).
+
+\paragraph{Worked numbers} (\code{air.tce}; checked for this note by numerical integration of
+$qP$ over the collision energies, which gives $k/k_{\mathrm{Arr}}=1.000$ to 3 decimals without
+clipping):
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\hline
+ & O$_2$+N$\to$O+O+N & N$_2$+N$\to$N+N+N\\
+\hline
+$A$ (m$^3$/s), $b$ & $1.66\times10^{-8}$, $-1.5$ & $4.98\times10^{-8}$, $-1.6$\\
+$\Ea$ (J), $\Ea/\kB$ (K) & $8.197\times10^{-19}$, 59\,370 & $1.561\times10^{-18}$, 113\,060\\
+pair $d$ (m), $\omega$ & $3.48\times10^{-10}$, 0.785 & $3.535\times10^{-10}$, 0.77\\
+power $a=z+b+\frac12$ & $0$ (jump at $\Ea$) & $-0.1$ (singular at $\Ea$)\\
+$P$ at $E=1.5\,\Ea$ / $2\,\Ea$ / $3\,\Ea$ & 0.96 / 0.59 / 0.29 & 0.26 / 0.15 / 0.068\\
+$k_{\mathrm{Arr}}$ at 10\,000\,K (m$^3$/s) & $4.38\times10^{-17}$ & $2.44\times10^{-19}$\\
+$k/k_{\mathrm{Arr}}$ with $P\le1$: 5 / 10 / 20 kK & 0.60 / 0.67 / 0.77 & 0.997 / 0.998 / 0.999\\
+\hline
+\end{tabular}
+\end{center}
+
+\paragraph{Reaction types.}
+\begin{itemize}
+\item \textbf{Dissociation} AB + M $\to$ A + B + M: two particles become three.
+\item \textbf{Exchange} AB + C $\to$ A + BC: two become two with new species.
+\item \textbf{Recombination} A + B + M $\to$ AB + M: three become two.  When an accepted pair can
+recombine and the cell holds a third particle, a third body is offered only with probability
+$1/\beta$, $\beta=$ \code{recomb\_boost} $=1000$, and the probability is then multiplied by
+$\beta$.  With $n=N_c\Fn/V_c$ the current number density in the cell,
+\begin{equation}
+\label{eq:f-rec}
+P_\rec=\beta\,n\;P\big(E;\,A,b,\Ea\big),\qquad A\ \text{in m}^6/\text{s},
+\end{equation}
+$P$ as in~\eqref{eq:f-tce}.  The species of the third body selects the reaction: one that names
+it, else one for ``any atom'' or ``any molecule'', else a general one.  The boost saves work and
+does not change the mean rate while $P_\rec\le1$ (see~\eqref{eq:boost}).\par
+\emph{Example} (H+H+H$_2$, \code{h2o2.tce}, $E=\kB\cdot1000$\,K, $n=10^{25}$\,m$^{-3}$):
+$P_\rec=0.029$ per collision to which a third body is offered; without the boost it would be $2.9\times10^{-5}$ per
+collision.
+\end{itemize}
+
+\paragraph{Which reaction happens.}  One uniform $U$ for all reactions of the pair, in file
+order:
+\begin{equation}
+\label{eq:f-choose}
+\text{reaction }r=\text{first with }\sum_{l\le r}P_l>U;\qquad\text{none if }\sum_l P_l\le U .
+\end{equation}
+This is the \code{sparta} rule.  If the sum exceeds 1, the pair always reacts and later entries
+of the file lose.  The optional \code{normalised} rule divides all $P_l$ by the sum when it
+exceeds 1 (see~\eqref{eq:rules}).
+
+\paragraph{After the reaction.}
+\begin{enumerate}
+\item \emph{Energy pool:} $E_{\mathrm{tot}}=E_t+\sum_{\text{reactants}}(e_r+e_v)+Q$.
+\item \emph{Recombination only:} I and J merge at their centre of mass; the pool also takes the
+third body's internal energy and the relative kinetic energy of the new molecule and the third
+body.
+\item \emph{Disposal} among the products in order, rotation then vibration, each from what is
+left.  A mode draws as in~\eqref{eq:f-beta}--\eqref{eq:f-level}, with the exponent enlarged by the
+degrees of freedom still waiting:
+\begin{equation}
+\label{eq:f-dispose}
+b\;\to\;\tfrac52-\bar\omega+\tfrac12\zeta_{\mathrm{after}} .
+\end{equation}
+$\zeta_{\mathrm{after}}$ counts the modes not yet drawn; $\bar\omega$ is the pair's value for two
+products and the mean of the three species' values for three.  A discrete mode counts with
+$\zeta=2X/(e^X-1)$, $X=\theta/T_{\mathrm{pool}}$, where $T_{\mathrm{pool}}$ solves
+$E_{\mathrm{tot}}=\kB\big[(\tfrac52-\bar\omega+\tfrac12\zeta_{\mathrm{rot}})\,T
++\sum_m\theta_m/(e^{\theta_m/T}-1)\big]$, $\zeta_{\mathrm{rot}}$ all rotational dof of the products.
+The remainder is $E_t'$.
+\item \emph{Velocities:} two products scatter as in~\eqref{eq:f-scatter}.  Three products: A and B
+(the first two) leave with the \emph{same} velocity, the third opposite, with
+$m_1=m_A+m_B$ (\code{sparta}).  The option \code{two\_stage} lets A and B then separate
+isotropically in their own frame with a share $\mathrm{Beta}(\frac32,\frac52-\bar\omega)$ of $E_t'$.
+\end{enumerate}
+The products replace the reactants in the collision's frame: momentum and energy are conserved
+(mass to the rounding of the species file).
+
+\emph{Example of the disposal}, O$_2$+N$_2\to$O+O+N$_2$ with $E_{\mathrm{tot}}=5\times10^{-19}$\,J:
+$\bar\omega=0.78$, $T_{\mathrm{pool}}=10\,160$\,K, vibration counts $\zeta=1.69$.  Only N$_2$ has
+internal modes.  Its rotation takes $F\sim\mathrm{Beta}(1,\,1.72+0.84)$, mean $0.28$; then its
+level is drawn with $p(n)\propto(1-n\kB\theta/E)^{0.72}$; the rest is translation.
+
+\paragraph{Limits to state when presenting.}
+\begin{itemize}
+\item \textbf{$P>1$.}  Where~\eqref{eq:f-tce} exceeds 1 the rate is cut and falls below
+Arrhenius; it happens in \code{air.tce} at flight-relevant temperatures
+(NO+O$\to$N+O+O: $0.164$ of Arrhenius at 5000\,K; O$_2$+N: $0.60$; NO+N$\to$N$_2$+O: $0.36$;
+section~\ref{sec:clip}).  SPARTA prints one warning; here such collisions are counted
+(\code{above\_one}, \code{max\_probability}).
+\item \textbf{Negative $\Ea$} (some H$_2$/O$_2$ fits).  If also $Q>0$ there is no threshold, and
+$P\propto E^{-(z+3/2-\omega)}$ grows without bound for slow pairs.  Example,
+OH+OH$\to$O+H$_2$O ($\Ea=-1.34\times10^{-20}$\,J, $b=2.42$, $z=2$): $P=330$ at $E=10^{-22}$\,J,
+$0.64$ at $10^{-21}$\,J, $0.010$ at $10^{-20}$\,J.
+\item $\Ea\le$ endothermicity: the cut at $-Q$ makes $P$ jump.
+\item Exchange and dissociation rates are imposed; equilibrium constants follow only as well as
+the forward and reverse fits agree.
+\end{itemize}
+
+\subsection{The collision step when reactions change the cell}
+\label{sec:fwd-operator}
+
+\paragraph{Idea.}  Without reactions, a cell's particle list is fixed during the step, so all
+attempted pairs are known in advance.  A reaction adds or removes particles, and a later attempt
+in the same cell may then pick a different particle.  The attempts of one cell are therefore
+ordered.
+
+\begin{center}
+\begin{tikzpicture}[>={Stealth}, node distance=4mm and 7mm,
+  box/.style={draw, rounded corners, align=center, font=\footnotesize, inner sep=3pt},
+  dec/.style={draw, diamond, aspect=2.6, align=center, font=\footnotesize, inner sep=1pt},
+  lab/.style={font=\scriptsize}]
+\node[box] (pick) {draw $i\ne j$ from the cell's list};
+\node[dec, below=of pick] (acc) {$U'\Sigma_c<q$\,?};
+\node[box, right=14mm of acc] (rej) {nothing happens};
+\node[box, below=of acc] (third) {if the pair can recombine: offer a third body with prob.\ $1/\beta$};
+\node[dec, below=of third] (re) {$U<\sum_r P_r$\,?};
+\node[box, left=9mm of re, yshift=-17mm] (lb) {\textbf{no reaction}\\LB exchange of each mode\\scatter (2 bodies)};
+\node[box, below=17mm of re] (ex) {\textbf{exchange}\\new species\\dispose, scatter\\list unchanged};
+\node[box, right=4mm of ex] (di) {\textbf{dissociation}\\third particle, dead slot\\dispose, 3-body scatter\\list grows};
+\node[box, right=4mm of di] (rc) {\textbf{recombination}\\merge, scatter off\\third body\\list shrinks};
+\draw[->] (pick) -- (acc);
+\draw[->] (acc) -- node[lab, above] {no} (rej);
+\draw[->] (acc) -- node[lab, right] {yes} (third);
+\draw[->] (third) -- (re);
+\draw[->] (re.west) -| node[lab, above, pos=0.25] {no} (lb.north);
+\draw[->] (re.south) -- node[lab, right, pos=0.3] {yes} (ex.north);
+\draw[->] (re.south) -- ++(0,-6mm) -| (di.north);
+\draw[->] (re.south) -- ++(0,-6mm) -| (rc.north);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{The reference: a sequential scan} (\code{chem/collide.py}).  As SPARTA: attempt $k=0,1,\dots$
+of every cell (all cells side by side), one after another.  Each cell keeps its member list in a
+packed array with spare rows.  A dissociation product joins the list at once and can collide again
+in the same step; a particle consumed by recombination is replaced in the list by the last
+member.  The attempt count stays as~\eqref{eq:f-natt}, and a cell stops when fewer than two
+members remain.  New particles take the dead slots that were free at the start of the step.
+Nothing is dropped silently: no free slot turns a dissociation into a plain collision
+(\code{slot\_overflow}); a full list makes the product wait a step
+(\code{list\_overflow}).
+
+\paragraph{The fast form: rounds} (\code{chem/rounds.py}).  One attempt per cell per kernel is
+slow on a GPU.  Within a stretch of a cell's attempts that has no reaction, the list is fixed, so
+all pairs are known.  Each \emph{round} treats all pending attempts at once:
+\begin{enumerate}
+\item Test every pending attempt~\eqref{eq:f-accept} with the current velocities.
+\item Call attempt $k$ \emph{blocking} if it passes the test or is not yet certain.  For each
+particle $p$ let $T_p$ be the first blocking attempt on it.  Attempt $k$ on particles $i,j$ is
+\emph{certain} if
+\begin{equation}
+\label{eq:f-certain}
+k\le T_i\quad\text{and}\quad k\le T_j ,
+\end{equation}
+iterated until the set of blocking attempts no longer changes.
+\item Certain rejections are dropped.  Certain accepted pairs are disjoint, so they are
+collided together; their old velocities and energies are logged.
+\item If a certain accepted attempt reacts, it is not performed: the cell's stretch \emph{stops}
+there.  Attempts of that cell after the stop are discarded, and any already performed are undone
+from the log.
+\item Repeat with the attempts still pending.
+\end{enumerate}
+The next \emph{pass} executes the stopped attempt exactly as the scan would, updates the list,
+and continues the cell from the following attempt.  New particles sit in provisional rows and are
+renamed at the end of the step, in (attempt, cell) order, to the dead slots the scan would have
+used.
+
+\begin{center}
+\begin{tikzpicture}[>={Stealth}, x=1.25cm, y=1cm]
+\foreach \k in {0,...,7} \node[draw, minimum width=1.0cm, minimum height=6mm, font=\footnotesize] (a\k) at (\k,0) {$k=\k$};
+\node[draw, very thick, minimum width=1.0cm, minimum height=6mm] at (4,0) {};
+\node[font=\footnotesize, above=3mm of a4] {accepted, reacts: stop};
+\draw[decorate, decoration={brace, mirror, amplitude=4pt}] (-0.4,-0.45) -- (3.4,-0.45)
+  node[midway, below=5pt, font=\footnotesize] {resolved in rounds (kept)};
+\draw[decorate, decoration={brace, mirror, amplitude=4pt}] (4.6,-0.45) -- (7.4,-0.45)
+  node[midway, below=5pt, font=\footnotesize] {undone, redone next pass};
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Why the decisions are the same.}  An attempt's outcome depends only on the state of its
+two particles (and of the third body's \emph{species}), its random numbers, $\Sigma_c$ and the
+member list.  Take the attempts in order and suppose all earlier ones end as in the scan.
+\eqref{eq:f-certain} says that no earlier attempt still waiting can change either particle, so
+the pair is in the state the scan would give it, and the test gives the scan's answer.  An earlier
+rejection changes nothing, which is why it does not block.  The list and the species change only
+at a reaction, and everything after the first reaction of a cell is redone.  The smallest pending
+attempt of a cell is always certain, so the loop ends.  The one possible difference: when dead
+slots run out, a different dissociation may be refused; that is counted.
+
+\paragraph{Random numbers.}  Each number is a fixed function of (seed, step, stage, attempt, cell):
+\begin{equation}
+\label{eq:f-rng}
+u=\mathcal U\big(\text{fold}(\text{fold}(\text{fold}(\text{fold}(\text{key},\text{step}),\text{stage}),k),c)\big),
+\end{equation}
+$\mathcal U$ JAX's counter-based uniform generator and ``fold'' mixing an integer into a key.  It does
+not depend on the order in which attempts are executed, so scan and rounds use the same draws,
+and two runs with slightly different parameters are comparable draw by draw.
+
+\paragraph{Measured speed against SPARTA} (\code{docs/CHEM.md}; air shock tube, 500 steps,
+compilation excluded).  Laptop, 110 thousand particles, RTX 3050 Ti against SPARTA on one CPU
+core:
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\hline
+tube & SPARTA, 1 core & this code, GPU & ratio & earlier version\\
+\hline
+reacting & 4.6\,s & 11.2\,s & 2.4 & 410\,s\\
+inert & 3.5\,s & 5.5\,s & 1.6 & 130\,s\\
+\hline
+\end{tabular}
+\end{center}
+One A100 (40\,GB) against SPARTA Kokkos on one A100, ms per step, tube made 1--64 times longer
+(Perlmutter job 63859056, 2026-12-24); ratio is this code over SPARTA:
+\begin{center}
+\small
+\begin{tabular}{@{}rrrrrrrr@{}}
+\hline
+& & \multicolumn{3}{c}{inert} & \multicolumn{3}{c}{reacting}\\
+length & particles & this code & SPARTA & ratio & this code & SPARTA & ratio\\
+\hline
+1 & 0.11\,M & 1.76 & 1.83 & 0.96 & 4.30 & 5.14 & 0.84\\
+4 & 0.44\,M & 2.25 & 2.25 & 1.00 & 6.29 & 5.85 & 1.08\\
+16 & 1.8\,M & 4.11 & 2.92 & 1.41 & 11.01 & 8.29 & 1.33\\
+64 & 7.0\,M & 11.61 & 5.81 & 2.00 & 28.92 & 21.44 & 1.35\\
+\hline
+\end{tabular}
+\end{center}
+Caveats: SPARTA values are medians of 3 seeds; its reacting runs needed \code{react/retry yes}
+(without it they aborted; what it costs SPARTA was not measured); the reacting particle count
+grows during the run; and the two codes do not make the same number of attempts
+(\eqref{eq:f-cap}).
+
+\subsection{Walls}
+\label{sec:fwd-walls}
+
+\textbf{[Under construction: the wall models in the flow are not yet verified.]}  The description
+follows the kernels (\code{chem/surface.py}, \code{chem/adsorb.py}) and the interface of
+\code{docs/CHEM.md}.
+
+\paragraph{Idea.}  A particle hitting a surface may react, then each outgoing particle is re-emitted
+by a scattering model.  What enters minus what leaves is given to the wall.
+
+\begin{center}
+\begin{tikzpicture}[>={Stealth},
+  box/.style={draw, rounded corners, align=center, font=\footnotesize, inner sep=3pt},
+  wide/.style={box, minimum width=12.6cm},
+  outbox/.style={box, text width=3.6cm, minimum height=10mm}]
+\node[wide] (hit) at (0,0) {hit: species $s$, velocity $v$, internal energy $e$; time $t_{\mathrm{left}}$ of the step remains};
+\node[wide] (re) at (0,-1.0) {choose a surface reaction (one uniform, cumulative probabilities)};
+\node[outbox] (no) at (-4.3,-2.4) {none or exchange:\\one outgoing particle};
+\node[outbox] (di) at (0,-2.4) {dissociation:\\two outgoing particles};
+\node[outbox] (lo) at (4.3,-2.4) {loss or adsorption:\\no outgoing particle};
+\node[wide] (em) at (0,-3.8) {re-emit each outgoing particle with its \emph{own} mass: diffuse (probability $a_c$) or specular};
+\node[wide] (tal) at (0,-4.8) {tally incoming $-$ outgoing $+$ heat; fly the rest $t_{\mathrm{left}}$ (may hit again)};
+\draw[->] (hit) -- (re);
+\foreach \n in {no,di,lo} \draw[->] (re.south -| \n) -- (\n.north);
+\foreach \n in {no,di,lo} \draw[->] (\n.south) -- (em.north -| \n);
+\draw[->] (em) -- (tal);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Re-emission.}  With probability $a_c$ (accommodation) diffuse at the wall temperature $T_w$:
+the velocity is drawn from the flux-weighted Maxwellian, $c=\sqrt{2\kB T_w/m}$,
+\begin{equation}
+\label{eq:f-diffuse}
+v_n=c\sqrt{-\ln U_1},\quad v_{t}=c\sqrt{-\ln U_2},\ \text{split as }(\sin,\cos)\,2\pi U_3,
+\end{equation}
+($v_n$ along the normal into the gas), and rotation and vibration are redrawn from equilibrium at
+$T_w$.  Otherwise specular: $v'=v-2(v\cdot\hat n)\hat n$, internal energy unchanged.  A new second
+particle starts from the incident velocity with zero internal energy.  These reacting-wall
+models have no wall velocity.
+
+\paragraph{\code{surf\_react prob} and \code{global}.}  \code{prob}: each species has a list of
+reactions with fixed probabilities $p_r$, $\sum p_r\le1$ (else the file is refused): exchange
+(one product), dissociation (two), loss (none), each with a heat $Q_r$.  \code{global}: any hit
+particle is destroyed with probability $p_{\mathrm{del}}$ or doubled with $p_{\mathrm{cre}}$.
+
+\paragraph{Dissociation at a wall.}  The second particle is created at the hit point and flies the
+remaining time of the step, so it can itself hit a surface.  It takes a dead slot; refusals are
+counted.
+
+\paragraph{Sticking wall with residence time} (from dsmcFoam+, not in SPARTA; no saturation).  A hit sticks
+with probability $\sigma_s$.  The attached particle leaves after an exponential time of mean
+$\tau_s$, by a diffuse re-emission; if the wait is shorter than the rest of the step it flies on in
+the same step:
+\begin{equation}
+\label{eq:f-stick}
+t_{\mathrm{wait}}=-\tau_s\ln(1-U),\qquad \text{released if }t_{\mathrm{wait}}<t_{\mathrm{avail}} .
+\end{equation}
+While attached it keeps its slot and is invisible to collisions and sampling.
+
+\paragraph{Adsorption with coverage} (\code{surf\_react adsorb}).  Each surface element stores how
+many simulated particles of each species are adsorbed, $n_{e,s}$.  With element area $A_e$ and
+$c_{\max}$ sites per area,
+\begin{equation}
+\label{eq:f-theta}
+\kappa_e=\frac{\Fn}{A_e c_{\max}},\qquad\theta_e=\min\Big(1,\ \kappa_e\sum_s n_{e,s}\Big).
+\end{equation}
+\emph{Gas--surface (GS) reactions} at a hit: adsorption (molecular or dissociative),
+Langmuir--Hinshelwood and Eley--Rideal types, and others.  Each has $k=a\,T_w^{\,b}e^{-T_a/T_w}$ and
+\begin{equation}
+\label{eq:f-gs}
+\hat p_r=k_r\times\underbrace{(1-\theta)^{o_r}}_{\text{adsorbing types only}}
+\times\prod_{j\,\in\,\text{adsorbed reactants}}\binom{n_{e,j}}{\nu_{rj}}\kappa_e^{\nu_{rj}},
+\qquad p_r=\frac{\hat p_r}{\max(1,\sum\hat p)},
+\end{equation}
+($o_r$ the order, optionally Kisliuk's precursor form
+$[(1-\theta)/(1-\theta+K\theta)]^{o_r}$; $\nu_{rj}$ the stoichiometric count; Eley--Rideal on empty
+sites and the energy--angle factor of one type are further options).  The outgoing particles use
+the reaction's scattering model: \code{specular}, \code{diffuse}, \code{cll} or \code{td}, else the
+surface's own.
+
+\emph{Lagged counts.}  Probabilities use the counts of the last \emph{sync}.  Changes are
+collected and applied every $N_{\mathrm{sync}}$ steps, clamped at 0 (as SPARTA).
+
+\emph{Pure-surface (PS) reactions} happen at the sync: desorption, recombination of adsorbed
+species, sublimation.  Reaction $r$ on element $e$ has rate
+\begin{equation}
+\label{eq:f-ps}
+\nu_r=k_r\,\kappa_e^{\,m_r-1}\prod_j\binom{n_{e,j}}{\nu_{rj}},\qquad m_r=\sum_j\nu_{rj}
+\end{equation}
+(sublimation: $k_r(1-\theta)^{\nu}$).  A clock $\tau_r$ gains $N_{\mathrm{sync}}\Delta t$ per sync;
+while $\nu_r\tau_r\ge1$ an event happens and the clock loses an $\mathrm{Exp}(1)/\nu_r$.  With
+$c=\nu_r\tau_r\ge1$ this is drawn in one go as $1+\mathrm{Poisson}(c-1)$ events.  Desorbed
+particles leave from a random point of the element and, as SPARTA does, fly a whole step next
+time.  No chemical heat is tallied for this model.
+
+\paragraph{Tallies} (as SPARTA's \code{compute surf}).  For every hit, incoming minus outgoing:
+\begin{equation}
+\label{eq:f-tally}
+\Delta p=mv-\sum_{\mathrm{out}}m_pv_p,\qquad
+\Delta E=\Big(\tfrac12m|v|^2+e_r+e_v\Big)_{\mathrm{in}}-\sum_{\mathrm{out}}\Big(\tfrac12m_p|v_p|^2+e_{r,p}+e_{v,p}\Big)+Q_r ,
+\end{equation}
+summed per element; force $=\Fn\sum\Delta p/\Delta t$, heat flux $=\Fn\sum\Delta E/(A_e\Delta t)$.
+Kinetic, rotational, vibrational and chemical ($Q_r$) parts are also kept separately, as are
+number and mass fluxes.  A desorption counts as an emission with nothing coming in.
+
+\subsection{Inflow and initial state}
+\label{sec:fwd-inflow}
+
+\paragraph{Idea.}  An open face behaves as a window onto a gas at rest in equilibrium (plus a bulk
+velocity).  Each species crosses it at its own rate, because lighter molecules are faster.
+
+For species $s$ with number fraction $\chi_s$, reservoir density $n$, temperature $T$ and bulk
+velocity $U$, on a face of area $A_f$ with inward normal $\hat n$:
+\begin{equation}
+\label{eq:f-inflow}
+\bar N_s=\frac{\chi_s\,n\,v_s\,F(s_s)\,A_f\,\Delta t}{\Fn},\quad v_s=\sqrt{\frac{2\kB T}{m_s}},\quad
+s_s=\frac{U\cdot\hat n}{v_s},\quad F(s)=\frac{e^{-s^2}+\sqrt\pi\,s\,(1+\mathrm{erf}\,s)}{2\sqrt\pi} .
+\end{equation}
+The number entering is $\lfloor\bar N_s\rfloor$ plus one with probability equal to the fraction,
+independently per species (SPARTA's \code{perspecies yes}).  Each entrant gets
+\begin{itemize}
+\item a uniform position on the face;
+\item a normal speed $y\,v_s$, $y>0$ drawn from the density $\propto y\,e^{-(y-s_s)^2}$ (by
+inverting its distribution function; SPARTA uses rejection), and tangential components Gaussian
+with variance $\kB T/m_s$ about $U$;
+\item internal energy from equilibrium at $T$ (rotation and smooth vibration: exponential for
+2 dof; levels: $p_n\propto e^{-n\theta/T}$);
+\item a flight time $\Delta t\,U'$.
+\end{itemize}
+Candidates beyond the fixed capacity or without a free slot are counted and fail the run.
+($F$ is kept for $s<-3$, where SPARTA sets it to zero.)
+
+\emph{Example.}  $n=10^{21}$\,m$^{-3}$, 79\,\% N$_2$ and 21\,\% O$_2$, $T=300$\,K, $U=500$\,m/s,
+$A_f=10^{-4}$\,m$^2$, $\Delta t=10^{-6}$\,s, $\Fn=10^{11}$:
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\hline
+ & $v_s$ (m/s) & $s_s$ & $F(s_s)$ & $\bar N_s$ & without thermal motion\\
+\hline
+N$_2$ & 422.1 & 1.185 & 1.198 & 399.6 & 395\\
+O$_2$ & 395.0 & 1.266 & 1.276 & 105.9 & 105\\
+\hline
+\end{tabular}
+\end{center}
+So 399 N$_2$ enter, and a 400th with probability 0.58.
+
+\paragraph{Initial state.}  A fixed number of particles is placed uniformly in space; each draws a
+species with probabilities $\chi_s$, a Maxwellian velocity with its own mass plus the bulk
+velocity, and equilibrium internal energy.  (A case may set its own, such as the two halves of a
+shock tube.)
+
+\subsection{What has been verified}
+\label{sec:fwd-status}
+
+The status below is the one recorded in \code{docs/CHEM.md} on 2026-12-25.  ``s.e.'' is the standard
+error over seeds.
+\begin{center}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.6cm}p{2.5cm}>{\raggedright\arraybackslash}p{7.8cm}@{}}
+\hline
+check of this code & against & result\\
+\hline
+slab flows (F1): Ar viscosity, Ar and Ar--He conductivity & SPARTA, theory & agree (8 seeds)\\
+slab flows (F1): Ar--He viscosity & SPARTA, theory & $+2.3$ s.e.\ at 8 seeds, $-0.3$ with 16 new seeds, $+0.9$ with all 24\\
+diffusion (F1) & --- & \textbf{[under construction]} not measured\\
+N$_2$/N reactor (F3), 12 seeds & SPARTA & agrees at all 11 times\\
+reacting air tube (F4a), 64 seeds against 96 & SPARTA & all profiles pass; 19 reaction counts agree (chi-square 15).  Open: the coldest tenth is 4.5\,\% cooler (2.6 s.e., worst of ten blocks)\\
+inert air tube (F4a), 16 seeds & SPARTA & all pass\\
+rounds against sequential scan & this code & same draws, same decisions (test in the repository)\\
+internal energy (F2) kernels & quadrature & unit tests exist (\code{tests/test\_chem\_energy.py}); no ensemble gate recorded\\
+walls in the flow, sticking, adsorption & SPARTA & \textbf{[under construction]} not verified\\
+H$_2$/O$_2$ in this code & SPARTA & \textbf{[under construction]} not verified\\
+recombination in a flow & SPARTA & no result recorded\\
+\hline
+\end{tabular}
+\end{center}
+Separately, \code{examples/chem/sparta/README.md} records SPARTA itself against theory and
+measurement (collision rates, viscosity, conductivity, diffusion, relaxation, reaction rates).
+Those runs define the reference; they are not checks of this code.
+
+\clearpage
+\subsection{Summary on one page}
+\label{sec:fwd-summary}
+
+No reacting-flow sensitivity is implemented yet: the ``adjoint'' column gives what
+sections~\ref{sec:operator}--\ref{sec:table} derive and plan.  The existing single-species
+adjoint of the main code covers inflow, wall and shape parameters of a monatomic gas.  Some
+forward kernels have unit-tested derivatives, which are not flow sensitivities.
+
+\begin{center}
+\footnotesize
+\raggedright\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{3.7cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.9cm}p{0.6cm}@{}}
+\hline
+process & model & inputs & adjoint sensitivities planned & done\\
+\hline
+collision rate & NTC, one group, VSS \eqref{eq:f-q}--\eqref{eq:f-cap} & $d,\omega,T_{\mathrm{ref}}$, mass; $\Delta t,\Fn$ & $d,\omega,T_{\mathrm{ref}}$, mass (sec.~\ref{sec:params}) & no\\
+scattering & VSS angle \eqref{eq:f-scatter} & $\alpha$ & $\alpha$ & no\\
+internal exchange & Larsen--Borgnakke \eqref{eq:f-phi}--\eqref{eq:f-level} & $Z_r,Z_v$ or $Z_{r,\infty},T^*,C_1,C_2$; $\theta$ & relaxation numbers (sec.~\ref{sec:lb}), $\theta$ (sec.~\ref{sec:levels}) & no\\
+gas reactions & TCE \eqref{eq:f-tce} & $z,\Ea,A,b,Q$ & $A,b$, heat; $\Ea$ with a threshold term (sec.~\ref{sec:threshold}) & no\\
+recombination & TCE with third body \eqref{eq:f-rec} & $A,b$; $\beta$ & $A,b$ (third-body term, sec.~\ref{sec:operator}) & no\\
+wall re-emission & diffuse / specular \eqref{eq:f-diffuse} & $T_w,a_c$ & $T_w,a_c$ (sec.~\ref{sec:walls}) & no\\
+wall reaction & \code{prob}, \code{global} & $p_r,Q_r$ & $p_r,Q_r$ & no\\
+sticking & residence time \eqref{eq:f-stick} & $\sigma_s,\tau_s$ & $\sigma_s,\tau_s$ & no\\
+adsorption & coverage, GS and PS \eqref{eq:f-theta}--\eqref{eq:f-ps} & rate constants, $c_{\max}$, initial counts & rate constants, sites, initial coverage (sec.~\ref{sec:adsorb}) & no\\
+inflow & flux per species \eqref{eq:f-inflow} & $n,T,U,\chi_s$ & all, incl.\ absent species (sec.~\ref{sec:sources}) & no\\
+initial state & Maxwellian mixture & composition, $T$ & composition & no\\
+body shape & surface mesh & shape parameters & shape (sec.~\ref{sec:shape}) & no\\
+\hline
+\end{tabular}
+\end{center}
+\clearpage
 
 % =======================================================================================
 \section{The generalised collision operator and its adjoint}

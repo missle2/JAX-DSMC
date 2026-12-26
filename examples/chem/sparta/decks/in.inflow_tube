@@ -1,0 +1,32 @@
+# Reacting air entering a tube at xlo (hot, drifting) and leaving at xhi (vacuum outflow).
+# vars: seed datadir nrho temp vx fnum lx nx dt eq window
+seed            ${seed}
+dimension       2
+global          gridcut 0.0 comm/sort yes nrho ${nrho} fnum ${fnum}
+boundary        o r p
+create_box      0 ${lx} 0 1e-4 -0.5 0.5
+create_grid     ${nx} 1 1
+species         ${datadir}/air.species N2 O2 N O NO
+mixture         in N2 frac 0.79
+mixture         in O2 frac 0.21
+mixture         in vstream ${vx} 0 0 temp ${temp}
+# as in.shock_tube: a high starting collision cap
+mixture         all temp 40000
+collide         vss all ${datadir}/air.vss
+collide_modify  rotate smooth vibrate discrete
+react           tce ${datadir}/air.tce
+fix             in emit/face in xlo twopass
+create_particles in n 0 twopass
+timestep        ${dt}
+run             ${eq}
+reset_timestep  0
+compute         g grid all all nrho u trot
+compute         t thermal/grid all all temp
+compute         s grid all species nrho
+compute         v tvib/grid all all
+fix             gav ave/grid all 1 ${window} ${window} c_g[*] c_t[*] c_v[*] c_s[*]
+dump            1 grid all ${window} grid.out id xc f_gav[*]
+dump_modify     1 first no
+stats           ${window}
+stats_style     step cpu np nattempt ncoll nreact
+run             ${window}

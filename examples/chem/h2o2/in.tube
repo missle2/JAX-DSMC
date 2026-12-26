@@ -1,0 +1,45 @@
+# Preheated reacting H2/O2/H/Ar tube, closed (specular ends), 1-D: see tube.py.
+# `n 0` takes the count from nrho: a count with a region is cut down to the region.
+# Run by sparta_ref.py, which passes every variable from reactor.CASES["tube"].
+# vars: seed datadir lx nx ly fnum dt steps every window rboost nl tl nr tr xH2 xO2 xH xAR
+seed            ${seed}
+dimension       2
+global          gridcut 0.0 comm/sort yes fnum ${fnum}
+boundary        r r p
+create_box      0 ${lx} 0 ${ly} -0.5 0.5
+create_grid     ${nx} 1 1
+variable        mid equal 0.5*${lx}
+region          hi block 0 ${mid} INF INF INF INF
+region          lo block ${mid} ${lx} INF INF INF INF
+species         ${datadir}/h2o2.species H2 H O2 O OH H2O HO2 H2O2 AR vibfile ${datadir}/h2o2.vib
+mixture         left H2 frac ${xH2}
+mixture         left O2 frac ${xO2}
+mixture         left H frac ${xH}
+mixture         left AR frac ${xAR}
+mixture         left nrho ${nl} vstream 0 0 0 temp ${tl}
+mixture         right H2 frac ${xH2}
+mixture         right O2 frac ${xO2}
+mixture         right H frac ${xH}
+mixture         right AR frac ${xAR}
+mixture         right nrho ${nr} vstream 0 0 0 temp ${tr}
+# SPARTA starts every cell's collision cap from this temperature (default 273 K); too low it
+# lets fast particles cross uncollided (docs/CHEM.md)
+mixture         all temp 10000
+collide         vss all ${datadir}/h2o2.vss
+collide_modify  vibrate discrete rotate smooth
+react           tce ${datadir}/h2o2.tce
+react_modify    rboost ${rboost}
+fix             vib vibmode
+create_particles left n 0 region hi twopass
+create_particles right n 0 region lo twopass
+compute         g grid all all u trot evib
+compute         th thermal/grid all all temp
+compute         s grid all species nrho
+fix             gav ave/grid all 1 ${window} ${every} c_g[*] c_th[*] c_s[*] ave one
+# the first frame (step 0) is the initial state
+dump            1 grid all ${every} grid.out id xc f_gav[*]
+compute         c count H2 H O2 O OH H2O HO2 H2O2 AR
+timestep        ${dt}
+stats_style     step cpu np nattempt ncoll nreact c_c[1] c_c[2] c_c[3] c_c[6]
+stats           ${every}
+run             ${steps}

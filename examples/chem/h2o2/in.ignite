@@ -1,5 +1,8 @@
 # 0-D H2/O2 ignition in a closed box (stoichiometric, no diluent).
-# Run from this directory; override with -var, e.g. -var n0 1e24 -var T 2000 -var npart 20000 -var steps 4000
+# By hand, from this directory; override with -var, e.g. -var n0 1e24 -var T 2000 -var steps 4000
+# (sparta_ref.py passes all of them; L^3 = 1e-15 m3 and fnum = n0 L^3 / npart)
+variable seed index 12345
+variable datadir index .
 variable n0 index 1.0e24
 variable T index 2000
 variable npart index 20000
@@ -7,30 +10,38 @@ variable dt index 1.0e-10
 variable steps index 2000
 variable every index 200
 variable L index 1.0e-5
+variable rboost index 100
 variable fnum equal ${n0}*${L}*${L}*${L}/${npart}
 
-seed 12345
+seed ${seed}
 dimension 3
-global gridcut 0.0 comm/sort yes
+global gridcut 0.0 comm/sort yes fnum ${fnum}
 boundary p p p
 create_box 0 $L 0 $L 0 $L
 create_grid 4 4 4
 
-species h2o2.species H2 H O2 O OH H2O HO2 H2O2 AR vibfile h2o2.vib
-mixture gas H2 H O2 O OH H2O HO2 H2O2 AR vstream 0 0 0 temp $T trot $T tvib $T
+species ${datadir}/h2o2.species H2 H O2 O OH H2O HO2 H2O2 AR vibfile ${datadir}/h2o2.vib
+mixture gas H2 H O2 O OH H2O HO2 H2O2 AR nrho ${n0} vstream 0 0 0 temp $T
 mixture gas H2 frac 0.6666667
 mixture gas O2 frac 0.3333333
 mixture gas H O OH H2O HO2 H2O2 AR frac 0.0
-global nrho ${n0} fnum ${fnum}
+# SPARTA starts every cell's collision cap from this temperature (default 273 K)
+mixture all temp 10000
 
-collide vss all h2o2.vss
+collide vss all ${datadir}/h2o2.vss
 collide_modify vibrate discrete rotate smooth
-react tce h2o2.tce
+react tce ${datadir}/h2o2.tce
+react_modify rboost ${rboost}
 fix vib vibmode
 create_particles gas n ${npart}
 
 compute c count H2 H O2 O OH H2O HO2 H2O2 AR
 compute t temp
+compute g grid all all u trot evib
+compute th thermal/grid all all temp
+compute s grid all species nrho
+fix gav ave/grid all 1 1 ${every} c_g[*] c_th[*] c_s[*] ave one
+dump 1 grid all ${every} grid.out id xc f_gav[*]
 timestep ${dt}
 stats_style step np ncoll nreact c_t c_c[1] c_c[2] c_c[3] c_c[4] c_c[5] c_c[6] c_c[7] c_c[8] c_c[9]
 stats ${every}

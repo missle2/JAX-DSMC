@@ -67,6 +67,8 @@ class ChemStatic:
     relax: str = "constant"
     partial_energy: bool = True
     recomb_boost: float = 1000.0
+    tally_only: bool = False
+    """``react_modify compute_chem_rates yes``: reactions are counted, not performed."""
     dissociation_scatter: str = "sparta"
     channel_choice: str = "sparta"
     cap_margin: float = 1.2

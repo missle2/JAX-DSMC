@@ -555,6 +555,56 @@ for chem in ("no", "yes"):
         f"air shock tube at 1 microsecond, chemistry {chem}", profile=profile_tube)  # fmt: skip
 
 
+# ---- recombination and inflow (examples/chem/gas_gates.py) ----------------------------------
+
+
+def reaction_file(name):
+    """``[(formula, reactants)]`` of a reaction file among the five neutrals, in file order."""
+    path = os.path.join(HERE, "data", name)
+    with open(path) as fh:
+        lines = [line.strip() for line in fh]
+    lines = [line for line in lines if line and not line.startswith("#")]
+    out = []
+    for head in lines[::2]:
+        left = head.split("-->")[0].split(" + ")
+        out.append((head, [w.strip() for w in left]))
+    return [(head, left) for head, left in out if all(n in NAMES for n in left)]
+
+
+def derive_recomb_rates(case, run):
+    """As ``derive_chem_rates``; for a recombination the coefficient is ``k3 n`` (the third body
+    is not divided out), so that events = k n_a n_b still."""
+    count, v = _counts(run, NAMES), case["vars"]
+    out = {}
+    for formula, left in reaction_file(v["tce"]):
+        if all(v[f"f{n}"] > 0.0 for n in left):
+            tally = run["gas"].get(formula, 0.0)
+            out[formula.replace(" ", "")] = _rate(case, run, {"left": left}, count, tally)
+    return out | {"temp": _last(run, "f_avg")}
+
+
+for temp in (5000.0, 10000.0):
+    for part, word in (("yes", "partial"), ("no", "total")):
+        add(f"chem_rates_recomb_{temp / 1000:g}k_{word}", "in.chem_recomb",
+            {"temp": temp, "partial": part, "vibrate": "discrete", "npart": 100000,
+             "fnum": NRHO * VOLUME / 100000, "dt": 2e-8, "steps": 400, "tce": "recomb.tce",
+             "rboost": 1000.0} | MIX5, 16,
+            f"reaction rates with recombination at {temp:g} K, partial_energy {part}",
+            derive=derive_recomb_rates)  # fmt: skip
+
+add("reactor_recomb", "in.reactor_recomb",
+    {"temp": 8000.0, "vibrate": "discrete", "npart": 50000, "fnum": NRHO * VOLUME / 50000,
+     "dt": 7e-9, "every": 20, "steps": 2000, "fN2": 0.2, "fO2": 0.1, "fN": 0.35, "fO": 0.35,
+     "tce": "recomb_fast.tce", "rboost": 100.0}, 16,
+    "adiabatic 0-D reactor with recombination, atom-rich air from 8000 K",
+    derive=derive_reactor)  # fmt: skip
+
+add("inflow_tube", "in.inflow_tube",
+    {"nrho": 1e22, "temp": 12000.0, "vx": 3000.0, "lx": 0.02, "nx": 200,
+     "fnum": 1e22 * 0.02 * 1e-4 / 40000, "dt": 1e-8, "eq": 2000, "window": 1000}, 16,
+    "reacting air entering a tube hot and leaving into vacuum", profile=profile_tube)  # fmt: skip
+
+
 # ---- circle and adsorption ----------------------------------------------------------------
 
 

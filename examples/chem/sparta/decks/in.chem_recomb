@@ -1,0 +1,28 @@
+# As in.chem_rates, with a reaction file that has recombinations (react_modify recomb yes, the
+# default): rates counted without performing the reactions.
+# vars: seed datadir tce rboost temp partial vibrate npart fnum dt steps fN2 fO2 fN fO fNO
+seed            ${seed}
+dimension       3
+global          gridcut 1.0e-5 comm/sort yes nrho 7.07043E22 fnum ${fnum}
+boundary        rr rr rr
+create_box      0 1e-4 0 1e-4 0 1e-4
+create_grid     10 10 10
+species         ${datadir}/air.species N2 O2 N O NO
+mixture         gas N2 frac ${fN2}
+mixture         gas O2 frac ${fO2}
+mixture         gas N frac ${fN}
+mixture         gas O frac ${fO}
+mixture         gas NO frac ${fNO}
+mixture         gas vstream 0 0 0 temp ${temp}
+collide         vss all ${datadir}/air.vss
+collide_modify  rotate smooth vibrate ${vibrate}
+react           tce ${datadir}/${tce}
+react_modify    compute_chem_rates yes partial_energy ${partial} rboost ${rboost}
+create_particles gas n ${npart} twopass
+compute         count count N2 O2 N O NO
+compute         temp temp
+timestep        ${dt}
+fix             avg ave/time 1 ${steps} ${steps} c_temp
+stats           ${steps}
+stats_style     step cpu np nattempt ncoll c_count[*] c_temp f_avg
+run             ${steps}

@@ -314,6 +314,8 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
     collide_fn=None,
     collision_params=None,
     internal_fn=None,
+    move_fn=None,
+    move_params=None,
 ):
     """One timestep.  Module-level and bound with ``partial`` (decision 14).
 
@@ -332,11 +334,13 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
     ``collide`` rewrites velocities but never positions, so cell occupancy is
     unchanged.
     """
-    partition = sort.partition_active(static)
+    partition = sort.partition_active(static) and move_fn is None
     if partition:
         # the carried cell order rides last in the carry (`run` adds and removes it)
         *carry, sort_carry = carry
-    if reward is None:
+    if move_fn is not None:
+        state, cstate, wcarry = carry
+    elif reward is None:
         state, cstate = carry
     else:
         state, cstate, j_acc = carry
@@ -347,7 +351,17 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
     wall_events = []
     tracking = {}
     tallies = None
-    if not collide_only:
+    if move_fn is not None:
+        # `run(move_fn=)`: the walls' own tracker moves the entrants with everyone else
+        if res is not None:
+            state, wcarry, injected, shortfall, source_details = move_fn.inject(
+                state, wcarry, grid, faces, res, sp, params.fnum[0], params.dt, k, base_key,
+                capacity, internal_fn, collision_params,
+            )  # fmt: skip
+        state, wcarry, wall_rows, wall_counts = move_fn.move(
+            state, wcarry, grid, sp, faces, mesh, move_params, params.dt, k, base_key
+        )
+    elif not collide_only:
         if faces is None:
             state, fold = move_with_decisions(state, grid, params.dt, bc)
             # the boundary fold index is a frozen decision too -- see boundary.fold_index
@@ -426,7 +440,9 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
                     internal_fn=internal_fn,
                     internal_params=collision_params,
                 )
-    if partition:
+    if move_fn is not None:
+        state, table = move_fn.table(state, wcarry, grid)  # without attached particles
+    elif partition:
         table, sort_carry = sort.update_table(state, grid, sort_carry)
     else:
         table = sort.build_table(state, grid)
@@ -521,6 +537,16 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
     else:
         m = sample.moments(state, table, grid, params, sp)
     out = (m, diag) if record is None else (m, diag, record)
+    if move_fn is not None:
+        state, taken = move_fn.restore(state, wcarry)
+        state, wcarry, born_rows, refused = move_fn.finish(
+            state, wcarry, grid, sp, mesh, move_params, k, base_key
+        )
+        chem = {**(diag.chem or {}), **wall_counts}
+        chem["wall_born_overflow"] = chem["wall_born_overflow"] + refused
+        chem["wall_attached_overflow"] = taken
+        diag = dataclasses.replace(diag, chem=chem)
+        return (state, cstate, wcarry), (m, diag, wall_rows + born_rows)
     if emit_surface:
         out = (*out, tallies)
     return new_carry, out
@@ -597,6 +623,9 @@ def run(
     collide_fn=None,
     collision_params=None,
     internal_fn=None,
+    move_fn=None,
+    move_params=None,
+    move_state=None,
 ):
     """Run ``static.n_steps`` timesteps.
 
@@ -658,7 +687,19 @@ def run(
     internal energies of entrants (``species`` ``i32[M]``, ``temp`` the scalar reservoir
     temperature); required with a source when ``state`` carries internal energies.  Walls
     leave internal energies unchanged.
+
+    ``move_fn`` (:class:`jax_dsmc.chem.track.Tracker`, ``None``: the path above) replaces the
+    move, the walls and the entrants' flight, and adds a step end for the walls.  It needs
+    ``faces``, ``move_params`` (the wall model's traced parameters) and ``move_state``
+    (``move_fn.start``).  The result is then ``((state, cstate, move_state), (out, diagnostics,
+    tally))``, the tally stacked over steps (:func:`jax_dsmc.chem.track.unpack_tally`); its
+    counters go in ``Diagnostics.chem``.  Forward only.
     """
+    if move_fn is not None:
+        if faces is None or move_state is None:
+            raise ValueError("move_fn needs faces and move_state")
+        if capture or emit_surface or collide_only or reward is not None:
+            raise ValueError("move_fn takes no capture, emit_surface, collide_only or reward")
     if collide_fn is not None and capture:
         raise ValueError("capture records NTC pair decisions; it cannot run with collide_fn")
     if res is not None and (faces is None or collide_only or capacity < 1):
@@ -697,11 +738,15 @@ def run(
         collide_fn=collide_fn,
         collision_params=collision_params,
         internal_fn=internal_fn,
+        move_fn=move_fn,
+        move_params=move_params,
     )
     policy = getattr(jax.checkpoint_policies, static.remat_policy, None)
     body = jax.checkpoint(body, policy=policy, static_argnums=())
     init = (state, cstate) if reward is None else (state, cstate, jnp.float64(0.0))
-    partition = sort.partition_active(static)
+    if move_fn is not None:
+        init = (state, cstate, move_state)
+    partition = sort.partition_active(static) and move_fn is None
     if partition:
         # the carried cell order lives inside the scan only: a run starts from the full
         # sort of its initial state and returns the carry it was given (structure too)

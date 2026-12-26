@@ -8,7 +8,9 @@ SPARTA: ``surf_react_adsorb.cpp`` (Swaminathan Gopalan et al. 2018), ``surf_coll
 :func:`gs_react`, :func:`gs_scatter`, :func:`record` (adds to ``Coverage.delta``).  At the end of
 every ``nsync``-th step, after collisions: :func:`sync` = commit the deltas, run the PS reactions,
 commit again; then :func:`ps_emit` gives the desorbed particles, which fly for ``left`` seconds
-(not ``dt``) in the next step.
+(not ``dt``) in the next step.  (SPARTA draws that time and then overwrites it with ``dt`` in the
+move, because ``add_particle`` leaves the particle marked as resident: :mod:`.adsorb_wall` does
+the same by default.)
 
 **Reproduced from SPARTA.**  The counts lag by up to ``nsync`` steps; coverage is clamped at 1 in
 the adsorption factors but the count itself may exceed the sites (:func:`over_capacity`);
@@ -623,9 +625,10 @@ def empty_coverage(n_elements: int, n_surface_species: int, n_ps: int = 0) -> Co
 
 def record(rx: AdsorbReactions, coverage: Coverage, element, reaction, on) -> Coverage:
     """Add the hits' reactions to ``delta``; rows with ``on`` false are ignored."""
-    change = jnp.where(on[:, None], jnp.asarray(delta_table(rx))[reaction], 0)
-    element = jnp.where(on, element, 0)
-    return coverage._replace(delta=coverage.delta.at[element].add(change))
+    on = on & (reaction >= 0)
+    change = jnp.asarray(delta_table(rx))[reaction]
+    element = jnp.where(on, element, coverage.delta.shape[0])  # out of range: dropped
+    return coverage._replace(delta=coverage.delta.at[element].add(change, mode="drop"))
 
 
 def commit(coverage: Coverage):
@@ -715,6 +718,26 @@ def ps_react(rx: AdsorbReactions, sites: Sites, coverage: Coverage, dt, u):
     )
     left_over = jnp.sum(_pending(rate, clock), axis=1)
     return Coverage(coverage.count, delta, clock), reactions, left_over
+
+
+def ps_counts(rx: AdsorbReactions, sites: Sites, coverage: Coverage, dt, key):
+    """:func:`ps_react` in closed form: ``(coverage', n)``, ``n`` ``i32[E, P]`` events.
+
+    The rates are fixed during a call, so a reaction with ``c = rate clock >= 1`` happens
+    ``1 + Poisson(c - 1)`` times and leaves ``rate clock' = 1 - Exp(1)``.  Same distribution as
+    SPARTA's loop of one event at a time, for any number of events.
+    """
+    rate = lax.stop_gradient(ps_rates(rx, sites, coverage.count))
+    clock = coverage.clock + jnp.where(ps_available(rx, coverage.count), dt * sites.nsync, 0.0)
+    c = rate * clock
+    due = c >= 1.0
+    k_count, k_wait = jax.random.split(key)
+    extra = jax.random.poisson(k_count, jnp.where(due, c - 1.0, 0.0), dtype=jnp.int32)
+    n = jnp.where(due, 1 + extra, 0)
+    wait = jax.random.exponential(k_wait, c.shape, dtype=jnp.float64)
+    clock = jnp.where(due, (1.0 - wait) / jnp.where(due, rate, 1.0), clock)
+    delta = coverage.delta + n @ jnp.asarray(delta_table(rx))[:-1]
+    return Coverage(coverage.count, delta.astype(jnp.int32), clock), n
 
 
 def sync(rx: AdsorbReactions | None, sites: Sites, coverage: Coverage, dt, u):

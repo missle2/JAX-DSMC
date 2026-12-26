@@ -15,6 +15,7 @@ seed (same variables, same deck) is reused.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -23,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -83,9 +85,10 @@ def stage_data(work):
 
 def command(case, seed, data):
     deck = os.path.join(HERE, "decks", case["deck"])
-    binary = os.path.join(SPARTA, "build", "src", "spa_serial")
+    binary = os.environ.get("SPA") or os.path.join(SPARTA, "build", "src", "spa_serial")
     cmd = [
         *([LOCK, "cpu"] if LOCK else []),
+        *os.environ.get("SPA_LAUNCH", "").split(),
         binary,
         "-in",
         deck,
@@ -165,16 +168,21 @@ def average(dicts):
 
 
 def commit():
-    return subprocess.run(
-        ["git", "-C", SPARTA, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-    ).stdout.strip()
+    """SPARTA's commit, or ``unknown`` where ``SPARTA_DIR`` is not a checkout (a cluster)."""
+    out = subprocess.run(
+        ["git", "-C", SPARTA, "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+    )
+    return out.stdout.strip() or "unknown"
 
 
-def run_case(name, n_seeds, work):
+def run_case(name, n_seeds, work, first=0, jobs=1, results=None, keep=()):
+    """``keep``: keys of the case's profile whose per-seed values are stored under ``samples``."""
     case = CASES[name]
     data = stage_data(work)
-    seeds = [12345 + 1000 * i for i in range(n_seeds)]
-    dirs = [run_seed(name, case, s, work, data) for s in seeds]
+    seeds = [12345 + 1000 * i for i in range(first, first + n_seeds)]
+    one = functools.partial(run_seed, name, case, work=work, data=data)
+    with ThreadPoolExecutor(jobs) as pool:
+        dirs = list(pool.map(one, seeds))
     runs = [load_seed(case, d) for d in dirs]
     derived = [case["derive"](case, r) for r in runs] if case.get("derive") else []
     table = {
@@ -182,7 +190,7 @@ def run_case(name, n_seeds, work):
         "deck": f"examples/chem/sparta/decks/{case['deck']}",
         "about": case["about"],
         "sparta_commit": commit(),
-        "binary": "spa_serial",
+        "binary": os.path.basename(os.environ.get("SPA") or "spa_serial"),
         "vars": case["vars"],
         "seeds": seeds,
         "seconds_per_seed": float(np.mean([float(np.loadtxt(f"{d}/done")) for d in dirs])),
@@ -195,10 +203,15 @@ def run_case(name, n_seeds, work):
     if case.get("theory"):
         table["theory"] = case["theory"](case, table)
     if case.get("profile"):
-        table["grid"] = average([case["profile"](case, r["grid"]) for r in runs])
+        profiles = [case["profile"](case, r["grid"]) for r in runs]
+        table["grid"] = average(profiles)
+        if keep:
+            table["samples"] = {k: [_round(p[k]) for p in profiles] for k in keep}
     if "surf" in runs[0]:
         table["surf"] = average([r["surf"] for r in runs])
-    path = os.path.join(HERE, "results", f"{name}.json")
+    results = results or os.path.join(HERE, "results")
+    os.makedirs(results, exist_ok=True)
+    path = os.path.join(results, f"{name}.json")
     with open(path, "w") as fh:
         text = json.dumps(table, indent=1)
         fh.write(re.sub(r"\n\s+(?=[-\d])|(?<=\d)\n\s+(?=\])", " ", text) + "\n")
@@ -230,6 +243,10 @@ def main():
     ap.add_argument("--show", action="store_true", help="print stored results, run nothing")
     ap.add_argument("--seeds", type=int, default=None, help="default: the case's own number")
     ap.add_argument("--work", default="/tmp/chem-reference")
+    ap.add_argument("--first-seed", type=int, default=0, help="index of the first seed")
+    ap.add_argument("--jobs", type=int, default=1, help="SPARTA processes at a time")
+    ap.add_argument("--results", default=None, help="directory of the JSON (default: results/)")
+    ap.add_argument("--keep", nargs="*", default=(), help="profile keys stored per seed")
     args = ap.parse_args()
     if args.list or not args.cases:
         for name, c in CASES.items():
@@ -243,7 +260,7 @@ def main():
         elif args.dry_run:
             print(" ".join(command(CASES[name], 12345, os.path.join(args.work, "data"))))
         else:
-            show(run_case(name, n, args.work))
+            show(run_case(name, n, args.work, args.first_seed, args.jobs, args.results, args.keep))
             sys.stdout.flush()
 
 
