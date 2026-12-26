@@ -156,3 +156,33 @@ def test_polygon_starts_are_sharp_bodies_of_the_requested_size():
             lead, trail = v[[0, 3]].mean(axis=0), v[[1, 2]].mean(axis=0)
             assert lead[1] > trail[1]  # leading edge up
             assert abs(np.degrees(np.arctan2(lead[1] - trail[1], trail[0] - lead[0])) - 10) < 1e-9
+
+
+def test_step_length_does_not_depend_on_round_off_far_from_the_body():
+    """Adam turns the filtered gradient's round-off far from the body into steps of order one:
+    the step at the surface has the nominal length and is unchanged by a rounding of ``g``."""
+    import jax.numpy as jnp  # noqa: PLC0415
+    import optax_rules as OX  # noqa: PLC0415
+    import optimize as O  # noqa: PLC0415
+
+    from jax_dsmc.mesh import levelset as L  # noqa: PLC0415
+
+    lo, hi, h = np.zeros(2), np.array([12.0, 3.0]), 0.1
+    origin, shape = L.grid_for_box(lo, hi, h)
+    ls = L.from_analytic(np.array([1.5, 1.5]), 0.8, origin, h, shape)
+    x = np.asarray(L.knots(ls)).reshape(*shape, 2)
+    near = np.abs(np.asarray(L.value(ls, L.knots(ls))).reshape(shape)) < h
+    g = np.where(near, x[..., 0] - 1.2, 0.0)
+    cfg = dict(O.default_config(), filter="helmholtz", filter_radius=0.2, step=0.05)
+    steps = []
+    for grad in (g, g.astype(np.float32).astype(float)):
+        ctx = OX.Context()
+        tx = OX.build("ox_adam", ctx, cfg["step"])
+        state = tx.init(jnp.asarray(ls.coef))
+        for scale in (1.0, -0.8, 0.9, -0.95):  # cancels at the surface, not in the round-off
+            sm = O.smoothing(cfg, ls, lo, hi, np.where(near, 1.0, 0.0)[None])
+            delta, state = OX.step(tx, state, ctx, scale * grad, ls, None, cfg, sm)
+        steps.append(delta)
+    assert abs(np.abs(steps[0][near]).max() / cfg["step"] - 1.0) < 0.05
+    assert np.abs(steps[0]).max() <= cfg["step"] * (1 + 1e-12)
+    assert np.abs((steps[0] - steps[1])[near]).max() < 1e-4 * cfg["step"]

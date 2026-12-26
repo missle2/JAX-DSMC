@@ -30,6 +30,14 @@ solves.  The voxel block is cropped to the body's bounding box plus a margin (st
 current coefficients), its counts rounded up to multiples of :data:`ROUND` voxels so few
 shapes are compiled.
 
+Free tips (2026-12-26, :func:`settings`).  In a wedge or cone of half-angle ``a`` every ``g``
+has the component ``sin a`` along the axis, which the smoothing keeps, so ``|eta| >= sin a`` up
+to the tip; in a plate of thickness ``t`` the surface value is ``1 - sech(t / 2r)``, which falls
+to 0 with ``t``.  ``eta_c = sin(tip_angle)`` therefore leaves every tip and edge blunter than
+``tip_angle`` alone, and ``r = r_s / arcsech(1 - eta_c)`` keeps a plate's limit at ``2 r_s``.  The
+paper's ``eta_c = 0.937`` with ``r = r_s / (2 sqrt 3)`` is the case of 70 degrees: it penalises
+the corners of a thick square and every pointed nose.
+
 No nested function definitions (module-level functions bound with ``functools.partial``).
 """
 
@@ -56,6 +64,7 @@ class SkeletonSettings:
     """The measure's constants (paper values where they have one).
 
     r_s: half the minimum length scale (m).
+    smoothing: the Helmholtz radius ``r`` over ``r_s`` (:func:`settings`).
     spacing: voxel spacing (m); 0 = ``min(h / 2, r_s / 1.5)``.
     heat_scale: sqrt(tau) / r_s, the heat step's diffusion length over ``r_s``.
     eta_c, xi, p: eq. 20's correction, transition and exponent (0.937, 1e-3, 2).
@@ -67,6 +76,7 @@ class SkeletonSettings:
     """
 
     r_s: float
+    smoothing: float = 1.0 / (2.0 * math.sqrt(3.0))
     spacing: float = 0.0
     heat_scale: float = 2.0
     eta_c: float = 0.937
@@ -78,6 +88,15 @@ class SkeletonSettings:
     width: float = 1.0
     tol: float = 1e-10
     maxiter: int = 4000
+
+
+def settings(r_s: float, tip_angle: float = 0.0) -> SkeletonSettings:
+    """The measure for the limit ``2 r_s`` that leaves tips and edges of half-angle above
+    ``tip_angle`` (degrees) free; 0 = the paper's constants."""
+    if not tip_angle:
+        return SkeletonSettings(r_s=r_s)
+    eta_c = math.sin(math.radians(tip_angle))
+    return SkeletonSettings(r_s=r_s, eta_c=eta_c, smoothing=1.0 / math.acosh(1.0 / (1.0 - eta_c)))
 
 
 def voxel_spacing(ls: LevelSet, s: SkeletonSettings) -> float:
@@ -193,7 +212,7 @@ def fields(coef, ls, x, counts, hv, s: SkeletonSettings):
     grads = jnp.stack(jnp.gradient(theta, hv), axis=0)
     norm = jnp.sqrt(jnp.sum(grads**2, axis=0) + (1e-9 / hv) ** 2)
     g = grads / norm
-    r2 = (s.r_s / (2.0 * math.sqrt(3.0))) ** 2
+    r2 = (s.smoothing * s.r_s) ** 2
     react = solid + s.reaction_void
     eta = jnp.stack([_solve(react, faces, r2, hv, solid * g[a], s) for a in range(len(counts))])
     mag = jnp.sum(eta**2, axis=0) / s.eta_c**2  # (|eta| / eta_c)^2

@@ -1983,6 +1983,8 @@ PAPER_ITERATIONS = 150
 # The thickness penalty's weight, x J_0.  2-D: of 0, 0.3, 1 and 3 (``paperthick``) only 3 left
 # no surface under the limit.  3-D: about three times the balance, as 3 is in 2-D.
 PAPER_WEIGHT, PAPER_WEIGHT_3D = 3.0, 1.0
+# Noses of a half-angle above this are free of the thickness penalty (degrees, skeleton.settings).
+PAPER_TIP_ANGLE = 20.0
 CELL_BASIS = "cell:cubicv:adapt1.5:guard32:align0.9:both"  # ensemble_backward.CELL_BASIS
 SPHERE_DRAG, SPHERE_VOLUME = 2.443238526935362, 4.214628770157608  # SPHERE_REFS (diffuse)
 PAPER_ADJOINT = (
@@ -2000,7 +2002,8 @@ def _paper_flags(wall: str, thickness: float, weight: float = PAPER_WEIGHT) -> s
     """The adjoint on ``wall`` and the constraints every paper run shares."""
     return (
         f"{PAPER_ADJOINT} {PAPER_WALLS[wall]} --thickness-method skeleton "
-        f"--thickness {weight:g} --thickness-min {thickness:g} --thickness-ramp-start 20 "
+        f"--thickness {weight:g} --thickness-min {thickness:g} "
+        f"--thickness-tip-angle {PAPER_TIP_ANGLE:g} --thickness-ramp-start 20 "
         f"--thickness-ramp-end 60 --topology-guard 1 --converge-window 0 --iterations {PAPER_ITERATIONS} "
         f"--step-decay {PAPER_ITERATIONS}"
     )
@@ -2021,7 +2024,27 @@ def _paper2d(tag, wall, arm, seeds=1, start=32, weight=PAPER_WEIGHT) -> str:
         f"{update} --recentre 1 {FIX} --knudsen 0.5 --mach 10 --dt 2.5e-5 --a-max 256 "
         f"{KNPULLBACK} {WARM} {_paper_flags(wall, 1.0, weight)}"
     )
+    if arm == "hz_mma":  # MMA's own asymptotes set its step: the cosine froze it on the way
+        cmd = cmd.replace(f"--step-decay {PAPER_ITERATIONS}", "--step-decay 0", 1)
     return cmd.replace("--fnum-scale 2 ", "--fnum-scale 5 ", 1)
+
+
+def _nosecheck_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``nosecheck``: the step scaled at the surface and the penalty that leaves noses free, on
+    the specular 2-D problem before anything is rerun: the random numbers that stayed blunt
+    (132) with the published penalty (the step alone) and with the new one, those that did not
+    (32) with the new one, and MMA without the step decay.  One node, about 3 h."""
+    del gpus_per_node
+    new = {a: _paper2d(f"paper2d_nose_r{a}", "spec", "hz_adam", 1, a) for a in (32, 132)}
+    tip = f"--thickness-tip-angle {PAPER_TIP_ANGLE:g}"
+    step = new[132].replace("paper2d_nose_r132", "paper2d_nose_step_r132", 1)
+    assert tip in step
+    return {
+        "step_r132": step.replace(tip, "--thickness-tip-angle 0", 1),
+        "r132": new[132],
+        "r32": new[32],
+        "mma": _paper2d("paper2d_nose_mma", "spec", "hz_mma"),
+    }
 
 
 def _paperthick_jobs(gpus_per_node: int) -> dict[str, str]:
@@ -3168,6 +3191,7 @@ NEW_GROUPS = {
     "paperthick": _paperthick_jobs,
     "paperopt": _paperopt_jobs,
     "paperseeds": _paperseeds_jobs,
+    "nosecheck": _nosecheck_jobs,
     "paper3d": _paper3d_jobs,
     "walllevel": _walllevel_jobs,
     "leveldensity": _leveldensity_jobs,

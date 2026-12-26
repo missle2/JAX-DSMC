@@ -7,7 +7,8 @@ after the per-coefficient rule (the elementwise normalisation undoes the smoothi
 first-order area-tangent projection, and the step size.  ``ox_adam`` is the shipped Adam step
 exactly (``scratch/optax/chain.py``: 4e-16 of the step over 8 iterates).
 
-The shipped step rescales every step to the largest normal displacement ``step``; that erases
+The shipped step rescales every step to the largest normal displacement ``step`` at the
+surface (:func:`_at_surface`; until 2026-12-26 the largest entry in the box); that erases
 whatever a rule does to the step's MAGNITUDE (schedules, learning-rate-free estimates, AMSGrad
 -type denominators) and keeps only its DIRECTION.  So the arms split:
 
@@ -44,6 +45,8 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 from optax import contrib
+
+from jax_dsmc.mesh import levelset as L
 
 COSINE_ITERATES = 300
 CAP = 4.0  # the magnitude rules' largest normal displacement, in units of ``step``
@@ -102,33 +105,51 @@ def _tangent(updates, state, params=None, *, ctx, **extra):
     return jnp.asarray(tangent_component(np.asarray(updates), ctx.g_area)[0]), state
 
 
+def _at_surface(updates, ctx):
+    """The largest entry of ``updates`` at the knots next to the surface (``|phi| < h |grad
+    phi|``).  Not the largest anywhere: away from the body the filtered gradient decays to
+    round-off, which Adam's division by its own history turns into steps of order one, and with
+    the box's largest entry as the scale those set the length of the step at the surface
+    (2026-12-26: 0.2-0.6 of ``step`` at the nose, changed by 40 % by a rounding)."""
+    x = L.knots(ctx.ls)
+    phi, grad = L.value_and_grad(ctx.ls, x)
+    near = jnp.abs(phi) < ctx.ls.h * L.safe_norm(grad)
+    return jnp.max(jnp.where(near.reshape(updates.shape), jnp.abs(updates), 0.0))
+
+
+def _scaled(updates, size, big):
+    """``updates`` with its entries of size ``big`` brought to ``size``, none beyond it."""
+    return jnp.clip(size * updates / jnp.maximum(big, 1e-300), -size, size)
+
+
 def _rescale(updates, state, params=None, *, ctx, **extra):
-    """A descent step whose largest entry is ``ctx.step``."""
+    """A descent step whose largest entry at the surface is ``ctx.step``."""
     del params, extra
-    return -ctx.step * updates / jnp.maximum(jnp.abs(updates).max(), 1e-300), state
+    return -_scaled(updates, ctx.step, _at_surface(updates, ctx)), state
 
 
 def _rescale_scheduled(updates, state, params=None, *, ctx, schedule, **extra):
     """:func:`_rescale` to ``schedule(count) * ctx.step``."""
     del params, extra
     size = schedule(state.count) * ctx.step
-    out = -size * updates / jnp.maximum(jnp.abs(updates).max(), 1e-300)
+    out = -_scaled(updates, size, _at_surface(updates, ctx))
     return out, _Count(state.count + 1)
 
 
 def _cap(updates, state, params=None, *, ctx, **extra):
     """A descent step (already signed) scaled down to at most ``CAP * ctx.step``."""
     del params, extra
-    big = jnp.abs(updates).max()
-    return updates * jnp.minimum(1.0, CAP * ctx.step / jnp.maximum(big, 1e-300)), state
+    big = _at_surface(updates, ctx)
+    cap = CAP * ctx.step
+    return _scaled(updates, jnp.minimum(big, cap), big), state
 
 
 def _cap_scheduled(updates, state, params=None, *, ctx, schedule, **extra):
     """:func:`_cap` to ``schedule(count) * ctx.step``."""
     del params, extra
-    big = jnp.abs(updates).max()
+    big = _at_surface(updates, ctx)
     cap = schedule(state.count) * ctx.step
-    return updates * jnp.minimum(1.0, cap / jnp.maximum(big, 1e-300)), _Count(state.count + 1)
+    return _scaled(updates, jnp.minimum(big, cap), big), _Count(state.count + 1)
 
 
 def _cap_cosine(count):

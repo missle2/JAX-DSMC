@@ -223,6 +223,9 @@ def default_config():
             # descent grows thin noses (scratch/skeleton/compare.py: the dlhp bulge); the
             # skeleton's removes the thin tip
             "thickness_method": "probe",
+            # skeleton: tips and edges of a half-angle above this (degrees) are not penalised
+            # (skeleton.settings; 0 = the published constants, which penalise below ~70)
+            "thickness_tip_angle": 0.0,
             "thickness_ramp_start": 0,
             "thickness_ramp_end": 0,
             # topology guard (2026-10-27; 1 = on): after each step the knots' inside set keeps
@@ -1419,7 +1422,9 @@ def thinness_and_gradient(cfg, ls, lo, hi, iterate):
     if cfg["thickness_method"] == "skeleton":
         threshold = (SK.ramp(iterate, cfg["thickness_ramp_start"], cfg["thickness_ramp_end"])
                      if cfg["thickness_ramp_end"] > 0 else 1.0)  # fmt: skip
-        t, g = SK.penalty_and_gradient(ls, lo, hi, threshold, SK.SkeletonSettings(r_s=0.5 * depth))
+        t, g = SK.penalty_and_gradient(
+            ls, lo, hi, threshold, SK.settings(0.5 * depth, cfg["thickness_tip_angle"])
+        )
         return t, np.asarray(g)
     if cfg["thickness_method"] != "probe":
         raise ValueError(f"unknown thickness_method {cfg['thickness_method']!r}")

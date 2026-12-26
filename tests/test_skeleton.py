@@ -75,3 +75,33 @@ def test_optimizer_dispatches_on_thickness_method():
     t_probe = O.thinness_and_gradient(cfg, ls, LO, HI, 0)[0]
     # the band version (optimize's) against the full sub-grid integral: band truncation only
     assert abs(t_probe / float(L.body_thinness(ls, LO, HI, 2 * R_S, 4)) - 1.0) < 1e-5
+
+
+def _wedge(half_angle, length=2.4):
+    """A wedge pointing at ``-x`` with its tip at ``x = -1.2``, closed by a vertical base."""
+    origin, shape = L.grid_for_box(LO, HI, H)
+    template = L.LevelSet(coef=jnp.zeros(shape), lo=jnp.asarray(origin), h=H)
+    x, a = np.asarray(L.knots(template)), np.radians(half_angle)
+    tip = x[:, 0] + 1.2
+    side = np.abs(x[:, 1]) * np.cos(a) - tip * np.sin(a)
+    return L.from_values(np.maximum(side, tip - length).reshape(shape), origin, H)
+
+
+def test_tip_angle_frees_noses_and_keeps_the_plate_limit():
+    """With a free half-angle of 20 degrees the surface of a 30 degree wedge next to its tip has
+    ``S_c = 0`` where the paper's constants flag it; plates under the limit stay flagged, at
+    least as strongly, and plates at and above it free."""
+    paper, free = K.settings(R_S), K.settings(R_S, 20.0)
+    assert paper == K.SkeletonSettings(r_s=R_S)
+    flagged = []
+    for s in (paper, free):
+        f = K.surface_fields(_wedge(30.0), LO, HI, s)
+        x = K._centres(f["origin"], f["counts"], f["hv"]).reshape(*f["counts"], 2)
+        tip = (np.abs(f["phi"]) < H / 2) & (x[..., 0] < -0.4)
+        flagged.append(f["s_c"][tip].max())
+    assert flagged[0] > 0.2
+    assert flagged[1] < 1e-3
+    p = {m: [K.penalty_and_gradient(_slab(m * R_S), LO, HI, 1.0, s)[0] for s in (paper, free)]
+         for m in (1.5, 2.2)}  # fmt: skip
+    assert p[1.5][1] > p[1.5][0] > 0.0
+    assert p[2.2][1] < 0.05
