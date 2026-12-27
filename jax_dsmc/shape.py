@@ -835,6 +835,7 @@ class Silhouette(NamedTuple):
     x_alt: jax.Array
     v_alt: jax.Array
     r_alt: jax.Array
+    distance: jax.Array
 
 
 SILHOUETTE_ROWS = 512
@@ -937,6 +938,25 @@ def silhouette_cotangent(geo, to_go, rec_k, lam_k, setup, fit, band, width=None)
     return c, geo.x_star
 
 
+def silhouette_realised(geo, to_go, band):
+    """:func:`silhouette_cotangent` without a fit (2026-12-26): ``V_hit - V_miss`` at the
+    tangent point from the band's own outcomes.
+
+    The fitted value of a virtual miss is contaminated: its nodes include the particles about
+    to hit, worth a full impulse where the miss is worth none (5 % of the silhouette of the
+    diffuse sphere at M10 at any density, scratch/fitgate/sil_fm_fit3d.py).  Here the hits
+    alone give the value after a hit and the misses alone that of a miss.  Both vary across the
+    band (the gas layer at the wall), so each one-sided average carries the boundary weight
+    ``4 - 6 u``, ``u = |phi_min| / band``: unit mean and zero first moment on ``[0, 1]``, exact
+    for a value linear in the distance.  The hit's reward has no such spread: it is the
+    virtual hit's at the tangent point (``r_alt``) for either side, averaged over the whole
+    window ``2 band``."""
+    linear = (4.0 - 6.0 * geo.distance / band) / band
+    value = jnp.where(geo.hit_first, to_go.post.head[0], -to_go.start)
+    rate = geo.r_alt / (2.0 * band) + linear * value
+    return jnp.where(geo.in_band, -rate, 0.0), geo.x_star
+
+
 def silhouette_geometry(ls, x, v, survivors, events, rec_k, step, key, setup, band, reward):
     """The estimator-independent part of :func:`silhouette_cotangent` for one step: the
     closest approach of every survivor's undeflected line, the band test (one passing per
@@ -1006,7 +1026,7 @@ def silhouette_geometry(ls, x, v, survivors, events, rec_k, step, key, setup, ba
             time=t_star[None],
         )
         r_alt = reward(virtual, None, rec_k, step)[0]
-    return Silhouette(in_band, hit_first, x_star, side, x_alt, v_alt, r_alt)
+    return Silhouette(in_band, hit_first, x_star, side, x_alt, v_alt, r_alt, jnp.abs(phi_min))
 
 
 def _phi_at(coef, ls, x_star):
@@ -1895,11 +1915,16 @@ def _gradient_step(  # noqa: PLR0912, PLR0915 -- one step's cotangents, kept in 
         for fit, g in zip(fits, g_sil, strict=True):
             settings = _fit_settings(fit)
             key_sil = tuple(settings[name] for name in ("pool", "k", "basis", "halfspace"))
+            if fit["realised"]:
+                key_sil = "realised"
             if key_sil not in done:
-                c_sil, x_star = silhouette_cotangent(
-                    geo, to_go, rec_k, lam_k, setup["map"], settings, silhouette_band,
-                    setup.get("width"),
-                )  # fmt: skip
+                if fit["realised"]:
+                    c_sil, x_star = silhouette_realised(geo, to_go, silhouette_band)
+                else:
+                    c_sil, x_star = silhouette_cotangent(
+                        geo, to_go, rec_k, lam_k, setup["map"], settings, silhouette_band,
+                        setup.get("width"),
+                    )  # fmt: skip
                 phi = functools.partial(_phi_at, ls=mesh_g.body, x_star=x_star)
                 (done[key_sil],) = jax.vjp(phi, geom)[1](c_sil)
             sil.append(jax.tree.map(jnp.add, g, done[key_sil]))
@@ -1932,7 +1957,7 @@ def _fit_settings(fit):
     estimator entry, excluding the projection and frame-only settings."""
     return {
         name: value for name, value in fit.items()
-        if name not in ("along", "frame", "endpoint", "frame_basis", "flight")
+        if name not in ("along", "frame", "endpoint", "frame_basis", "flight", "realised")
     }
 
 
@@ -2156,7 +2181,8 @@ def _gradient(
          "frame": bool(e[5]) if len(e) > 5 else False,
          "endpoint": bool(e[6]) if len(e) > 6 else False,
          "frame_basis": e[7] if len(e) > 7 else None,
-         "flight": bool(e[8]) if len(e) > 8 else False}
+         "flight": bool(e[8]) if len(e) > 8 else False,
+         "realised": bool(e[9]) if len(e) > 9 else False}
         for e in estimators
         for pool, k_e, along in (e[:3],)
     )  # fmt: skip
@@ -2377,7 +2403,7 @@ def hit_ahead(records, mesh):
 
 
 VARIANTS = {
-    # (pool, k, along, halfspace, basis, frame, endpoint, frame_basis, flight).
+    # (pool, k, along, halfspace, basis, frame, endpoint, frame_basis, flight, realised).
     # Optional entries after along default to the unframed fit. frame_basis
     # changes the outgoing derivatives only, keeping silhouette values fixed.
     # compared in review section 7.6 item 5; every one of them is one-sided (the last hit's
@@ -2436,10 +2462,12 @@ WEIGHTED_ALONG = (
 WALL_VARIANTS = {
     "wf_weight_along": WEIGHTED_ALONG,
     "wf_arrival": (*WEIGHTED_ALONG[:2], "trace_arrival", *WEIGHTED_ALONG[3:]),
+    "wf_band": (*WEIGHTED_ALONG[:2], "trace_arrival", *WEIGHTED_ALONG[3:], False, True),
     "wf_flight": (*WEIGHTED_ALONG, True),
 }
 """``"wf_arrival"`` is ``"wf_weight_along"`` with :func:`arrival_gate`'s source; the two are
-identical on a wall that is not fully diffuse.  ``"wf_flight"`` differentiates the next
+identical on a wall that is not fully diffuse.  ``"wf_band"`` is ``"wf_arrival"`` with the
+silhouette's values read from the realised outcomes (:func:`silhouette_realised`).  ``"wf_flight"`` differentiates the next
 ballistic hit exactly (:func:`flight_frame_gradients`; needs ``level_flight``) and is
 ``"wf_weight_along"`` on a convex body."""
 

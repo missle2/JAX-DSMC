@@ -1004,6 +1004,42 @@ def test_silhouette_term_counts_the_hit_set_change(acc):
         np.testing.assert_allclose(d_dr, expected, rtol=0.15)
 
 
+def test_realised_silhouette_is_the_tangent_point_jump():
+    """:func:`shape.silhouette_realised` on the rays of the test above, with values that vary
+    across the band: a miss at distance ``d`` is worth ``A (1 - 4 d)``, a hit ``C (1 + 6 d)`` at
+    depth ``d``, so the term is the rate of new hits times ``impulse + C - A``, whatever ``d``
+    the band reaches; approaching particles, worth a full impulse, have no say in it."""
+    grid = _grid2()
+    lo, m = levelset.grid_for_box(grid.lo, grid.hi, 0.125)
+    ls = levelset.from_analytic(jnp.array([5.0, 5.0]), 3.0, lo, 0.125, m, n_sample=16)
+    mesh = cut.build_mesh(ls, grid, radius=1, sub=4)
+    wall = WallParams.uniform(2, T_WALL, acc=0.0, n_models=1).with_model(2, 0, temp=T_WALL, acc=1.0)
+    db = 0.0002
+    b = jnp.concatenate((jnp.arange(-3.2, -2.8, db), jnp.arange(2.8, 3.2, db)))
+    n = b.shape[0]
+    x = jnp.stack((jnp.full(n, 5.0 - 1.2), 5.0 + b), axis=1)
+    v = jnp.zeros((n, 3)).at[:, 0].set(700.0)
+    dt = 1.0 / 500.0
+    alive = jnp.ones(n, bool)
+    key = jax.random.PRNGKey(3)
+    static = SimStatic(N=n, D=2, S=1, G=1, A_max=2, K_bounce=4, n_steps=1)
+    faces = Faces.uniform(BC.SPECULAR, 2)
+    setup = shape._setup(key, grid, faces, wall, MASS, dt, mesh, 0.0, 0.0, static)["map"]
+    reward = functools.partial(_drag, mass=MASS, scale=1e-3)
+    x1, v1, _a, _lp, _tal, events = shape.wall_map(shape.geometry(mesh), x, v, alive, key, **setup)
+    impulse = MASS * 700.0 * 1e-3
+    miss, hit = -0.4 * impulse, 0.3 * impulse
+    geo = shape.silhouette_geometry(
+        mesh.body, x, v, alive, events, _Rec(x1, v1, alive), 0, key, setup, 0.05, reward
+    )
+    d = jnp.where(geo.in_band, geo.distance, 0.0)
+    lam = jnp.where(geo.hit_first, hit * (1.0 + 6.0 * d), miss * (1.0 - 4.0 * d))
+    r_k = shape._as_event_array(reward(events, None, None, 0), events)
+    to_go = shape._to_go(lam, r_k, shape.as_split(events).slot)
+    c, _x_star = shape.silhouette_realised(geo, to_go, 0.05)
+    np.testing.assert_allclose(-float(c.sum()), 2.0 / db * (impulse + hit - miss), rtol=0.03)
+
+
 def _approach_dense(x, v, ls, candidate):
     del candidate
     return levelset.closest_approach(x, v, ls)

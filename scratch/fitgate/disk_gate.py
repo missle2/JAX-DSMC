@@ -17,7 +17,7 @@ from jax_dsmc import ensemble_backward
 
 CONTROLS = ("radius", "mode2", "mode2s", "bump_nose", "bump_side")
 GATES = ("c10_spec", "c25_spec_m2", "c10_spec_M3_kn02", "c10_diff_M3_kn02", "c10_hot_m2",
-         "c25_diff_m2")  # fmt: skip
+         "c25_diff_m2", "c10_diff_kn10_m2")  # fmt: skip
 OUT = Path("examples/mesh/results/fitgate/disk_level")
 PARTS = ("pathwise_x", "pathwise_v", "pathwise_tally", "score", "timing", "silhouette", "order")
 
@@ -37,7 +37,7 @@ def run(args):
     folder = "smoke" if args.smoke else f"f{args.fnum:g}" + ("_pool1" if args.pooled else "")
     dest = args.out / folder
     dest.mkdir(parents=True, exist_ok=True)
-    names = ("wf_weight_along", "wf_arrival") if cfg["acc"] else ("wf_weight_along",)
+    names = ("wf_arrival", "wf_band") if cfg["acc"] else ("wf_weight_along",)
     for seed in range(*args.seeds):
         path = dest / f"{args.gate}_{seed}.json"
         if path.exists():

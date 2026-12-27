@@ -15,7 +15,7 @@ if case.startswith("disk"):  # disk (specular M 10), diskdiff, diskM3 (the diffu
     cfg, body = dict(gates.reference_config(gate)[0]), None
 elif case == "spherediff":
     cfg, body = configure("sphere", "plane", False)
-    cfg.update(acc=1.0, t_wall=273.15)
+    cfg.update(acc=1.0, t_wall=273.15, a_max=96)
 else:
     cfg, body = configure(case, "plane", False)
 cfg.update(fnum_scale=scale, steps=1, window=1, hit_map=False, map_wall_partners=False)

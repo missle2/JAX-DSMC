@@ -2282,6 +2282,40 @@ def _levelcheck_jobs(gpus_per_node: int) -> dict[str, str]:
     }
 
 
+def _bandcheck_jobs(gpus_per_node: int) -> dict[str, str]:
+    """Closes the diffuse adjoint: the silhouette from the band's realised outcomes (``wf_band``)
+    beside the fitted one (``wf_arrival``) on the same trajectories.  Eight new seeds of the
+    diffuse sphere at 40 per free cell with own-cell fits, and the 2-D diffuse disks on
+    ``disklevel``'s seeds, where the paired change adds to its 16-32 seed means.  New FDs for
+    the sphere only: a shift, whose drag change the adjoints put at +0.1 instead of about 0, and
+    eight more histories of the three directions (stretch is known to 2 % only)."""
+    del gpus_per_node
+    pool = "XLA_PYTHON_CLIENT_PREALLOCATE=true OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate"
+    disk = {
+        (gate, a): f"{pool}/disk_gate.py {gate} --fnum 2 --seeds {a} {a + n} "
+        "--out examples/mesh/results/fitgate/disk_band"
+        for gate, a, n in (
+            ("c25_diff_m2", 2048, 2),
+            ("c25_diff_m2", 2050, 2),
+            ("c10_diff_M3_kn02", 2048, 4),
+            ("c10_hot_m2", 2048, 4),
+            ("c10_diff_kn10_m2", 2048, 4),
+        )
+    }
+    # the two short gates share a GPU, so that the group fills two nodes
+    last = disk.pop(("c10_diff_kn10_m2", 2048))
+    disks = {f"disk_{gate}_s{a}": command for (gate, a), command in disk.items()}
+    disks["disk_c10_hot_m2_s2048"] += f" && {last}"
+    sphere = {
+        f"sphere_s{a}": f"{pool}/level_gate.py sphere flight --diffuse --fnum 0.4 "
+        f"--seeds {a} {a + 2} && {pool}/level_gate.py sphere shift --diffuse --fnum 0.33 "
+        f"--bounces 256 --seeds {a} {a + 2} && {pool}/level_gate.py sphere fd --diffuse "
+        f"--fnum 0.33 --bounces 256 --seeds {a + 4} {a + 6}"
+        for a in range(2562, 2570, 2)
+    }
+    return {**sphere, **disks}
+
+
 def _disklevel_jobs(gpus_per_node: int) -> dict[str, str]:
     """The 2-D disk gates through the 3-D estimator (level-set hits, bounded order fit and
     thin-layer source on every coefficient), at the FDs' density and at ~50 per free cell, the
@@ -3200,6 +3234,7 @@ NEW_GROUPS = {
     "levelnext": _levelnext_jobs,
     "levelpool": _levelpool_jobs,
     "levelcheck": _levelcheck_jobs,
+    "bandcheck": _bandcheck_jobs,
     "walllevelfd": lambda n: _walllevel_jobs(n, fd=True),
     "wallswitch": _wallswitch_jobs,
     "wallswitchfd": lambda n: _wallswitch_jobs(n, fd=True),

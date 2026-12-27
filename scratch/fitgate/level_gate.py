@@ -25,7 +25,8 @@ CASES = ("sphere", "drag", "ldfl")
 
 DIFFUSE = {"acc": 1.0, "t_wall": 273.15, "silhouette_band": 0.03, "order_form": "guard"}
 """Fully diffuse walls as in the 2-D gates (variant_gate.DIFFUSE), with the corrections that
-act on every coefficient: bounded order fit and the thin-layer source (``wf_arrival``)."""
+act on every coefficient: bounded order fit and the thin-layer source, and (2026-12-26)
+the silhouette's values from the realised outcomes (``wf_band``)."""
 
 
 def configure(label, mode, smoke, diffuse=False):
@@ -81,8 +82,8 @@ def adj(cfg, body, key):
     variant = "wf_weight_along" if cfg["hit_map"] else "along_pool_plane"
     names = (variant,)
     if cfg["acc"]:
-        variant = "wf_arrival"
-        names = ("wf_weight_along", variant)
+        variant = "wf_band"
+        names = ("wf_arrival", variant)
     elif cfg.get("next_hit"):
         variant = "wf_flight"
         names = ("wf_weight_along", variant)
@@ -122,10 +123,10 @@ def adj(cfg, body, key):
                 + float(jnp.sum(w * (t.pathwise_v - plain.pathwise_v)))
             }
     if cfg["acc"]:
-        plain = terms["wf_weight_along"]
+        plain = terms["wf_arrival"]  # the fitted silhouette, on the same trajectories
         for k, w in weights.items():
             changes[k] = {
-                "arrival": float(jnp.sum(w * (t.pathwise_x - plain.pathwise_x))),
+                "band": float(jnp.sum(w * (t.silhouette - plain.silhouette))),
                 "guard": float(jnp.sum(w * (t.order - t.order_alt))),
             }
     return dict(
