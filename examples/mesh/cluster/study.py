@@ -2079,15 +2079,17 @@ def _paperopt_jobs(gpus_per_node: int) -> dict[str, str]:
 
 def _paperseeds_jobs(gpus_per_node: int) -> dict[str, str]:
     """``paperseeds``: realisations per iterate at the same iterates, repeated on other random
-    numbers; ``paperthick``'s ``w3`` is the first repeat with one.  S > 2 needs more than
-    a day: resubmit to resume."""
+    numbers, and the band filter, with the step scaled at the surface and free tips (new tags: a
+    finished run of the same tag does nothing).  ``nosecheck``'s ``r32`` and ``r132`` are the
+    other repeats with one realisation.  About 3 h per realisation: one GPU each, 26 h."""
     del gpus_per_node
-    repeats = {1: (132, 232), 2: (32, 132), 4: (32, 132), 8: (32,)}
-    return {
-        f"S{n}_r{a}": _paper2d(f"paper2d_spec_S{n}_r{a}", "spec", "hz_adam", n, a)
+    repeats = {1: (232,), 2: (32, 132), 4: (32, 132), 8: (32,)}
+    runs = {
+        f"S{n}_r{a}": _paper2d(f"paper2d_free_S{n}_r{a}", "spec", "hz_adam", n, a)
         for n, starts in repeats.items()
         for a in starts
     }
+    return {**runs, "band": _paper2d("paper2d_free_band", "spec", "band_adam")}
 
 
 def _paper3d_jobs(gpus_per_node: int) -> dict[str, str]:

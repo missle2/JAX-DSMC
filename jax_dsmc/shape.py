@@ -993,11 +993,11 @@ def silhouette_geometry(ls, x, v, survivors, events, rec_k, step, key, setup, ba
     phi_min = jnp.where(candidate, phi_min, jnp.inf)
     x_star = jax.lax.stop_gradient(x + s_min[:, None] * vhat)
     # one passing per trajectory: a miss counts in the step whose move contains the
-    # closest-approach point (strictly inside: a particle that starts at its closest
-    # approach is one that just left the surface, and one still approaching at the end
-    # of the step is counted when it gets there); a hit counts in the step it hits
-    interior = (s_min > 1e-3 * ls.reach) & (s_min < length)
-    passing = jnp.where(hit_first, s_min > 1e-3 * ls.reach, interior)
+    # closest-approach point in (0, length]. The minimum search keeps s=0
+    # for a departing ray. A positive lower cutoff would discard a strip
+    # on every move, even an entire step for slow particles. A hit counts
+    # in its impact step even when its undeflected minimum lies later.
+    passing = (s_min > 0.0) & (hit_first | (s_min <= length))
     in_band = survivors & (jnp.abs(phi_min) < band) & ~hit_later & passing
     # the surface normal at the band's closest approaches only (a unit placeholder
     # elsewhere: those rows are never used)

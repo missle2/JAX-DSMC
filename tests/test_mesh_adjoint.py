@@ -1040,6 +1040,32 @@ def test_realised_silhouette_is_the_tangent_point_jump():
     np.testing.assert_allclose(-float(c.sum()), 2.0 / db * (impulse + hit - miss), rtol=0.03)
 
 
+def test_silhouette_miss_is_independent_of_step_phase():
+    """A straight miss crosses the tangent once, even just after a step boundary."""
+    grid = _grid2()
+    lo, m = levelset.grid_for_box(grid.lo, grid.hi, 0.0625)
+    ls = levelset.from_analytic(jnp.array([5.0, 5.0]), 3.0, lo, 0.0625, m, n_sample=16)
+    mesh = cut.build_mesh(ls, grid, radius=1, sub=4)
+    wall = WallParams.uniform(2, T_WALL, acc=0.0, n_models=1).with_model(2, 0, temp=T_WALL, acc=1.0)
+    # Three successive starts of each ray, separated by 1 cm.
+    offsets = jnp.array([0.0002, 0.005, 0.0098])
+    dx = (jnp.arange(-1, 2)[:, None] * 0.01 - offsets).ravel()
+    n = dx.size
+    x = jnp.stack((5.0 + dx, jnp.full(n, 8.01)), axis=1)
+    v = jnp.zeros((n, 3)).at[:, 0].set(100.0)
+    alive = jnp.ones(n, bool)
+    key = jax.random.PRNGKey(3)
+    static = SimStatic(N=n, D=2, S=1, G=1, A_max=2, K_bounce=4, n_steps=1)
+    faces = Faces.uniform(BC.SPECULAR, 2)
+    setup = shape._setup(key, grid, faces, wall, MASS, 1e-4, mesh, 0.0, 0.0, static)["map"]
+    x1, v1, _, _, _, events = shape.wall_map(shape.geometry(mesh), x, v, alive, key, **setup)
+    geo = shape.silhouette_geometry(
+        mesh.body, x, v, alive, events, _Rec(x1, v1, alive), 0, key, setup, 0.03, None
+    )
+    assert not geo.hit_first.any()
+    np.testing.assert_array_equal(geo.in_band.reshape(3, 3), [[False] * 3, [True] * 3, [False] * 3])
+
+
 def _approach_dense(x, v, ls, candidate):
     del candidate
     return levelset.closest_approach(x, v, ls)

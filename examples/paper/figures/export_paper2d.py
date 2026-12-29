@@ -32,7 +32,10 @@ RUNS = {  # name -> (tag, realisations per iterate, starting seed)
     "S4_r132": ("paper2d_spec_S4_r132", 4, 132),
     "S8_r32": ("paper2d_spec_S8_r32", 8, 32),
     "band": ("paper2d_w3_spec_band_adam", 1, 32),
-    "mma": ("paper2d_w3_spec_hz_mma", 1, 32),
+    # 2026-12-27: the step scaled at the surface and the penalty that leaves tips free
+    "A": ("paper2d_nose_r32", 1, 32),
+    "B": ("paper2d_nose_r132", 1, 132),
+    "mma": ("paper2d_nose_mma", 1, 32),
 }
 SET = {32: "A", 132: "B", 232: "C"}
 HALF = 4  # half width of the running mean
@@ -81,7 +84,7 @@ def main():
         width = nose_width(line)
         print(f"{name:8s} n {len(j)}  J20 {j[EARLY].mean():.3f}  J127 {j[LATE].mean():.3f}  "
               f"last15 {j[-15:].mean():.3f}  nose {width:.2f} m", flush=True)  # fmt: skip
-        if name[0] == "S":
+        if name[0] == "S":  # the runs before 2026-12-27, until ``paperseeds`` is repeated
             rows.append(
                 f"{s} & {SET[start]} & {j[EARLY].mean():.3f} & {j[LATE].mean():.3f} & "
                 f"{width:.2f}\\\\"

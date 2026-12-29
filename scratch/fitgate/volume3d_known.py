@@ -2,15 +2,15 @@
 one, for a known value on the real gas state.
 
 Value: the next hit's mean impulse attenuated by the gas on the way, plus the attenuated share
-times a smooth value of a scattered particle.  As in production (``level_flight``) the impulse of
-the next hit is exact and only the remainder is fitted.  Fit and truth share partners and
+times a smooth value of a scattered particle.  This proxy uses an untapered sphere impulse,
+whereas level_flight uses a finite tapered ray and maps first-move hits.  Fit and truth share partners and
 scattering draws.  ``COPIES`` images under the (y, z) square symmetry: the same flow, denser.
 Also the increments of the particles leaving the wall (the along-flight part of the wall slope).
 
-    PYTHONPATH=.:scratch/fitgate python3 scratch/fitgate/volume3d_known.py COPIES own|pool [SEED]
+    PYTHONPATH=.:scratch/fitgate python3 scratch/fitgate/volume3d_known.py COPIES own|pool [SEED] [SHIFT] [--project]
 """
 
-import sys
+import argparse
 
 import jax
 import jax.numpy as jnp
@@ -20,8 +20,15 @@ from examples.mesh import forward as F
 from jax_dsmc import cell_fit, ensemble_device as dev
 from jax_dsmc.ensemble_backward import CELL_BASIS
 
-copies, pooled = int(sys.argv[1]), sys.argv[2] == "pool"
-rng = np.random.default_rng(int(sys.argv[3]) if len(sys.argv) > 3 else 0)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("copies", type=int, choices=range(1, 9))
+parser.add_argument("basis", choices=("own", "pool"))
+parser.add_argument("seed", type=int, nargs="?", default=0)
+parser.add_argument("shift", type=float, nargs="?", default=0.)
+parser.add_argument("--project", action="store_true")
+args = parser.parse_args()
+copies, pooled = args.copies, args.basis == "pool"
+rng = np.random.default_rng(args.seed)
 basis = CELL_BASIS + (":pool1" if pooled else "")
 Z = np.load("scratch/fitgate/out/state_spherediff_f4.npz")
 x, v, n = Z["x"], Z["v"], Z["n"]
@@ -106,7 +113,19 @@ print(f"copies {copies} {'pooled' if pooled else 'own'}: {len(cells)} cut cells,
 near = rad < 1 + 5 * dx[0]
 imp, val = np.zeros(len(x)), np.zeros(len(x))
 imp[near], val[near] = parts(x[near], v[near])
-rest = val - imp
+# Optional momentum-invariance audit. Add a conserved momentum to the
+# objective (including the matching change to wall impulse), then remove
+# a single common linear component estimated from ballistic misses.
+shift = args.shift
+beta = 0.0
+if args.project:
+    missed = near & (imp == 0)
+    ux = v[missed, 0]
+    du = ux - ux.mean()
+    beta = du @ (val[missed] + shift * ux) / (du @ du)
+change = shift - beta
+print(f"added momentum {shift:.4f}, projected {beta:.4f}")
+rest = val + change * v[:, 0] - (1 + change) * imp
 normals = np.where((rad < 1 + dx[0])[:, None], x / rad[:, None], 0.0)
 scale = jnp.concatenate((jnp.asarray(dx), jnp.full(3, sigma)))
 
@@ -146,7 +165,7 @@ for block in np.array_split(cells, max(1, len(cells) * (P * (8 if pooled else 1)
         fit = true = 0.0
         for a, u, sgn in ((i, vi, 1), (j, vj, 1), (i, v[i], -1), (j, v[j], -1)):
             im, tv = parts(x[a], u)
-            fit = fit + sgn * (im + np.asarray(cell_fit.evaluate(
+            fit = fit + sgn * ((1 + change) * im + np.asarray(cell_fit.evaluate(
                 field, jnp.asarray(r), jnp.asarray(x[a]), jnp.asarray(u), scale, basis,
                 q_normal=jnp.asarray(normals[a]))))  # fmt: skip
             true = true + sgn * tv
@@ -156,8 +175,9 @@ f, t, c, i = np.concatenate(rows).T
 c, i = c.astype(int), i.astype(int)
 C = np.stack([np.bincount(c, a, N) for a in (f, t)], 1) / volume.clip(1e-12)[:, None]
 unit = None
-for name, k in (("expand", 0), ("nose shift", 1), ("stretch", 2)):
-    s = (C[cells] * patch[cells, k][:, None]).sum(0)
+for name, k in (("expand", 0), ("nose shift", 1), ("stretch", 2), ("axial", 3)):
+    w = patch[:, k] if k < 3 else patch[:, 0] + 2 * patch[:, 2]
+    s = (C[cells] * w[cells, None]).sum(0)
     unit = unit or abs(s[1])
     print(f"  volume term {name:11s} fit {s[0] / unit:+.3f}  exact {s[1] / unit:+.3f}  "
           f"error {(s[0] - s[1]) / unit:+.3f}   (units: |exact expand|)")

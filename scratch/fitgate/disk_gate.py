@@ -22,7 +22,7 @@ OUT = Path("examples/mesh/results/fitgate/disk_level")
 PARTS = ("pathwise_x", "pathwise_v", "pathwise_tally", "score", "timing", "silhouette", "order")
 
 
-def run(args):
+def run(args, *, names=None):
     cfg, parameter, _, start, _ = gates.reference_config(args.gate)
     cfg.update(
         fnum_scale=args.fnum, hit_map=True, map_wall_partners=True, compact_frame=True,
@@ -37,7 +37,8 @@ def run(args):
     folder = "smoke" if args.smoke else f"f{args.fnum:g}" + ("_pool1" if args.pooled else "")
     dest = args.out / folder
     dest.mkdir(parents=True, exist_ok=True)
-    names = ("wf_arrival", "wf_band") if cfg["acc"] else ("wf_weight_along",)
+    if names is None:
+        names = ("wf_arrival", "wf_band") if cfg["acc"] else ("wf_weight_along",)
     for seed in range(*args.seeds):
         path = dest / f"{args.gate}_{seed}.json"
         if path.exists():
