@@ -8,7 +8,7 @@ import numpy as np
 from return_replay import step
 
 
-def evaluate(path, stride, seed, model=None, *, fine=0):
+def evaluate(path, stride, seed, model=None, *, fine=0, sectors=32):
     m = json.loads(path.with_suffix(".json").read_text())
     cfg = m["config"]
     dt = m["dt"]
@@ -52,6 +52,8 @@ def evaluate(path, stride, seed, model=None, *, fine=0):
             lt[j] + c[j] / dt,
             model=model,
             fine=fine,
+            diffuse=cfg["acc"],
+            sectors=sectors,
         )
         out.append((a * 3 / m["objective"] * stride, b / scale))
     return steps, np.stack([o[0] for o in out]), np.stack([o[1] for o in out])

@@ -8,24 +8,24 @@ from return_markov import design
 from return_gate import stats
 
 
-def check(path, gate, seed):
+def check(path, gate, seed, *, specular=False):
     m = json.loads(path.with_suffix(".json").read_text())
     dt = m["dt"]
     width = m["scale"][0]
     thermal = np.sqrt(1.380649e-23 * m["config"]["t_wall"] / 6.63e-26)
+    if specular:
+        thermal = m["scale"][2]
     with np.load(path) as z:
         t, x, v, c, k, n, vi = (
             z["hit_" + q] for q in ["step", "x", "v", "coll", "slot", "normal", "v_pre"]
         )
         st, sx, sv, sc, sk = (z["node_" + q] for q in ["step", "x", "v", "coll", "slot"])
     scale = m["objective"] / (vi[t >= 100, 0] - v[t >= 100, 0]).sum()
-    models = np.stack(
-        [
-            mirror_average(np.load(f"/tmp/{name}_beta_{gate}_{seed % 2}.npy"))[:, :, 1]
-            for name in ("return", "nose")
-        ],
-        -1,
-    )
+    if specular:
+        coeff = np.load(f"/tmp/spec_models_{gate}_{seed % 2}.npy")
+    else:
+        coeff = [np.load(f"/tmp/{name}_beta_{gate}_{seed % 2}.npy") for name in ("return", "nose")]
+    models = np.stack([mirror_average(b)[:, :, 1] for b in coeff], -1)
 
     def source(i, p):
         out = np.empty((len(i), 2))
@@ -57,7 +57,9 @@ def check(path, gate, seed):
         b = source(h, sx[i])
         values = np.column_stack([c[h], a, sc[i] - c[h], b - a]) / scale
         for mask in [same, ~same]:
-            data.append(np.r_[mask.sum(), values[mask].mean(0)])
+            data.append(
+                np.r_[mask.sum(), values[mask].mean(0) if mask.any() else np.full(6, np.nan)]
+            )
     return np.array(data)
 
 

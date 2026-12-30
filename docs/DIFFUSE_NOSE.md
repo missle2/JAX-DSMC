@@ -84,7 +84,7 @@ bash scratch/flank/submit_nose_pm.sh
 
 The last command only prints and checks the plan. The prepared [Perlmutter script](../scratch/flank/submit_nose_pm.sh) uses SUBMIT=1 to submit. It needs the included nose_pilot.json.gz alongside the runner. Three jobs cover the three disks with seeds 2048–2051, matching the existing band study and separate from the pilot. One GPU runs each seed. The new driver uses the existing disk gate and a temporary estimator registration confined to this process. It runs wf_band and wf_return on the same backward pass. Both use the realised miss and trace_arrival. Only the position fit changes. The driver checks all other named contributions for agreement. The pilot uses the average of the two training folds and evaluates the transported reference on the host via a JAX callback. That host transfer has no cluster timing yet.
 
-The CPU compiled test used a level-set frame fit at 226 archived Kn 10 hits. Direct subtraction of the fitted reference gradient and the residual-fit formulation agreed to 2.4e−13 relative error, with unchanged velocity derivatives and zero terminal correction. No full DSMC trajectory was regenerated locally. The cluster plan has been dry-run only.
+The CPU compiled test used a level-set frame fit at 226 archived Kn 10 hits. Direct subtraction of the fitted reference gradient and the residual-fit formulation agreed to 2.4e−13 relative error, with unchanged velocity derivatives and zero terminal correction. No full DSMC trajectory was regenerated locally. The initial local check covered the dry run. See the Perlmutter failure and rerun instructions below.
 
 ## Grid dependence and nondimensionalization
 
@@ -103,3 +103,16 @@ bash scratch/flank/submit_nose_pm.sh
 SUBMIT=1 ACCOUNT=m1266_g bash scratch/flank/submit_nose_pm.sh
 squeue -u "$USER"
 ```
+
+## Perlmutter callback failure and rerun
+
+The December 28 pull contained twelve failed lane logs and no trained result JSONs. The common Slurm launcher sets JAX_PLATFORMS=cuda. The transport callback requires the CPU backend too. The old launcher can print “FAILED” with a misleading zero return code and finish the plan even when all lanes failed. The nose plan now exports JAX_PLATFORMS=cuda,cpu inside each GPU lane and tests a compiled call to the actual pilot before starting DSMC. The shared launcher is unchanged.
+
+After synchronizing scratch/flank/submit_nose_pm.sh and scratch/flank/nose_gate.py, use the submission commands above. The past failures left no JSONs to clear. From the local repository after the rerun, pull both directories and check the results with the project environment active.
+
+```bash
+bash examples/mesh/cluster/pull_nersc.sh examples/mesh/results/fitgate/nose_window examples/mesh/cluster/logs
+PYTHONPATH=.:scratch/fitgate:scratch/flank python scratch/flank/disk_widths.py --trained
+```
+
+The checker requires all three sets of seeds 2048–2051, verifies unchanged non-position terms and reports the two widths separately for both estimators.

@@ -8,7 +8,7 @@ test -s scratch/flank/nose_pilot.json.gz
 for gate in c10_diff_kn10_m2 c10_hot_m2 c25_diff_m2; do
     for seed in 2048 2049 2050 2051; do
         name="nose_${gate}_s${seed}"
-        cmd='set -eu; export PYTHONPATH=.:scratch/fitgate:scratch/flank OPENBLAS_NUM_THREADS=1; export TRANSPORT_LIB=$(mktemp /tmp/nose.XXXXXXXX.so); trap '\''rm -f "$TRANSPORT_LIB"'\'' EXIT; g++ -O3 -std=c++17 -shared -fPIC scratch/flank/return_transport.cpp -o "$TRANSPORT_LIB";'
+        cmd='set -eu; export JAX_PLATFORMS=cuda,cpu PYTHONPATH=.:scratch/fitgate:scratch/flank OPENBLAS_NUM_THREADS=1; export TRANSPORT_LIB=$(mktemp /tmp/nose.XXXXXXXX.so); trap '\''rm -f "$TRANSPORT_LIB"'\'' EXIT; g++ -O3 -std=c++17 -shared -fPIC scratch/flank/return_transport.cpp -o "$TRANSPORT_LIB";'
         printf '%s\t%s python3 scratch/flank/nose_gate.py %s --seeds %d %d\n' "$name" "$cmd" "$gate" "$seed" "$((seed+1))" >> "$plan"
     done
 done

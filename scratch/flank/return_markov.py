@@ -44,7 +44,7 @@ def design(x, v, thermal, cell_width=0.5):
     )
 
 
-def train(paths, thermal, *, source_features=None):
+def train(paths, thermal, *, source_features=None, return_both=False):
     a = np.zeros((30, 308, 308))
     b = np.zeros((30, 308, 2))
     rng = np.random.default_rng(11)
@@ -65,9 +65,12 @@ def train(paths, thermal, *, source_features=None):
     gram = a + 0.02 * np.eye(308)
     beta = np.linalg.solve(gram, b)
     if source_features is not None:
+        full = beta.copy() if return_both else None
         keep = np.flatnonzero(source_features)
         beta[:, :, 1] = 0
         beta[:, keep, 1] = np.linalg.solve(gram[:, keep][:, :, keep], b[:, keep, 1:])[:, :, 0]
+        if return_both:
+            return full, beta
     return beta
 
 

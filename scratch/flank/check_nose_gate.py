@@ -5,7 +5,7 @@ import numpy as np
 import jax
 import jax.numpy as jnp
 import disk_gate
-from nose_gate import pilot, corrected, reference
+from nose_gate import pilot, corrected, reference, check_callback
 from jax_dsmc import shape
 
 
@@ -13,6 +13,7 @@ def check():
     gate = "c10_diff_kn10_m2"
     cfg = disk_gate.gates.reference_config(gate)[0]
     model = pilot(gate, cfg)
+    check_callback(model)
     grid, mesh = disk_gate.em.build(cfg, "radius", 3.0, 1)[:2]
     t = 155
     with np.load(f"/mnt/c/fitlab_incoming/{gate}_s0.npz") as z:

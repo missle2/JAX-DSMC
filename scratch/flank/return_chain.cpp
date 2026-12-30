@@ -22,8 +22,8 @@ struct Cap {
     return hi <= -1 ? 0 : eval(min(1., hi)) - eval(-1.);
   }
 };
-Cap cap(double nx, double ny, double vx, double vy, double vz, Gas b,
-        double cw) {
+Cap cap(double nx, double ny, double vx, double vy, double vz, Gas b, double cw,
+        double diffuse) {
   double x = .5 * (vx - b.x), y = .5 * (vy - b.y), z = .5 * (vz - b.z);
   double r = sqrt(x * x + y * y + z * z),
          c = (x * nx + y * ny) / max(1.e-10, r);
@@ -33,6 +33,14 @@ Cap cap(double nx, double ny, double vx, double vy, double vz, Gas b,
          f2 = 1.875 * q * (3 * c * c - 1);
   double h = .5 * (vx + b.x) - cw * nx, l = r * nx;
   double t = x - r * c * nx, g0 = .75 * p * t, g1 = 3.75 * q * t * c;
+  // For a specular bounce the tangential impulse vanishes. The normal
+  // contribution is twice the incoming normal momentum, exactly zero at
+  // grazing.
+  const double mid = .5 * ((vx + b.x) * nx + (vy + b.y) * ny);
+  h = diffuse * h + (1 - diffuse) * 2 * mid * nx;
+  l *= 2 - diffuse;
+  g0 *= diffuse;
+  g1 *= diffuse;
   return {{f0 * h + g0, (f1 * h + f0 * l + g1) / 2, (f2 * h + f1 * l - g0) / 3,
            (f2 * l - g1) / 4},
           .5 * ((vx + b.x) * nx + (vy + b.y) * ny),
@@ -64,9 +72,10 @@ double interval(const Cap &f, const Row &poly, const vector<Row> &suffix,
   return edges + loss * sum;
 }
 int nextwidth(int i, int fine) { return fine ? 1 : max(1, i / 2); }
-extern "C" void chain(int N, int B, int first, int last, int fine, double dt,
-                      double cw, double omega, const double *X, const double *V,
-                      const Gas *gas, double *out) {
+extern "C" void wall_chain(int N, int B, int first, int last, int fine,
+                           double dt, double cw, double omega, double diffuse,
+                           const double *X, const double *V, const Gas *gas,
+                           double *out) {
   vector<Row> suffix(last + 2);
   vector<double> powers(last + 1, 1.);
   for (int i = 0; i < N; i++) {
@@ -78,7 +87,7 @@ extern "C" void chain(int N, int B, int first, int last, int fine, double dt,
     Cap caps[32];
     for (int b = 0; b < B; b++) {
       Gas g = gas[i * B + b];
-      caps[b] = cap(nx, ny, vx, vy, vz, g, cw);
+      caps[b] = cap(nx, ny, vx, vy, vz, g, cw, diffuse);
       weights[b] = g.w * pow(4 * caps[b].r * caps[b].r, 1 - omega);
       rate += weights[b];
     }
@@ -142,4 +151,10 @@ extern "C" void chain(int N, int B, int first, int last, int fine, double dt,
     out[3 * i + 1] = now;
     out[3 * i + 2] = total;
   }
+}
+
+extern "C" void chain(int n, int b, int first, int last, int fine, double dt,
+                      double cw, double omega, const double *x, const double *v,
+                      const Gas *gas, double *out) {
+  wall_chain(n, b, first, last, fine, dt, cw, omega, 1., x, v, gas, out);
 }

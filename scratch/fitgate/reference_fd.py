@@ -64,6 +64,8 @@ def main():
         "--gate",
         choices=(
             "c25_spec_m2",
+            "c03_diff_m2",
+            "c03_spec_m2",
             "c10_spec",
             "c10_spec_h1000",
             "c10_diff",

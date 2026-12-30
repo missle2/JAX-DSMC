@@ -16,7 +16,7 @@ def stats(x):
     return np.mean(x, axis=0), np.std(x, axis=0, ddof=1) / np.sqrt(len(x))
 
 
-def target(gate):
+def target(gate, widths=("0.05", "0.1")):
     adj = read("disk_band/f2", gate + "_2*.json")
     name = FD_NAME.get(gate, gate)
     fd = {}
@@ -26,7 +26,7 @@ def target(gate):
                 fd[r["seed_start"], r["seed"]] = r
     unit = 3 / np.mean([r["objective"] for r in fd.values()])
     a, e = stats([[row["controls"][k]["total"]["wf_band"] for k in NAMES] for row in adj])
-    for h in ["0.05", "0.1"]:
+    for h in widths:
         f, s = stats([[row["fd"][k + "_" + h] for k in NAMES] for row in fd.values()])
         yield h, unit * (a - f), unit * np.hypot(e, s)
 

@@ -69,10 +69,10 @@ def reference(model, step, x, v, alive, queries):
     return value, grad
 
 
-def corrected(model):
+def corrected(model, evaluate=reference):
     def fit(ahead, x, v, alive, lam, *args, queries, **settings):
         def callback(*inputs):
-            return reference(model, *inputs)
+            return evaluate(model, *inputs)
 
         val, grad = jax.pure_callback(
             callback,
@@ -95,6 +95,26 @@ def corrected(model):
     return fit
 
 
+def check_callback(model):
+    """Exercise the real host callback on the default compute backend before DSMC."""
+    x = np.array([[1.99, 5.]])
+    v = np.array([[-500., 0., 0.]])
+    inputs = (np.int32(298), x, v, np.array([True]), np.array([0], dtype=np.int32))
+    expected = reference(model, *inputs)
+
+    @jax.jit
+    def probe(*args):
+        return jax.pure_callback(
+            lambda *values: reference(model, *values),
+            tuple(jax.ShapeDtypeStruct(a.shape, a.dtype) for a in expected),
+            *args,
+        )
+
+    for actual, target in zip(probe(*inputs), expected):
+        np.testing.assert_allclose(actual, target, rtol=1e-12, atol=1e-14)
+    print("Transport callback passed on", jax.default_backend(), flush=True)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("gate", choices=GATES, nargs="?")
@@ -111,6 +131,7 @@ def main():
 
     args.fnum, args.smoke, args.pooled = 2.0, False, False
     model = pilot(args.gate, disk_gate.gates.reference_config(args.gate)[0])
+    check_callback(model)
     # Reuse the separate flight fit slot only in this isolated runner. Keep
     # the realised silhouette, trace_arrival and velocity fit unchanged.
     variant = (*shape.WALL_VARIANTS["wf_band"][:8], True, True)

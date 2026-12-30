@@ -13,21 +13,25 @@ jax.config.update("jax_enable_x64", True)
 
 
 @cache
-def load_operator():
+def load_operator(mixed=False):
     lib = ctypes.CDLL(os.environ.get("RETURN_LIB", "/tmp/return_chain.so"))
     ptr = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
-    lib.chain.argtypes = [ctypes.c_int] * 5 + [ctypes.c_double] * 3 + [ptr] * 4
-    lib.chain.restype = None
-    return lib.chain
+    op = lib.wall_chain if mixed else lib.chain
+    op.argtypes = [ctypes.c_int] * 5 + [ctypes.c_double] * (3 + int(mixed)) + [ptr] * 4
+    op.restype = None
+    return op
 
 
-def chain(x, v, gas, first, last, dt, cw, fine=False):
+def chain(x, v, gas, first, last, dt, cw, fine=False, diffuse=1.0):
     out = np.empty((len(x), 3))
     if gas.ndim != 3 or gas.shape != (len(x), gas.shape[1], 4) or gas.shape[1] > 32:
         raise ValueError("Each query requires at most 32 gas components of size 4")
     if x.shape != (len(v), 2) or v.shape != (len(x), 3) or dt <= 0 or first < 1 or last < 0:
         raise ValueError("Invalid positions, velocities or time interval")
-    load_operator()(
+    if not 0 <= diffuse <= 1:
+        raise ValueError("Accommodation must lie in [0,1]")
+    extra = [] if diffuse == 1 else [diffuse]
+    load_operator(bool(extra))(
         len(x),
         gas.shape[1],
         first,
@@ -36,6 +40,7 @@ def chain(x, v, gas, first, last, dt, cw, fine=False):
         dt,
         cw,
         0.81,
+        *extra,
         *[np.ascontiguousarray(q, float) for q in (x, v, gas)],
         out,
     )
@@ -50,33 +55,34 @@ def turn(x):
     return np.stack([-x[:, 1], x[:, 0]], 1)
 
 
-def patch(x, v, fnum, dt, U):
-    # Estimate local partner mixture in 32 overlapping arc patches. Keep
+def patch(x, v, fnum, dt, U, sectors=32):
+    # Estimate local partner mixture in overlapping arc patches. Keep
     # thermal spread by splitting slow and fast populations into quadrants.
     p = x - 5
     r = np.linalg.norm(p, axis=1)
-    angle = (np.arctan2(p[:, 1], p[:, 0]) % (2 * np.pi)) * 32 / (2 * np.pi)
-    j = angle.astype(int)
+    angle = (np.arctan2(p[:, 1], p[:, 0]) % (2 * np.pi)) * sectors / (2 * np.pi)
+    j = angle.astype(int) % sectors
     mask = (r >= 3) & (r < 3.3)
     part = (v[:, 0] > 0.5 * U) * 4 + (v[:, 1] > 0) * 2 + (v[:, 2] > 0)
     code = (8 * j + part)[mask]
 
     def avg(w):
-        a = np.bincount(code, w[mask], minlength=256).reshape(32, 8)
+        a = np.bincount(code, w[mask], minlength=8 * sectors).reshape(sectors, 8)
         return (a + np.roll(a, 1, axis=0) + np.roll(a, -1, axis=0)) / 3
 
     count = avg(np.ones(len(v)))
     velocity = np.stack([avg(w) / np.maximum(count, 1e-12) for w in v.T], 2)
-    rate = count * (fnum * dt * 2.67877573e-17) / (np.pi * (3.3**2 - 9) / 32)
+    rate = count * (fnum * dt * 2.67877573e-17) / (np.pi * (3.3**2 - 9) / sectors)
     return np.dstack((velocity, rate))
 
 
-def field(x, v, gas, first, last, dt, cw, fine=False):
-    angle = (np.arctan2(x[:, 1] - 5, x[:, 0] - 5) % (2 * np.pi)) * 32 / (2 * np.pi) - 0.5
+def field(x, v, gas, first, last, dt, cw, fine=False, diffuse=1.0):
+    sectors = len(gas)
+    angle = (np.arctan2(x[:, 1] - 5, x[:, 0] - 5) % (2 * np.pi)) * sectors / (2 * np.pi) - 0.5
     idx = np.floor(angle).astype(int)
     w = (angle - idx)[:, None, None]
-    local = (1 - w) * gas[idx % 32] + w * gas[(idx + 1) % 32]
-    return chain(x, v, local, first, last, dt, cw, fine)
+    local = (1 - w) * gas[idx % sectors] + w * gas[(idx + 1) % sectors]
+    return chain(x, v, local, first, last, dt, cw, fine, diffuse)
 
 
 @jax.jit
@@ -151,14 +157,32 @@ def slopes(x, v, y, h, n):
 
 
 def step(
-    x, v, y, h, n, vi, move, dt, fnum, scale, U, cw, first, last, rate, fine=False, model=None
+    x,
+    v,
+    y,
+    h,
+    n,
+    vi,
+    move,
+    dt,
+    fnum,
+    scale,
+    U,
+    cw,
+    first,
+    last,
+    rate,
+    fine=False,
+    model=None,
+    diffuse=1.0,
+    sectors=32,
 ):
-    gas = patch(x, v, fnum, dt, U) if model is None else None
+    gas = patch(x, v, fnum, dt, U, sectors) if model is None else None
 
     def ref(p, u):
         if model is not None:
             return model(p, u, last)
-        return field(p, u, gas, first, last, dt, cw, fine) * scale
+        return field(p, u, gas, first, last, dt, cw, fine, diffuse) * scale
 
     sel = dot(x - 5, v[:, :2]) > 0
     z = np.zeros((len(x), 3))
