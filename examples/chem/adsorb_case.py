@@ -192,7 +192,7 @@ class SourcedWall(track.WallModel):
         past = 2 * source.x.shape[2] + params.wall.corners.shape[0]  # not tallied
         new = track.Births(
             out, source.x[index], source.left[index], jnp.full(rows, past, jnp.int32),
-            jnp.stack([zero, zero, zero], axis=1),
+            jnp.stack([zero, zero, zero], axis=1), jnp.full(rows, NONE, jnp.int32),
         )  # fmt: skip
         if births is None:
             return wstate, new

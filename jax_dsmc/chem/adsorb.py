@@ -740,6 +740,18 @@ def ps_counts(rx: AdsorbReactions, sites: Sites, coverage: Coverage, dt, key):
     return Coverage(coverage.count, delta.astype(jnp.int32), clock), n
 
 
+def ps_counts_poisson(rx: AdsorbReactions, sites: Sites, coverage: Coverage, dt, key):
+    """:func:`ps_counts` without SPARTA's clocks: ``Poisson(rate nsync dt)`` events, the process
+    the rates describe.  SPARTA's clock multiplies all the time since the last event by the rate of
+    now, and one event changes a rate by 1 / count: the two differ by that much."""
+    rate = lax.stop_gradient(ps_rates(rx, sites, coverage.count))
+    due = ps_available(rx, coverage.count)
+    mean = jnp.where(due, jnp.maximum(rate, 0.0) * dt * sites.nsync, 0.0)
+    n = jax.random.poisson(key, mean, dtype=jnp.int32)
+    delta = coverage.delta + n @ jnp.asarray(delta_table(rx))[:-1]
+    return coverage._replace(delta=delta.astype(jnp.int32)), n
+
+
 def sync(rx: AdsorbReactions | None, sites: Sites, coverage: Coverage, dt, u):
     """End of an ``nsync`` window: ``(coverage', reactions, left_over, invented)``.
 

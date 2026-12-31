@@ -106,6 +106,16 @@ def n_uniforms_exchange(t: SpeciesTable, cfg: ChemStatic) -> int:
     return 2 * (rot + (rot > 0) + vib + (vib > 0))
 
 
+def decision_columns(t: SpeciesTable, cfg: ChemStatic) -> tuple:
+    """Columns of ``u`` in :func:`exchange` that decide whether a mode exchanges, in the order of
+    :attr:`Trace.phi`.  A mode exchanges where its uniform is at most its probability, so 0 there
+    makes it exchange and 2 prevents it."""
+    rot, vib = _rot_draws(t, cfg), _vib_draws(t, cfg)
+    half = n_uniforms_exchange(t, cfg) // 2
+    one = ((0,) if rot else ()) + ((rot + (rot > 0),) if vib else ())
+    return tuple(start + k for start in (0, half) for k in one)
+
+
 def n_uniforms_dispose(t: SpeciesTable, cfg: ChemStatic) -> int:
     """Length of the last axis of ``u`` in :func:`dispose` (static)."""
     return 3 * n_uniforms_sample(t, cfg)
@@ -346,47 +356,104 @@ def exchange(t: SpeciesTable, cfg: ChemStatic, isp, jsp, etrans, int_i, int_j, u
 
 def exchange_scored(t: SpeciesTable, cfg: ChemStatic, isp, jsp, etrans, int_i, int_j, u):
     """:func:`exchange` plus ``f64[B]`` ``log`` probability of its discrete decisions."""
+    pool, out_i, out_j, trace = exchange_traced(t, cfg, isp, jsp, etrans, int_i, int_j, u)
+    return pool, out_i, out_j, trace.log_decisions + trace.log_draws
+
+
+class Trace(NamedTuple):
+    """What an estimator needs of the decisions and draws of :func:`exchange_traced`."""
+
+    log_decisions: jax.Array  # f64[B], log probability of which modes exchanged
+    log_draws: jax.Array  # f64[B], of the levels; with shapes_scored also of the fractions
+    phi: jax.Array  # f64[B, D], exchange probability of each mode when its turn came
+    on: jax.Array  # bool[B, D], whether it exchanged
+    weight: jax.Array  # f64[B], true over drawn probability of the decisions; 1 without floor
+
+
+def exchange_traced(
+    t, cfg, isp, jsp, etrans, int_i, int_j, u, floor=None, shapes_scored=False
+):  # fmt: skip
+    """:func:`exchange` with its :class:`Trace`: ``(etrans', int_i', int_j', trace)``.
+
+    ``floor``: modes exchange with probability ``max(phi, floor)`` instead, and ``trace.weight``
+    corrects for it.  ``shapes_scored``: the Beta fractions do not move with their shape (hence
+    ``omega``); ``log_draws`` gets their log density, whose derivative replaces that motion."""
     b = 2.5 - t.vss.omega[isp, jsp]
     half = n_uniforms_exchange(t, cfg) // 2
-    pool, log_p = etrans, jnp.zeros(jnp.shape(etrans))
-    pool, out_i, log_p = _relax_one(t, cfg, isp, pool, int_i, b, u[..., :half], log_p)
-    pool, out_j, log_p = _relax_one(t, cfg, jsp, pool, int_j, b, u[..., half:], log_p)
-    return pool, out_i, out_j, log_p
+    zero = jnp.zeros(jnp.shape(etrans))
+    state = (etrans, zero, zero, zero + 1.0, (), ())
+    state, out_i = _relax_one(
+        t, cfg, isp, state, int_i, b, u[..., :half], floor, shapes_scored
+    )  # fmt: skip
+    state, out_j = _relax_one(
+        t, cfg, jsp, state, int_j, b, u[..., half:], floor, shapes_scored
+    )  # fmt: skip
+    pool, log_decisions, log_draws, weight, phi, on = state
+    phi = jnp.stack(phi, axis=-1) if phi else jnp.zeros((*zero.shape, 0))
+    on = jnp.stack(on, axis=-1) if on else jnp.zeros((*zero.shape, 0), bool)
+    return pool, out_i, out_j, Trace(log_decisions, log_draws, phi, on, weight)
 
 
-def _decide(p, u, log_p):
-    """``p >= u``, and the decision's ``log`` probability added to ``log_p``."""
-    on = p >= u
+def _decide(p, u, log_p, weight, floor):
+    """``p >= u``, the decision's ``log`` probability added to ``log_p``, and the weight."""
+    drawn = p if floor is None else jnp.where(p > 0.0, jnp.maximum(p, floor), 0.0)
+    on = drawn >= u
     # both logs are finite where they are read: p > 0 if on (or p = 0 = u), p < 1 if not
     yes = jnp.where(p > 0.0, p, 1.0)
     no = jnp.where(p < 1.0, 1.0 - p, 1.0)
-    return on, log_p + jnp.log(jnp.where(on, yes, no))
+    if floor is not None:
+        off = jnp.where(drawn < 1.0, 1.0 - drawn, 1.0)
+        weight = weight * jnp.where(on, yes / jnp.where(p > 0.0, drawn, 1.0), no / off)
+    return on, log_p + jnp.log(jnp.where(on, yes, no)), weight
 
 
-def _relax_one(t, cfg, s, pool, old, b, u, log_p):
+def _score_fraction(x, dof, b):
+    """``log`` density of a fraction ``x`` drawn by :func:`pool_fraction`, 0 without dof."""
+    ok = (dof > 0) & (x > 0.0) & (x < 1.0)
+    density = log_fraction_density(jnp.where(ok, x, 0.5), jnp.where(ok, dof, 2), b)
+    return jnp.where(ok, density, 0.0)
+
+
+def _fraction(draw, dof, b, u, scored):
+    """``draw(dof, b, u)`` and, if ``scored``, its ``log`` density with the fraction held."""
+    if not scored:
+        return draw(dof, b, u), 0.0
+    x = draw(dof, lax.stop_gradient(b), u)
+    return x, _score_fraction(x, dof, b)
+
+
+def _relax_one(t, cfg, s, state, old, b, u, floor=None, shapes_scored=False):
+    pool, log_p, log_x, weight, phis, ons = state
     rot, vib = _rot_draws(t, cfg), _vib_draws(t, cfg)
     erot, evib, level = old
     if rot:
         dof = jnp.asarray(t.rotdof)[s]
         ec = pool + erot
-        on, log_p = _decide(rotation_probability(t, cfg, s, ec), u[..., 0], log_p)
+        phi = rotation_probability(t, cfg, s, ec)
+        on, log_p, weight = _decide(phi, u[..., 0], log_p, weight, floor)
         on = on & (dof > 0)
-        new = jnp.where(on, pool_fraction(dof, b, u[..., 1 : 1 + rot]) * ec, erot)
+        part, log_f = _fraction(pool_fraction, dof, b, u[..., 1 : 1 + rot], shapes_scored)
+        log_x = log_x + jnp.where(on, log_f, 0.0)
+        new = jnp.where(on, part * ec, erot)
         pool, erot = jnp.where(on, ec - new, pool), new
-        u = u[..., 1 + rot :]
+        u, phis, ons = u[..., 1 + rot :], (*phis, phi), (*ons, on)
     if vib:
         dof = jnp.asarray(t.vibdof)[s]
-        on, log_p = _decide(vibration_probability(t, cfg, s, pool + evib), u[..., 0], log_p)
+        phi = vibration_probability(t, cfg, s, pool + evib)
+        on, log_p, weight = _decide(phi, u[..., 0], log_p, weight, floor)
         on = on & (dof > 0)
+        phis, ons = (*phis, phi), (*ons, on)
         if cfg.vibrate == "smooth":
             ec = pool + evib
-            new = jnp.where(on, _pairs_fraction(dof, b, u[..., 1:]) * ec, evib)
+            part, log_f = _fraction(_pairs_fraction, dof, b, u[..., 1:], shapes_scored)
+            log_x = log_x + jnp.where(on, log_f, 0.0)
+            new = jnp.where(on, part * ec, evib)
             pool, evib = jnp.where(on, ec - new, pool), new
         else:
-            pool, evib, level, log_p = _relax_levels(
-                t, cfg, s, pool, evib, level, b, on, u[..., 1:], log_p
+            pool, evib, level, log_x = _relax_levels(
+                t, cfg, s, pool, evib, level, b, on, u[..., 1:], log_x
             )
-    return pool, Internal(erot, evib, level), log_p
+    return (pool, log_p, log_x, weight, phis, ons), Internal(erot, evib, level)
 
 
 def _pairs_fraction(dof, b, u):
@@ -466,8 +533,11 @@ def dispose(t: SpeciesTable, cfg: ChemStatic, isp, jsp, ksp, etotal, u):
     return dispose_scored(t, cfg, isp, jsp, ksp, etotal, u)[:4]
 
 
-def dispose_scored(t: SpeciesTable, cfg: ChemStatic, isp, jsp, ksp, etotal, u):
-    """:func:`dispose` plus ``f64[B]`` ``log`` probability of the levels drawn."""
+def dispose_scored(
+    t: SpeciesTable, cfg: ChemStatic, isp, jsp, ksp, etotal, u, shapes_scored=False
+):  # fmt: skip
+    """:func:`dispose` plus ``f64[B]`` ``log`` probability of the levels drawn, and with
+    ``shapes_scored`` of the fractions, as in :func:`exchange_traced`."""
     species = (isp, jsp, jnp.maximum(ksp, 0))
     here = (True, True, ksp >= 0)
     omega = t.vss.omega
@@ -493,11 +563,17 @@ def dispose_scored(t: SpeciesTable, cfg: ChemStatic, isp, jsp, ksp, etotal, u):
         erot, evib, level = no_internal(t, cfg, jnp.shape(etotal))
         if rot:
             rest = rest - 0.5 * rotdof[q]
-            erot = pool_fraction(rotdof[q], b_trans + rest, draws[..., :rot]) * pool
+            part, log_f = _fraction(
+                pool_fraction, rotdof[q], b_trans + rest, draws[..., :rot], shapes_scored
+            )
+            log_p, erot = log_p + log_f, part * pool
             pool = pool - erot
         if vib and cfg.vibrate == "smooth":
             rest = rest - 0.5 * vibdof[q]
-            evib = _pairs_fraction(vibdof[q], b_trans + rest, draws[..., rot:]) * pool
+            part, log_f = _fraction(
+                _pairs_fraction, vibdof[q], b_trans + rest, draws[..., rot:], shapes_scored
+            )
+            log_p, evib = log_p + log_f, part * pool
             pool = pool - evib
         elif vib:
             for m in range(vib):

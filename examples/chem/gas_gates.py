@@ -83,6 +83,14 @@ SPARTA_RUNS = {  # case: (seeds, first seed index, profile keys stored per seed)
     "inflow_tube": (32, 0, ()),
     "shock_tube_reacting": (256, 200, ("temp",)),
     "shock_tube_inert": (128, 200, ("temp",)),
+    # more seeds of cases that disagreed slightly (chemfwd, 25 December)
+    **{
+        f"chem_rates_{g}_{w}": (64, 0, ())
+        for g in ("no_o_5k", "n2_10k")
+        for w in ("partial", "total")
+    },
+    "diffusion_ar": (64, 0, ()),
+    "diffusion_arhe": (64, 0, ()),
 }
 TUBE_SEEDS = {"reacting": 256, "inert": 128}
 TUBE_FIRST = 100000

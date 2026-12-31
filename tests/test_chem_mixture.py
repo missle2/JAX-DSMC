@@ -606,7 +606,7 @@ def test_collision_hook_replaces_ntc_and_reports_its_counters():
     _, (_, bad) = run(**hook, collision_params={"overflow": jnp.int32(2)})
     with pytest.raises(RuntimeError, match="spare_overflow"):
         require_valid(bad)
-    with pytest.raises(ValueError, match="capture"):
+    with pytest.raises(TypeError, match="capture"):  # recording needs an operator that can
         run(**hook, collision_params={"overflow": jnp.int32(0)}, capture=True)
 
 

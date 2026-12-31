@@ -75,10 +75,13 @@ CAPACITY = 1.3e5 / 54000.0
 FIELDS = ("nrho", "u", "v", "t_rot", "temp", *(f"nrho_{n}" for n in cases.NAMES))
 BLOCK = 100
 """Steps of one compiled program."""
-CAP = 1.6
+CAP = 2.4
 """``cap_margin`` of the collision cap.  At the default 1.2 the flow past the circle met one pair
-above its cap in about a thousand steps, which fails the run.  Any margin without such a pair
-gives the same law."""
+above its cap in about a thousand steps, which fails the run, and at 1.6 one in 13 seeds of 3000
+steps (10 % above).  Any margin without such a pair gives the same law."""
+REACH = 2
+"""Cells a particle may cross in a step while it is next to the surface.  With 1, the fastest atoms
+(one in some ten thousand steps) could outrun the list of nearby elements, which fails the run."""
 TOTALS = ("hits", "drag", "lift", "ke", "erot", "evib", "echem", "heat")
 SURF = tuple(f"f_sav[{i}]" for i in range(1, 9))
 NOT_JUDGED = ("lift", "evib", "f_sav[3]", "f_sav[6]")
@@ -138,7 +141,7 @@ def flow_areas(grid, loop):
 def build_mesh(nx):
     body = polygon()
     grid = GridSpec(jnp.zeros(2), jnp.ones(2), (nx, nx), jnp.float64(1.0))
-    mesh = cut.build_mesh(body, grid)
+    mesh = cut.build_mesh(body, grid, radius=REACH)
     if int(mesh.n_sub):
         raise ValueError("split cells: the exact areas below are of whole cells")
     loop = np.asarray(body.points)
@@ -628,10 +631,15 @@ def main(argv=None):
     if args.case is None:
         raise SystemExit("give a case or --merge")
     one = runner(args)
-    samples, seeds, info, t0 = {}, [], [], time.time()
+    samples, seeds, info, invalid, t0 = {}, [], [], [], time.time()
     for seed in range(args.first_seed, args.first_seed + args.seeds):
         start = time.time()
-        sample, extra = one(seed)
+        try:
+            sample, extra = one(seed)
+        except RuntimeError as error:  # of `require_valid`: the other seeds still count
+            invalid.append(seed)
+            print(f"seed {seed} INVALID, left out: {error}", flush=True)
+            continue
         for k, value in sample.items():
             samples.setdefault(k, []).append(value)
         seeds.append(seed)
@@ -640,7 +648,10 @@ def main(argv=None):
             args.output.parent.mkdir(parents=True, exist_ok=True)
             write(args.output, args.case, args, seeds, samples, info)
         print(f"seed {seed}: {time.time() - start:.1f} s ({time.time() - t0:.0f} s)", flush=True)
-    show(args.case, samples)
+    if samples:
+        show(args.case, samples)
+    if invalid:
+        raise SystemExit(f"invalid seeds: {invalid}")
 
 
 if __name__ == "__main__":

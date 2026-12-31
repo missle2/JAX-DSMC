@@ -1,0 +1,65 @@
+% docs/math/interp_basis.tex: representations of the carried value (interp-basis study, 2026-12-26).
+% Code: examples/interp/basis_{shrunk,cov,slab,fields,gate}.py.  Build: latexmk -pdf interp_basis.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath,amssymb,booktabs}
+\setlength{\textwidth}{16cm}\setlength{\oddsidemargin}{0cm}
+\setlength{\textheight}{24cm}\setlength{\topmargin}{-1cm}
+\newcommand{\code}[1]{\texttt{#1}}
+\title{Representations of the carried value in a cell}\date{}
+\begin{document}\maketitle
+
+\section{What the backward asks of a representation}
+Particles carry noisy values $y_i = B(z_i) + \varepsilon_i$ of the value just after a collision,
+$z=(x,v)$.  The backward needs $B$ at post-collision states that no particle occupies, and uses it only through
+\[
+C(z_i)=\sum_j p_{ij}\,\bigl[B(z_i')+B(z_j')-B(z_i)-B(z_j)\bigr].
+\]
+Main represents $B$ in each cell by a polynomial (quadratic in $x$, cubic in $v$) and protects it by rules:
+the order is capped by the particle count (\code{adapt1.5}), and per query by the leverage (\code{guard32}); a cell at a wall
+gets three separate fits (leaving, approaching, all); each species gets its own.  Each rule drops
+whole orders at once.  A side with 13 to 20 particles in a two-dimensional cell loses its cubic and often its
+quadratic, and with them the energy.
+
+\section{One solve with estimated variances}
+Write $B$ as a sum of parts with Gaussian priors,
+\begin{equation}
+B(z)=\underbrace{c+a\cdot o+e\,|w|^2}_{\text{free}}
+ +\sum_{g}\beta_g\cdot\phi_g(o)
+ +s(v)\Bigl(d_0+\sum_g d_g\cdot\phi_g(o)\Bigr)
+ +\Bigl(e^{(\alpha)}_0+\sum_g e^{(\alpha)}_g\cdot\phi_g(o)\Bigr),
+\qquad \beta_g\sim N(0,\tau_g\sigma^2),\ \ldots
+\label{eq:model}
+\end{equation}
+where $o$ is the offset from the cell mean over the cell width and the cell's own thermal speed ($w$: velocity part),
+$s=\operatorname{sign}(v\cdot n)$ in a wall cell and 0 elsewhere, $\alpha$ is the species, $g$ runs over the groups
+quadratic (without trace) and cubic, and $\sigma^2$ is the noise of one node.  $1$, $v$ and $|v|^2$ have a prior so wide that
+it does not act, so their increments vanish as they must.  The posterior mean is one ridge regression,
+\[
+\hat\beta=(F^TF+\Lambda^{-1})^{-1}F^Ty,\qquad \Lambda=\operatorname{diag}(\tau_g m_k),
+\]
+($m_k$: multinomial number of the monomial, so that the prior is isotropic).  Where the data do not determine a coefficient, it
+returns to 0; the side difference $d$ and the species difference $e^{(\alpha)}$ do so one direction at a time, so a scarce
+species or an almost empty side takes the shared function plus what its own particles can support.  The value
+at a query in an empty velocity gap has at most the prior's variance, whatever the leverage of the polynomial.
+
+\paragraph{Variances.} The $\tau_g$ are common to all cells of a class (at a wall or not).  With
+$\gamma_k=1-(\Lambda^{-1}(F^TF+\Lambda^{-1})^{-1})_{kk}$, the part of coefficient $k$ that the data determine, the stationary
+points of the marginal likelihood satisfy
+\[
+\tau_g=\frac{\sum_{\text{cells},\,k\in g}\hat\beta_k^2/(m_k\hat\sigma_c^2)}{\sum_{\text{cells},\,k\in g}\gamma_k},
+\]
+which \code{basis\_shrunk} iterates six times from fixed starting values in every fit (no memory between steps;
+one Cholesky factorisation per cell and iteration).
+
+\paragraph{Evaluation.} With $d$ and $e^{(\alpha)}$ added in, each side and species has one ordinary polynomial in main's own
+monomials.  \code{basis\_shrunk.fit\_split} returns main's \code{SplitField}; the queries are main's code without the
+$24\times24$ leverage product.
+
+\paragraph{Gaussian process.} The same model with the cubic replaced or joined by a bounded kernel
+$\tau\exp(-|w-w'|^2/2\ell_v^2-|x-x'|^2/2\ell_x^2)$ is \code{basis\_cov}: $\hat B(z)=k(z,Z)(K+I)^{-1}y$ over the
+cell's own nodes, a $P\times P$ solve per cell and $P$ kernel evaluations per query.  The variances follow the likelihood by one
+Adam step per backward step.  Further parts tried: two velocity populations (a Gaussian mixture per cell, shares times linear and
+quadratic functions), and the chance of a collisionless flight to the wall times a linear function.
+
+%RESULTS
+\end{document}

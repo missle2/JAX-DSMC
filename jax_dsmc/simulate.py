@@ -334,7 +334,7 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
     ``collide`` rewrites velocities but never positions, so cell occupancy is
     unchanged.
     """
-    partition = sort.partition_active(static) and move_fn is None
+    partition, wcarry = sort.partition_active(static) and move_fn is None, None
     if partition:
         # the carried cell order rides last in the carry (`run` adds and removes it)
         *carry, sort_carry = carry
@@ -350,7 +350,7 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
     shortfall = jnp.float64(0.0)
     wall_events = []
     tracking = {}
-    tallies = None
+    tallies = wall_state = entrants = None
     if move_fn is not None:
         # `run(move_fn=)`: the walls' own tracker moves the entrants with everyone else
         if res is not None:
@@ -358,9 +358,13 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
                 state, wcarry, grid, faces, res, sp, params.fnum[0], params.dt, k, base_key,
                 capacity, internal_fn, collision_params,
             )  # fmt: skip
-        state, wcarry, wall_rows, wall_counts = move_fn.move(
-            state, wcarry, grid, sp, faces, mesh, move_params, params.dt, k, base_key
-        )
+        wall_state = wcarry.model
+        if capture and res is not None:
+            entrants = move_fn.entrants(state, wcarry, faces, source_details, capacity)
+        state, wcarry, wall_rows, wall_counts, *wall_events = move_fn.move(
+            state, wcarry, grid, sp, faces, mesh, move_params, params.dt, k, base_key,
+            **({"capture": True} if capture else {}),
+        )  # fmt: skip
     elif not collide_only:
         if faces is None:
             state, fold = move_with_decisions(state, grid, params.dt, bc)
@@ -469,13 +473,17 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
         )
     else:
         # a replacement collision operator (`run(collide_fn=)`): NTC's signature plus its
-        # own traced parameters; no pair record (`run` refuses `capture` with it)
-        state, cstate, diag = collide_fn(
-            state, table, cstate, grid, sp, params, static, temp, k, base_key, collision_params
-        )
-        captured = []
+        # own traced parameters; with `capture` it also returns a `chem.capture.Events`
+        state, cstate, diag, *captured = collide_fn(
+            state, table, cstate, grid, sp, params, static, temp, k, base_key, collision_params,
+            **({"capture": "events"} if capture else {}),
+        )  # fmt: skip
     record = None
-    if capture:
+    if capture and collide_fn is not None:
+        record = _chem_record(
+            k, moved, captured[0], move_fn, wcarry, wall_state, entrants, *wall_events
+        )
+    elif capture:
         record, (born_lost, record_overflow) = _event_record(
             moved,
             source_details if res is not None else None,
@@ -514,7 +522,7 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
         diag = dataclasses.replace(
             diag, count_support_boundary=diag.count_support_boundary + source_support
         )
-    if record is not None and hasattr(record.pairs, "lost"):
+    if record is not None and collide_fn is None and hasattr(record.pairs, "lost"):
         diag = dataclasses.replace(diag, pair_overflow=record.pairs.lost)
     diag = dataclasses.replace(
         diag,
@@ -539,17 +547,42 @@ def _step(  # noqa: PLR0912, PLR0915 -- one timestep, kept whole so the event or
     out = (m, diag) if record is None else (m, diag, record)
     if move_fn is not None:
         state, taken = move_fn.restore(state, wcarry)
-        state, wcarry, born_rows, refused = move_fn.finish(
-            state, wcarry, grid, sp, mesh, move_params, k, base_key
-        )
+        state, wcarry, born_rows, refused, *emitted = move_fn.finish(
+            state, wcarry, grid, sp, mesh, move_params, k, base_key,
+            **({"capture": True} if capture else {}),
+        )  # fmt: skip
         chem = {**(diag.chem or {}), **wall_counts}
         chem["wall_born_overflow"] = chem["wall_born_overflow"] + refused
         chem["wall_attached_overflow"] = taken
         diag = dataclasses.replace(diag, chem=chem)
-        return (state, cstate, wcarry), (m, diag, wall_rows + born_rows)
+        out = (m, diag, wall_rows + born_rows)
+        if record is not None:
+            out = (*out, record._replace(emitted=emitted[0]))
+        return (state, cstate, wcarry), out
     if emit_surface:
         out = (*out, tallies)
     return new_carry, out
+
+
+def _check_hooks(move_fn, collide_fn, move_state, capture, faces, mesh, res):
+    """The combinations of ``run``'s ``move_fn``, ``collide_fn`` and ``capture`` that work."""
+    if move_fn is not None and (faces is None or move_state is None):
+        raise ValueError("move_fn needs faces and move_state")
+    if capture and collide_fn is None:
+        raise ValueError("capture with move_fn needs a collide_fn that records its events")
+    walls = mesh is not None or (faces is not None and BC.DIFFUSE in faces.bcs)
+    if capture and move_fn is None and (walls or res is not None):
+        raise ValueError("capture with collide_fn records walls and sources through move_fn")
+
+
+def _chem_record(k, gas, events, move_fn, wcarry, wall_state, *rows):
+    """The :class:`jax_dsmc.chem.capture.StepRecord` of a step, but for its surface births."""
+    from jax_dsmc.chem import capture  # noqa: PLC0415 -- only a chemistry run loads the package
+
+    if move_fn is None:
+        return capture.step_record(k, gas, events)
+    held = wcarry.held if move_fn.model.holds else None
+    return capture.step_record(k, gas, events, held, *rows, wall_state)
 
 
 def _probe_step(body, step0, carry):
@@ -681,7 +714,10 @@ def run(
     :func:`jax_dsmc.inflow.revive_at`), but not positions of particles that were alive;
     its own counters go in ``Diagnostics.chem``.  It must be hashable (a module-level function
     or a ``functools.partial`` of one) when ``run`` is jitted with it static.
-    ``collision_params`` is its traced parameter pytree.  ``capture`` is refused with it.
+    ``collision_params`` is its traced parameter pytree.  With ``capture`` it is called with
+    ``capture="events"`` and returns a :class:`jax_dsmc.chem.capture.Events` as well; the per-step
+    output then ends with a :class:`jax_dsmc.chem.capture.StepRecord` instead of an
+    :class:`EventRecord`.  Sources and recorded walls then need ``move_fn``.
 
     ``internal_fn(key, species, temp, collision_params) -> (erot, evib, vlevel)`` samples the
     internal energies of entrants (``species`` ``i32[M]``, ``temp`` the scalar reservoir
@@ -693,15 +729,12 @@ def run(
     ``faces``, ``move_params`` (the wall model's traced parameters) and ``move_state``
     (``move_fn.start``).  The result is then ``((state, cstate, move_state), (out, diagnostics,
     tally))``, the tally stacked over steps (:func:`jax_dsmc.chem.track.unpack_tally`); its
-    counters go in ``Diagnostics.chem``.  Forward only.
+    counters go in ``Diagnostics.chem``.  ``capture`` appends the step records after the tally.
     """
-    if move_fn is not None:
-        if faces is None or move_state is None:
-            raise ValueError("move_fn needs faces and move_state")
-        if capture or emit_surface or collide_only or reward is not None:
-            raise ValueError("move_fn takes no capture, emit_surface, collide_only or reward")
-    if collide_fn is not None and capture:
-        raise ValueError("capture records NTC pair decisions; it cannot run with collide_fn")
+    if move_fn is not None or collide_fn is not None:
+        _check_hooks(move_fn, collide_fn, move_state, capture, faces, mesh, res)
+        if move_fn is not None and (emit_surface or collide_only or reward is not None):
+            raise ValueError("move_fn takes no emit_surface, collide_only or reward")
     if res is not None and (faces is None or collide_only or capacity < 1):
         raise ValueError("Sources require faces, transport, and positive candidate capacity")
     if mesh is not None and (faces is None or collide_only):

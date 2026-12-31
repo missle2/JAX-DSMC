@@ -55,6 +55,15 @@ class AdsorbParams(NamedTuple):
     dt: jax.Array
 
 
+class LastSync(NamedTuple):
+    """What the reverse sweep needs of the last sync and cannot see in the counts."""
+
+    total: jax.Array  # i32[E, A], count + change before the clamp at 0
+    settled: jax.Array  # i32[E, A], the same after the pure-surface reactions
+    fired: jax.Array  # bool[E, P], has the reaction ever happened on the element
+    gain: jax.Array  # f64[E, P], s, d(expected events) / d(rate), see _gain
+
+
 class AdsorbState(NamedTuple):
     coverage: ads.Coverage
     gs_events: jax.Array  # i64[R_gs], since the start
@@ -63,6 +72,7 @@ class AdsorbState(NamedTuple):
     births_lost: jax.Array  # i64, desorbed particles beyond ``max_births``: must be 0
     invented: jax.Array  # i64, adsorbates released that were not there (SPARTA's clamp)
     over_capacity: jax.Array  # i64, syncs after which some element held more than its sites
+    last: LastSync
 
 
 @dataclass(frozen=True)
@@ -76,6 +86,8 @@ class AdsorbWall(WallModel):
     """Rows for desorbed particles per sync."""
     n_uniforms: int
     flight: str = "full"
+    clocks: str = "sparta"
+    """``"poisson"``: pure-surface events without SPARTA's clocks (``adsorb.ps_counts_poisson``)."""
 
     def start(self, params: AdsorbParams, n_elements: int) -> AdsorbState:
         n_ps = 0 if params.ps is None else params.ps.n_reactions
@@ -93,6 +105,7 @@ class AdsorbWall(WallModel):
             zero,
             zero,
             zero,
+            LastSync(count, count, jnp.zeros((n_body, n_ps), bool), jnp.zeros((n_body, n_ps))),
         )
 
     def _surface(self, params):
@@ -117,7 +130,7 @@ class AdsorbWall(WallModel):
             gs_events=wstate.gs_events + events,
             hits=wstate.hits + jnp.sum(on),
         )
-        return wstate, HitResult(out_i, out_j, jnp.zeros(s.shape), None)
+        return wstate, HitResult(out_i, out_j, jnp.zeros(s.shape), None, reaction)
 
     def finish(self, params: AdsorbParams, wstate: AdsorbState, step, key):
         nsync = params.sites.nsync
@@ -137,11 +150,16 @@ class AdsorbWall(WallModel):
         return wstate, self._births(params, key, element, none)
 
     def _sync(self, params, key, wstate):
+        total = wstate.coverage.count + wstate.coverage.delta
         coverage, invented = ads.commit(wstate.coverage)
+        last = wstate.last._replace(total=total, settled=coverage.count)
         births = None
         if params.ps is not None:
             k_events, k_emit = jax.random.split(key)
-            coverage, n = ads.ps_counts(params.ps, params.sites, coverage, params.dt, k_events)
+            coverage, n, gain = self._events(params, coverage, wstate.last.fired, k_events)
+            last = last._replace(
+                settled=coverage.count + coverage.delta, fired=last.fired | (n > 0), gain=gain
+            )
             coverage, more = ads.commit(coverage)
             invented = invented + more
             element, reaction, lost = _event_rows(params.ps, n, self.max_births)
@@ -155,8 +173,19 @@ class AdsorbWall(WallModel):
             coverage=coverage,
             invented=wstate.invented + jnp.sum(invented),
             over_capacity=wstate.over_capacity + over,
+            last=last,
         )
         return wstate, births
+
+    def _events(self, params, coverage, fired, key):
+        """The pure-surface events of a sync: ``(coverage, n i32[E, P], LastSync.gain)``."""
+        rx, sites, wait = params.ps, params.sites, params.dt * params.sites.nsync
+        if self.clocks == "poisson":
+            coverage, n = ads.ps_counts_poisson(rx, sites, coverage, params.dt, key)
+            return coverage, n, jnp.full(n.shape, wait)
+        clock = coverage.clock + jnp.where(ads.ps_available(rx, coverage.count), wait, 0.0)
+        coverage, n = ads.ps_counts(rx, sites, coverage, params.dt, key)
+        return coverage, n, _gain(fired, n > 0, clock, wait)
 
     def _births(self, params, key, element, reaction):
         """The gas particle of each row's reaction on its element."""
@@ -178,7 +207,18 @@ class AdsorbWall(WallModel):
         if self.flight == "full":
             left = jnp.where(out.species >= 0, params.dt, 0.0)
         untallied = jnp.full(element.shape, _n_faces(params) + params.corners.shape[0], jnp.int32)
-        return Births(out, x, left, untallied, _three(params.normals[element]))
+        return Births(
+            out, x, left, untallied, _three(params.normals[element]), reaction.astype(jnp.int32)
+        )
+
+
+def _gain(fired, happens, clock, wait):
+    """Seconds by which a rate acts on the expected events of a sync with SPARTA's clocks.
+
+    From its first event on a clock is nearly a Poisson process: ``wait``, the time since the last
+    sync.  Before, it waits without any chance for ``rate * clock >= 1``: 0, and all the time on
+    the clock at the sync where that is reached."""
+    return jnp.where(fired, wait, jnp.where(happens, clock, 0.0))
 
 
 def _n_faces(params) -> int:
@@ -231,6 +271,7 @@ def make_wall(
     count0=None,
     max_births=0,
     flight="full",
+    clocks="sparta",
 ):
     """``(model, params)`` from SPARTA's inputs.
 
@@ -242,6 +283,8 @@ def make_wall(
     cfg = cfg or ChemStatic()
     if flight not in ("full", "sampled"):
         raise ValueError("flight must be full or sampled")
+    if clocks not in ("sparta", "poisson"):
+        raise ValueError("clocks must be sparta or poisson")
     rx_gs = (
         no_reactions(data, surface_names)
         if gs is None
@@ -276,5 +319,5 @@ def make_wall(
         jnp.float64(dt),
     )
     n_uniforms = 1 + 2 * ads.n_uniforms_scatter(table, cfg)
-    model = AdsorbWall(cfg, surface_model, max_births if rx_ps else 0, n_uniforms, flight)
+    model = AdsorbWall(cfg, surface_model, max_births if rx_ps else 0, n_uniforms, flight, clocks)
     return model, params

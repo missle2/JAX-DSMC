@@ -56,6 +56,7 @@ from jax import lax
 
 from jax_dsmc import inflow, sort
 from jax_dsmc.boundary import BC
+from jax_dsmc.chem.capture import HIT, RELEASE, Emitted, Entrants, WallRows
 from jax_dsmc.chem.energy import Internal
 from jax_dsmc.chem.surface import HitTally, Outgoing, tally
 from jax_dsmc.chem.tables import NONE
@@ -93,6 +94,7 @@ class HitResult(NamedTuple):
     out_j: Outgoing  # species -1: none; else a new particle at Hits.x, flying Hits.remaining
     heat: jax.Array  # f64[B], reaction energy, for the tally
     hold: jax.Array | None = None  # bool[B], sticking wall: I stays on Hits.element
+    reaction: jax.Array | None = None  # i32[B], the model's own index, -1: none; for the record
 
 
 class Births(NamedTuple):
@@ -103,6 +105,7 @@ class Births(NamedTuple):
     left: jax.Array  # f64[B], s, flown in the next move
     element: jax.Array  # i32[B], surface id
     normal: jax.Array  # f64[B, 3]
+    reaction: jax.Array | None = None  # i32[B], the model's own index; for the record
 
 
 class WallModel:
@@ -164,6 +167,26 @@ class Counters(NamedTuple):
     born_overflow: jax.Array
 
 
+class HitLog(NamedTuple):
+    """The wall events so far, packed: the rows of ``capture.WallRows``, written a lane at a time
+    (one lane of spare rows, so that a lane written past the end is harmless)."""
+
+    n: jax.Array
+    ints: jax.Array  # i32[W + lane, 10]
+    vals: jax.Array  # f64[W + lane, w]
+
+
+class Event(NamedTuple):
+    """What the model did at a lane's hits, kept for the record."""
+
+    out: Outgoing  # I after the hit; what came in where it is held
+    hold: jax.Array
+    reaction: jax.Array | None
+    released: jax.Array | None  # held, and gone again within the step
+    again: Outgoing | None
+    left: jax.Array | None
+
+
 class Loop(NamedTuple):
     k: jax.Array
     lane: Lane
@@ -172,6 +195,7 @@ class Loop(NamedTuple):
     rows: jax.Array  # f64[E, N_TALLY + S]
     used: jax.Array  # dead slots handed out
     count: Counters
+    log: HitLog | None  # with capture only
 
 
 class Context(NamedTuple):
@@ -346,8 +370,8 @@ def _attached(ctx: Context, wstate, hits: Hits, hold, key):
 def _model_hits(ctx: Context, wstate, lane: Lane, walled, surface, x, rem, key):
     """The model at the walled rows.
 
-    Returns ``(wstate, I, J, rem, stuck, rows)``: the outgoing particles, I's remaining time,
-    the rows that stay attached, and the tally."""
+    Returns ``(wstate, I, J, rem, stuck, rows, Event)``: the outgoing particles, I's remaining
+    time, the rows that stay attached, and the tally."""
     k_hit, k_stick = jax.random.split(key)
     normal = _normal(ctx, surface, x)
     u = jax.random.uniform(k_hit, (lane.on.shape[0], ctx.model.n_uniforms), jnp.float64)
@@ -365,6 +389,8 @@ def _model_hits(ctx: Context, wstate, lane: Lane, walled, surface, x, rem, key):
     rows = _tally_rows(ctx, walled, surface, incident, out_i, out_j, result.heat, normal)
     if ctx.model.holds:
         out_i = _where_out(hold, incident, out_i)  # an attached particle keeps what it came with
+    event = Event(out_i, hold, result.reaction, None, None, None)
+    if ctx.model.holds:
         wstate, released, out, left = _attached(ctx, wstate, hits, hold, k_stick)
         rows = rows + _tally_rows(
             ctx, released, surface, _nobody(out), out, _nobody(out), 0.0 * result.heat, normal
@@ -372,7 +398,8 @@ def _model_hits(ctx: Context, wstate, lane: Lane, walled, surface, x, rem, key):
         out_i = _where_out(released, out, out_i)
         rem = jnp.where(released, left, rem)
         stuck = hold & ~released
-    return wstate, out_i, out_j, rem, stuck, rows
+        event = event._replace(released=released, again=out, left=left)
+    return wstate, out_i, out_j, rem, stuck, rows, event
 
 
 def _claim(ctx: Context, wants, used):
@@ -415,7 +442,7 @@ def _pass(state: Loop, ctx: Context) -> Loop:
     x, v, gone, walled = _box_rules(ctx, lane, hit, surface, x, lane.v)
     rem = lane.rem - flown
     key = jax.random.fold_in(ctx.key, state.k)
-    wstate, out_i, out_j, rem, stuck, rows = _model_hits(
+    wstate, out_i, out_j, rem, stuck, rows, event = _model_hits(
         ctx, state.wstate, lane, walled, surface, x, rem, key
     )  # fmt: skip
     species = jnp.where(walled, out_i.species, lane.species)
@@ -450,7 +477,102 @@ def _pass(state: Loop, ctx: Context) -> Loop:
         state.count.lane_overflow + lost,
         state.count.born_overflow + refused,
     )
-    return Loop(state.k + 1, lane, arrays, wstate, state.rows + rows, used, count)
+    log = state.log
+    if log is not None:
+        log = _log_hits(log, state.lane, walled, surface, x, state.lane.rem - flown, state.k, event,
+                        slot, out_j)  # fmt: skip
+    return Loop(state.k + 1, lane, arrays, wstate, state.rows + rows, used, count, log)
+
+
+# --- the record -------------------------------------------------------------------
+
+
+def _pack(tree):
+    """The leaves ``[B]`` or ``[B, n]`` side by side as f64 columns (levels are exact)."""
+    leaves = [x.astype(jnp.float64) for x in jax.tree.leaves(tree)]
+    return jnp.concatenate([x.reshape(x.shape[0], -1) for x in leaves], axis=1)
+
+
+def _unpack(rows, like):
+    leaves, treedef = jax.tree.flatten(like)
+    out, at = [], 0
+    for a in leaves:
+        width = a.size // a.shape[0]
+        out.append(rows[:, at : at + width].reshape(-1, *a.shape[1:]).astype(a.dtype))
+        at += width
+    return jax.tree.unflatten(treedef, out)
+
+
+def _values_like(x, internal: Internal):
+    """The layout of a row's values: x, left, then (v, internal) of the incident, I and J."""
+    one = _take(internal, jnp.zeros(1, jnp.int32))
+    v = jnp.zeros((1, 3))
+    return x[:1], jnp.zeros(1), v, one, v, one, v, one
+
+
+def _empty_hits(x, internal, rows):
+    width = _pack(_values_like(x, internal)).shape[1]
+    return HitLog(jnp.int32(0), jnp.zeros((rows, 10), jnp.int32), jnp.zeros((rows, width)))
+
+
+def _add_hits(log: HitLog, on, ints, values):
+    """Append the rows ``on`` of a lane."""
+    at = jnp.minimum(log.n, log.ints.shape[0] - on.shape[0])
+    idx, _ = lane_slots(on, on.shape[0])
+    idx = jnp.maximum(idx, 0)
+    ints = jnp.stack([a.astype(jnp.int32) for a in ints], axis=1)[idx]
+    vals = _pack(values)[idx]
+    zero = jnp.int32(0)
+    return HitLog(
+        log.n + _count(on),
+        lax.dynamic_update_slice(log.ints, ints, (at, zero)),
+        lax.dynamic_update_slice(log.vals, vals, (at, zero)),
+    )
+
+
+def _log_hits(log, lane: Lane, walled, surface, x, rem, turn, event: Event, slot_j, out_j):
+    """Record a pass: its hits, then the attached particles that leave again at once."""
+    like = functools.partial(_like, lane.internal)
+    turn, zero = jnp.full(surface.shape, turn), jnp.zeros_like(surface)
+    reaction = zero + NONE if event.reaction is None else event.reaction
+    ints = (lane.slot, zero + HIT, turn, surface, reaction, lane.species, event.out.species,
+            event.hold, slot_j, out_j.species)  # fmt: skip
+    values = (x, rem, lane.v, lane.internal, event.out.v, like(event.out.internal), out_j.v,
+              like(out_j.internal))  # fmt: skip
+    log = _add_hits(log, walled, ints, values)
+    if event.released is None:
+        return log
+    return _log_releases(
+        log, lane, event.released, surface, x, event.left, turn, event.again, slot_j
+    )
+
+
+def _log_releases(log, lane: Lane, on, surface, x, left, turn, out: Outgoing, slot_j):
+    none, no = jnp.full(surface.shape, NONE, jnp.int32), jnp.zeros(surface.shape, bool)
+    ints = (lane.slot, none * 0 + RELEASE, turn, surface, none, lane.species, out.species, no,
+            jnp.full_like(slot_j, NONE), none)  # fmt: skip
+    internal = _like(lane.internal, out.internal)
+    values = (x, left, lane.v, lane.internal, out.v, internal, jnp.zeros_like(out.v),
+              jax.tree.map(jnp.zeros_like, internal))  # fmt: skip
+    return _add_hits(log, on, ints, values)
+
+
+def _wall_rows(log: HitLog, rows, n_part, x, internal: Internal) -> WallRows:
+    used = jnp.arange(rows) < log.n
+    c = [log.ints[:rows, k] for k in range(10)]
+    vals = _pick(used, log.vals[:rows], jnp.zeros_like(log.vals[:rows]))
+    x, left, v_in, int_in, v_i, int_i, v_j, int_j = _unpack(vals, _values_like(x, internal))
+    none = functools.partial(_or_none, used)
+    slot_j = jnp.where(used & (c[8] >= 0), c[8], n_part)
+    return WallRows(
+        jnp.where(used, c[0], n_part), none(c[1]), none(c[2]), none(c[3]), x, left, none(c[4]),
+        none(c[5]), v_in, int_in, none(c[6]), v_i, int_i, used & (c[7] > 0), slot_j,
+        none(c[9]), v_j, int_j, jnp.maximum(log.n - rows, 0),
+    )  # fmt: skip
+
+
+def _or_none(used, a):
+    return jnp.where(used, a, NONE)
 
 
 def _pending(state: Loop, max_passes):
@@ -484,8 +606,8 @@ def _release_dense(ctx: Context, state, wcarry: WallCarry, dt, key):
     return released & (wcarry.held >= 0), left
 
 
-def _emit(ctx: Context, wstate, lane: Lane, leaving, element, key):
-    """Re-emit the released rows of the first lane; returns ``(wstate, lane, rows)``."""
+def _emit(ctx: Context, wstate, lane: Lane, leaving, element, key, log):
+    """Re-emit the released rows of the first lane; returns ``(wstate, lane, rows, log)``."""
     x = lane.x
     normal = _normal(ctx, jnp.maximum(element, 0), x)
     u = jax.random.uniform(key, (lane.on.shape[0], ctx.model.n_uniforms), jnp.float64)
@@ -493,6 +615,9 @@ def _emit(ctx: Context, wstate, lane: Lane, leaving, element, key):
         leaving, element, lane.species, lane.v, lane.internal, normal, x, lane.rem, lane.slot, u
     )  # fmt: skip
     wstate, out = ctx.model.emit(ctx.params, wstate, hits)
+    if log is not None:
+        turn, none = jnp.full(element.shape, NONE), jnp.full_like(lane.slot, NONE)
+        log = _log_releases(log, lane, leaving, element, x, lane.rem, turn, out, none)
     rows = _tally_rows(
         ctx, leaving, element, _nobody(out), out, _nobody(out), jnp.zeros(x.shape[0]), normal
     )
@@ -503,7 +628,7 @@ def _emit(ctx: Context, wstate, lane: Lane, leaving, element, key):
         internal=internal,
         exclude=jnp.where(leaving, element, lane.exclude).astype(jnp.int32),
     )
-    return wstate, lane, rows
+    return wstate, lane, rows, log
 
 
 def _first_lane(ctx: Context, state, wcarry, x, hit, remaining, size, released, dt_left):
@@ -537,6 +662,7 @@ class Tracker:
     lane: int = 0  # particles with an event in a step
     born: int = 0  # new particles from walls in a step
     max_passes: int = 8  # events of one particle in a step, then it is counted as overflow
+    log: int = 0  # capture: wall events recorded per step (0: as many as `lane`)
 
     def sizes(self, n_part: int):
         lane = self.lane or min(n_part, max(1024, n_part // 8))
@@ -559,10 +685,13 @@ class Tracker:
             key_for(base_key, k, STAGE_WALL), n, self.n_elements(grid, mesh),
         )  # fmt: skip
 
-    def move(self, state, carry: WallCarry, grid, sp, faces, mesh, params, dt, k, base_key):
+    def move(
+        self, state, carry: WallCarry, grid, sp, faces, mesh, params, dt, k, base_key, capture=False
+    ):  # fmt: skip
         """Move every particle by ``dt`` (a slot born at a surface or an inflow face by its own
         time, ``carry.left``).  Returns ``(state, carry, rows, overflow)``; ``rows`` is the
-        packed tally (:func:`unpack_tally`)."""
+        packed tally (:func:`unpack_tally`).  ``capture`` appends the
+        :class:`~jax_dsmc.chem.capture.WallRows`."""
         ctx = self._context(state, carry, grid, sp, faces, mesh, params, k, base_key)
         remaining = jnp.where(carry.left >= 0.0, carry.left, dt)
         x, _moving, hit, overrun = _dense(ctx, state, carry, remaining)
@@ -577,16 +706,19 @@ class Tracker:
         wstate = carry.model
         rows = jnp.zeros((ctx.n_elements, N_TALLY + sp.mass.shape[0]))
         held = carry.held
+        log, n_log = None, self.log or size
+        if capture:
+            log = _empty_hits(lane.x, lane.internal, n_log + size)
         if self.model.holds:
-            wstate, lane, rows_emit = _emit(
-                ctx, wstate, lane, leaving, element, jax.random.fold_in(ctx.key, 1002)
+            wstate, lane, rows_emit, log = _emit(
+                ctx, wstate, lane, leaving, element, jax.random.fold_in(ctx.key, 1002), log
             )  # fmt: skip
             rows = rows + rows_emit
             held = jnp.where(released, NONE, held)
         arrays = Arrays(x, state.v, state.species, state.alive, _internal_of(state), held)
         zero = jnp.int32(0)
         first = Loop(
-            jnp.int32(0), lane, arrays, wstate, rows, zero, Counters(zero, lost, zero)
+            jnp.int32(0), lane, arrays, wstate, rows, zero, Counters(zero, lost, zero), log
         )  # fmt: skip
         end = lax.while_loop(
             functools.partial(_pending, max_passes=self.max_passes),
@@ -596,7 +728,25 @@ class Tracker:
         state, overflow = _finish_move(ctx, state, end)
         overflow["wall_stencil_overflow"] = overrun
         carry = WallCarry(end.wstate, jnp.full(ctx.n_part, -1.0), end.arrays.held)
-        return state, carry, end.rows, overflow
+        if not capture:
+            return state, carry, end.rows, overflow
+        made = _wall_rows(end.log, n_log, ctx.n_part, lane.x, lane.internal)
+        return state, carry, end.rows, overflow, made
+
+    def entrants(self, state, carry: WallCarry, faces, details, capacity) -> Entrants:
+        """The particles :meth:`inject` has just added, for the record."""
+        n_faces = sum(rule is BC.INFLOW for rule in faces.bcs)
+        n = state.alive.shape[0]
+        size = max(1, min(n, n_faces * capacity))
+        idx, lost = lane_slots(details.born_face >= 0, size)
+        on, at = idx >= 0, jnp.maximum(idx, 0)
+        rows = (state.x, state.v, _full_internal(_internal_of(state), n), carry.left)
+        zeros = jax.tree.map(jnp.zeros_like, _take(rows, at))
+        x, v, internal, left = _select(on, _take(rows, at), zeros)
+        return Entrants(
+            jnp.where(on, at, n).astype(jnp.int32), _or_none(on, details.born_face[at]),
+            _or_none(on, state.species[at]), x, v, internal, left, _count(lost),
+        )  # fmt: skip
 
     def inject(
         self, state, carry, grid, faces, res, sp, fnum, dt, k, base_key, capacity, internal_fn,
@@ -658,15 +808,16 @@ class Tracker:
         taken = _count(state.alive & attached)
         return dataclasses.replace(state, alive=state.alive | attached), taken
 
-    def finish(self, state, carry: WallCarry, grid, sp, mesh, params, k, base_key):
-        """The model's step end: ``(state, carry, rows, refused)``."""
+    def finish(self, state, carry: WallCarry, grid, sp, mesh, params, k, base_key, capture=False):
+        """The model's step end: ``(state, carry, rows, refused)``, with ``capture`` also the
+        :class:`~jax_dsmc.chem.capture.Emitted` particles (or ``None``)."""
         key = jax.random.fold_in(key_for(base_key, k, STAGE_WALL), 1000)
         wstate, births = self.model.finish(params, carry.model, k, key)
         carry = carry._replace(model=wstate)
         n_elements = self.n_elements(grid, mesh)
         rows = jnp.zeros((n_elements, N_TALLY + sp.mass.shape[0]))
         if births is None:
-            return state, carry, rows, jnp.int32(0)
+            return (state, carry, rows, jnp.int32(0), *((None,) if capture else ()))
         n = state.alive.shape[0]
         on = births.out.species >= 0
         free, _ = lane_slots(~state.alive, on.shape[0])
@@ -696,7 +847,17 @@ class Tracker:
             ctx, on & granted, births.element, nobody, births.out, nobody,
             jnp.zeros(on.shape), births.normal,
         )  # fmt: skip
-        return state, carry._replace(left=left), rows, _count(on & ~granted)
+        done = (state, carry._replace(left=left), rows, _count(on & ~granted))
+        return (*done, _emitted(births, at, granted)) if capture else done
+
+
+def _emitted(births: Births, slot, on) -> Emitted:
+    none = functools.partial(_or_none, on)
+    reaction = none(on * 0 + NONE if births.reaction is None else births.reaction)
+    return Emitted(
+        slot, none(births.element), none(births.out.species), births.x, births.out.v,
+        births.out.internal, births.left, reaction,
+    )  # fmt: skip
 
 
 def _finish_move(ctx: Context, state, end: Loop):

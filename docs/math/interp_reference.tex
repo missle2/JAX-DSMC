@@ -1,0 +1,108 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,hyperref}
+\newcommand{\dd}{\mathrm d}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Lstar}{L^{*}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newtheorem{prop}{Proposition}
+\title{An analytical reference for the carried value:\\fit the collision gain, not the value}
+\date{26 December 2026}
+\begin{document}
+\maketitle
+
+\noindent
+Code: \code{examples/interp/reference\_gain.py} (the reference as a bench method),
+\code{reference\_hook.py} (for main's \code{reference=} argument), \code{reference\_exact.py} and
+\code{reference\_closure.py} (exact slab, kinetic closures).
+Notation as in \code{chem\_adjoint.tex}; $\lambda$ is one reward column.
+
+\section{The identity}
+Between collisions a particle flies straight, so all that is steep or discontinuous in $\lambda(x,v,t)$
+comes from geometry: which states hit, when, and with how much of the way free of collisions.  All
+that is unknown comes from collisions, and a collision averages over partners and angles.  Write the
+adjoint equation $-\partial_t\lambda-v\cdot\nabla\lambda=\Lstar\lambda$ with an \emph{arbitrary}
+frequency $\nu(x,v)\ge0$ added on both sides,
+\begin{equation}
+-\partial_t\lambda-v\cdot\nabla\lambda+\nu\lambda=\nu g,\qquad g:=\lambda+\Lstar\lambda/\nu .
+\end{equation}
+Integrate along the flight, $\tau(s)=\int_0^s\nu\,\dd s'$, up to the first hit at $s_h$:
+\begin{equation}
+\label{eq:mild}
+\boxed{\;\lambda(x,v,t)=\int_0^{s_h}\nu e^{-\tau(s)}\,g(x+vs,v,t+s)\,\dd s
+ +e^{-\tau(s_h)}\big[I(v,x_h)+w(x_h,t+s_h)\big],\;}
+\end{equation}
+$I$ the mean reward of the hit, $w=\E_{\rm wall}[\lambda(x_h,v')]$ the mean value of what leaves the wall (for
+a reacting wall: sum over products).  After the end of the window all terms are 0.
+
+\begin{prop}[exact for any $\nu$]
+\eqref{eq:mild} holds for every $\nu(x,v)$, provided the same $\nu$ defines $g$ and $\tau$.  With the true
+frequency, $\nu g$ is the gain operator $K\lambda=\int f_*q\,(\Psi-\lambda_*)\,\dd z_*$, which does not contain $\lambda(z)$ itself.
+\end{prop}
+\noindent So an approximate $\nu$ causes no bias; it only puts a little of the steep part back into $g$.
+
+\paragraph{One DSMC step at a time.}  Let $B_k$ be the value after collision $k$, $C_k=\Delta t\Lstar B_k$ the
+increment, $F_k=B_k+C_k$ the value before it, $\ell=\nu\Delta t$.  Then $F_k=(1-\ell)B_k+\ell g_k$ with
+$g_k=B_k+C_k/\ell$, and with $A_m=\prod_{j\le m}(1-\ell_j)$, $n$ collisions before the hit,
+\begin{equation}
+\label{eq:step}
+B_k(x,v)=\sum_{m=1}^{n}A_{m-1}\ell_m\,g_{k+m}(x+mv\Delta t,v)+A_n\big[I+w_{k+n+1}\big].
+\end{equation}
+There is no time step error in \eqref{eq:step}.  The weights telescope,
+$\sum_m A_{m-1}\ell_m+A_n=1$, so a collision invariant is returned exactly if $g$ and $I+w$ carry it.
+
+\section{What must be fitted}
+\subsection{The gain is smooth; the value is not}
+$K$ integrates over partners and scattering angles, so $g$ has no jump at $v\cdot n=0$, none at the
+edge of the body's shadow, and varies over a thermal speed.  Three ways to obtain it:
+\begin{description}
+\item[Kinetic closure.]  Project on moments that are orthonormal under $\nu M$:
+\begin{equation}
+g(v)=\sum_i\kappa_i\,\chi_i(v)\,\langle\chi_i,\nu\lambda\rangle_M ,\qquad
+\kappa_i=\frac{\langle\chi_i,K\chi_i\rangle_M}{\langle\chi_i,\nu\chi_i\rangle_M}.
+\end{equation}
+$\kappa=1$ for the invariants.  This is the adjoint BGK model with a velocity-dependent frequency.
+Keeping stress and heat flux gives the adjoint of an ellipsoidal/Shakhov model; for hard
+spheres the solver gives $\kappa_{\rm stress}=0.39$, $\kappa_{\rm heat}=0.61$.
+\item[Measured gain.]  Fit $g_k$ per cell on the same few functions, from the virtual
+increments, $g_k(z_i)\approx\lambda_i+C_i/\ell_i$.  No assumption on $f$, on the cross section or on
+reactions enters.  This is what the code does.
+\item[Limits.]  $\mathrm{Kn}\to\infty$: $A_n\to1$, \eqref{eq:mild} is the free-molecular value, now with $w$ (main's
+reference has $I$ only).  $\mathrm{Kn}\to0$: with $\psi\cdot a$ the part of $\lambda$ in the
+invariants, expansion of the integral gives
+$\lambda=\psi\cdot a+\nu^{-1}(\partial_t+v\cdot\nabla)(\psi\cdot a)+\dots$, the adjoint Chapman--Enskog expansion.
+\end{description}
+
+\subsection{Scarce species}
+For a species $s$ of mass $m_s$ in a bath $b$, isotropic scattering keeps the fraction $m_s/(m_s+m_b)$ of the momentum
+and exchanges $2m_sm_b/(m_s+m_b)^2$ of the energy.  A closure for its gain is
+\begin{equation}
+g_s=\mu_s+m_sv\cdot\big[(1-\epsilon)b_s+\epsilon b_b\big]+\tfrac12m_sv^2\big[(1-\epsilon_E)c_s+\epsilon_Ec_b\big],
+\end{equation}
+so many collisions drive $b_s\to b_b$, $c_s\to c_b$: only the offset $\mu_s(x)$ is the
+species' own.  The measured gain needs none of this: \emph{the gain is a function of the state, so it can be sampled at
+states where there is no particle}.  The code relabels the bath's particles as species $s$ and collides
+them with the cell (\code{ghosts}).  The number of particles of $s$ does not enter, not even if it is 0.
+
+\section{What the residual fit removes, and what it does not}
+\begin{prop}
+Let $R$ be any reference, $\mathcal P$ the (linear) projection of the cell fit on its columns, and
+$\Lambda=R+\mathcal P(\lambda_{\rm carried}-R)$.  If the carried values are unbiased, the bias of $\Lambda$ is $-(1-\mathcal P)(\lambda-R)$.
+\end{prop}
+\noindent Errors of $R$ in the span of the columns are removed entirely, all others stay entirely.  With a constant,
+an error of the shape in $v$ stays.  Without a residual fit ($\mathcal P=0$) the bias follows from
+\eqref{eq:mild}: if $g$ is represented with error $\delta g$ then
+\begin{equation}
+\delta\lambda(x,v)=\int\nu e^{-\tau}\,(\delta g+K\delta\lambda/\nu)\,\dd s+e^{-\tau_h}\delta w ,
+\end{equation}
+a first-order error that obeys the same transport equation as $\lambda$, with the source $\nu\,\delta g$.  It has no component
+that grows on its own: invariants in the columns of $g$ are exact.  Every column added to $g$ removes its part of $\delta g$.
+
+\section{Evaluation}
+The sum \eqref{eq:step} is sampled at $Q$ collisions, one in each of $Q$ strata of equal collision probability;
+each stratum takes the frequency of its own sample, so the weights still sum to one.  A query costs one ray--body
+intersection (main's reference already pays it) and $Q$ look-ups of the cell's coefficients.
+Between cell centres and time blocks the look-up is interpolated by a random shift of half a cell.  With $Q=6$ and ten columns that is
+about 200 operations and $6\times(10R+6)$ loads per query, no walk through cells.
+%RESULTS
+\end{document}

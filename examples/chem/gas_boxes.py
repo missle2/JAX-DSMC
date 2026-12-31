@@ -260,7 +260,8 @@ def make_cell(name, scale=1.0):
     n_start = round(v["nrho"] * 0.01 / v["fnum"])
     grid = GridSpec(jnp.zeros(1), jnp.array([1.0]), (v["nx"],), jnp.float64(0.01))
     params = SimParams(jnp.float64(v["dt"]), jnp.full(v["nx"], v["fnum"]), jnp.float64(0.0))
-    static = SimStatic(int(1.4 * n_start), 1, 2, 1, 48, 4, v["every"])
+    a_max = 48 if v["spB"] == "He" else 128  # each slot costs time; 48 clipped 6 in argon
+    static = SimStatic(int(1.4 * n_start), 1, 2, 1, a_max, 4, v["every"])
     flow = FlowParams(
         jnp.float64(v["nrho"]), jnp.float64(v["temp"]), jnp.zeros(3), jnp.array([0.5, 0.5])
     )
@@ -298,29 +299,34 @@ def _cell_advance(carry, index, key, cell: Cell, collide):
     return (state, cstate), diag
 
 
-def _cell_profiles(state, cell: Cell):
-    """``compute grid species nrho u`` and ``thermal/grid`` of one step, ``f64[C, 5]``."""
+def _cell_sums(state, cell: Cell):
+    """Sums over the particles of one step, ``f64[C, 2, 5]``: count, velocity, squared speed."""
     n_cells = cell.grid.n[0]
     index = jnp.clip((state.x[:, 0] * n_cells).astype(jnp.int32), 0, n_cells - 1)
     at = jnp.where(state.alive, index * 2 + state.species, 2 * n_cells)
     row = jnp.column_stack([jnp.ones(cell.static.N), state.v, jnp.sum(state.v**2, axis=1)])
     tally = jnp.zeros((2 * n_cells + 1, 5)).at[at].add(row, mode="drop")
-    tally = tally[:-1].reshape(n_cells, 2, 5)
-    count = tally[..., 0]
+    return tally[:-1].reshape(n_cells, 2, 5)
+
+
+def _cell_profiles(sums, cell: Cell):
+    """``compute grid species nrho u`` and ``thermal/grid``, ``f64[C, 5]``, from the sums of the
+    whole window as ``fix ave/grid`` forms them: a mean velocity per step, averaged over the
+    steps, would count the steps in which the cell holds none of the species as zeros."""
+    count = sums[..., 0]
     mass = cell.sp.mass
-    u = _ratio(tally[..., 1], count)
-    momentum = (tally[..., 1:4] * mass[:, None]).sum(1)
-    thermal = (tally[..., 4] * mass).sum(1) - _ratio((momentum**2).sum(1), (count * mass).sum(1))
+    u = _ratio(sums[..., 1], count)
+    momentum = (sums[..., 1:4] * mass[:, None]).sum(1)
+    thermal = (sums[..., 4] * mass).sum(1) - _ratio((momentum**2).sum(1), (count * mass).sum(1))
     temp = _ratio(thermal, 3.0 * K_BOLTZ * count.sum(1))
-    volume = 0.01 / n_cells
-    density = count * cell.params.fnum[0] / volume
+    density = count * cell.params.fnum[0] * cell.grid.n[0] / 0.01 / cell.samples
     return jnp.stack([density[:, 0], u[:, 0], density[:, 1], u[:, 1], temp], axis=1)
 
 
 def _cell_sample(carry, index, advance, cell: Cell):
     inner, total = carry
     inner, diag = advance(inner, index)
-    total = total + _cell_profiles(inner[0], cell)
+    total = total + _cell_sums(inner[0], cell)
     return (inner, total), diag
 
 
@@ -349,7 +355,7 @@ def run_cell(cell: Cell, seeds, use_rounds=False, block=400):
     cstate = initialize.initial_collide_state(cell.flow, cell.grid, cell.sp, cell.static)
     cstate = jax.tree.map(functools.partial(st._copies, n=len(seeds)), cstate)
     inner = (jax.vmap(start)(keys), cstate)
-    total = jnp.zeros((len(seeds), cell.grid.n[0], 5))
+    total = jnp.zeros((len(seeds), cell.grid.n[0], 2, 5))
     done = 0
     for add, length in ((False, cell.warm), (True, cell.samples)):
         fns = {}
@@ -361,7 +367,8 @@ def run_cell(cell: Cell, seeds, use_rounds=False, block=400):
             inner, total, diag = fns[n](inner, total, done, keys)
             require_valid(diag)
             done += n
-    total, alive = np.asarray(total) / cell.samples, np.asarray(inner[0].alive.sum(1))
+    total = np.asarray(jax.vmap(functools.partial(_cell_profiles, cell=cell))(total))
+    alive = np.asarray(inner[0].alive.sum(1))
     x = (np.arange(cell.grid.n[0]) + 0.5) / cell.grid.n[0]
     return [{"grid": total[i], "x": x, "Np": alive[i]} for i in range(len(seeds))]
 

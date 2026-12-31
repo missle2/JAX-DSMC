@@ -18,7 +18,7 @@ probabilities are returned by :func:`probabilities`, :func:`global_probabilities
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import NamedTuple
 
@@ -32,7 +32,7 @@ from jax_dsmc.chem.energy import ChemStatic, Internal
 from jax_dsmc.chem.tables import NONE, SpeciesTable, SurfReactionData
 from jax_dsmc.constants import K_BOLTZ
 from jax_dsmc.safe import safe_sqrt
-from jax_dsmc.sampling import _tangent_frame
+from jax_dsmc.sampling import _tangent_frame, log_diffuse_density
 
 jax.config.update("jax_enable_x64", True)
 
@@ -49,6 +49,8 @@ class Wall(NamedTuple):
     """``f64[B]`` or scalar, K."""
     acc: jax.Array = 1.0
     """Probability of the diffuse branch; the rest is specular."""
+    velocity: jax.Array | None = None
+    """``f64[B, 3]`` or ``f64[3]``, tangential to the wall: added to diffuse re-emissions."""
 
 
 class Outgoing(NamedTuple):
@@ -223,11 +225,39 @@ def reemit(t: SpeciesTable, cfg: ChemStatic, wall: Wall, s, v_in, internal, norm
     temp = jnp.broadcast_to(jnp.asarray(wall.temp, float), s.shape)
     scale = jnp.sqrt(2.0 * K_BOLTZ * temp / t.vss.mass[i])
     fresh = half_maxwellian(v_in, normal, scale, scale, u[:, 1:4])
+    if wall.velocity is not None:
+        fresh = fresh + wall.velocity
     u_int = u[:, VELOCITY_DRAWS : n_uniforms_reemit(t, cfg)]
     fresh_int = energy.sample_internal(t, cfg, i, temp, u_int)
     diffuse = u[:, 0] <= wall.acc  # `random->uniform() > acc` is the specular branch
     v = _pick(diffuse, fresh, specular(v_in, normal))
     return present(s, v, jax.tree.map(partial(_pick, diffuse), fresh_int, internal))
+
+
+def is_specular(v_in, v_out, normal):
+    """``bool[B]``: was the diffuse/specular decision of :func:`reemit` specular."""
+    miss = jnp.max(jnp.abs(v_out - specular(v_in, normal)), axis=-1)
+    return miss <= 1e-9 * jnp.max(jnp.abs(v_in), axis=-1)
+
+
+def log_reemission(t: SpeciesTable, cfg: ChemStatic, wall: Wall, out: Outgoing, normal):
+    """``(log f, log p)`` of a *diffuse* :func:`reemit`: the density of its velocity and
+    continuous energies, and the probability of its vibrational levels (0 unless discrete).
+
+    Their derivatives in ``wall`` are the scores of the re-emission; 0 where no particle."""
+    i, on = jnp.maximum(out.species, 0), out.species >= 0
+    temp = jnp.broadcast_to(jnp.asarray(wall.temp, float), on.shape)
+    drift = 0.0 if wall.velocity is None else wall.velocity
+    v = _pick(on, out.v, normal)
+    smooth = log_diffuse_density(v, normal, temp, t.vss.mass[i], drift)
+    discrete = cfg.vibrate == "discrete"
+    rest = replace(cfg, vibrate="no") if discrete else cfg
+    smooth = smooth + energy.log_internal_density(t, rest, i, out.internal, temp)
+    level = jnp.zeros(on.shape)
+    if discrete:
+        only = replace(cfg, rotate="no")
+        level = energy.log_internal_density(t, only, i, out.internal, temp)
+    return jnp.where(on, smooth, 0.0), jnp.where(on, level, 0.0)
 
 
 def wall_hit(t: SpeciesTable, cfg: ChemStatic, sr, wall: Wall, s, v, internal, normal, u):

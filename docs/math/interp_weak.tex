@@ -1,0 +1,105 @@
+% docs/math/interp_weak.tex -- collision increments in weak / closed form (interp-weak, 2026-12-26)
+% Code: examples/interp/weak_{ops,backward,slab,gas0d,methods,cluster}.py
+\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath,amssymb,array}
+\setlength{\textwidth}{16cm}\setlength{\oddsidemargin}{0cm}\setlength{\evensidemargin}{0cm}
+\setlength{\textheight}{24cm}\setlength{\topmargin}{-1cm}\emergencystretch=3em
+\newcommand{\E}{\mathbb{E}}\newcommand{\Lam}{\Lambda}\newcommand{\Lstar}{\mathcal{L}^*}
+\newcommand{\code}[1]{\texttt{#1}}\newcommand{\tr}{\operatorname{tr}}
+\title{Collision increments without sampling: what it buys and what it does not}\author{}\date{2026-12-26}
+\begin{document}\maketitle
+
+\section{What main computes}
+In a substep of length $h$ main forms a cell fit $\Lam=\mathcal P\lambda$ of the carried values $\lambda_i$ and sets
+\begin{equation}\label{eq:main}
+\lambda_i\leftarrow\lambda_i+h\,\widehat{\Lstar\Lam}(v_i),\qquad
+\lambda_i\leftarrow\lambda_i+\Lam'(v_i^{\text{before}})-\Lam'(v_i^{\text{after}})\ \text{ if $i$ collided,}
+\end{equation}
+with $\widehat{\Lstar\Lam}$ an average over $K=8$ random partners and angles.  Write $r=\lambda-\Lam$ for the part of the value
+the fit does not hold (structure and noise).  Equation~\eqref{eq:main} leaves $r_i$ on the particle.  Averaged over the particles that arrive at
+$v$, a fraction $1-\nu h$ did not collide and a fraction $\nu h$ brings $r(v')$, so
+\begin{equation}\label{eq:residual}
+\E[r]\leftarrow r(v)+h\nu\,\E\big[r(v')-r(v)\big].
+\end{equation}
+\emph{The loss and the particle's own gain of the residual are therefore already included, through the realised
+collisions.}  Missing is only the partner's part $\E[r(v_1')-r(v_1)]$.  An extra factor $e^{-\nu h}$ on $r_i$ would count the loss twice.
+
+For Maxwell molecules with isotropic scattering this is exact arithmetic.  $\Lstar$ has the eigenfunctions $\psi_{r\ell}$ (Sonine times harmonic)
+with decay rates $\nu(1-2A_{r\ell})$, $A_{r\ell}=\E[\cos^{2r+\ell}\theta\,P_\ell(\cos\theta)]$, $\theta$ half the scattering angle; $A$ is the gain
+through one of the two outgoing particles.  Inside the fit main is exact; outside it the rate becomes $\nu(1-A_{r\ell})$:
+\begin{center}\small\begin{tabular}{@{}lcccc@{}}\hline
+& $v_xv_y$ & $v_x(v^2-5)$ & $v^4-10v^2+15$ & $v_xv_y(v^2-7)$\\\hline
+true rate$/\nu$ & $1/2$ & $1/3$ & $1/3$ & $7/12$\\
+main, cubic fit & $1/2$ & $1/3$ & $2/3$ & $19/24$\\
+if the residual is dropped at a collision & $1/2$ & $1/3$ & $1$ & $1$\\\hline
+\end{tabular}\end{center}
+
+\section{The exact action on a cubic}
+\subsection{Like particles}
+A pair leaves with $V\pm\frac g2\hat n$, $V=\frac12(v_i+v_j)$, $\mathbf g=v_i-v_j$.  In the sum over the two particles the odd powers of $\hat n$ cancel.
+With $\psi=b\cdot v+v\cdot Bv+C{:}vvv$ ($B$, $C$ symmetric) only $\E[\hat n\hat n]$ is needed, for \emph{any} scattering law:
+\begin{equation}\label{eq:exact}
+\boxed{\;\E[\psi(v_i')+\psi(v_j')-\psi(v_i)-\psi(v_j)]=\kappa\,\big(g^2\tr M-3\,\mathbf g\cdot M\mathbf g\big),\quad
+M=B+3\,C\cdot V,\quad \kappa_{\mathrm{VSS}}=\frac{\alpha}{(\alpha+1)(\alpha+2)}\;}
+\end{equation}
+($\kappa=\frac14(1-\E\cos^2\chi)$).  Offset, position terms, $b$ and $\tr B$ drop out: the invariants give 0 by construction, at every degree of the fit.
+Fifteen of the 24 columns act.
+
+Summed over all partners $j\ne i$ of the cell with weights $w_{ij}\propto q(g_{ij})$, \eqref{eq:exact} is linear in the coefficients,
+$I_i=\sum_kA_{ik}\beta_k$, and $A$ needs only
+\begin{equation}
+m_i=\sum_jw_{ij}\,(1,\;v_j,\;v_jv_j,\;v_jv_jv_j),
+\end{equation}
+one product of the $n\times n$ matrix $w$ with an $n\times20$ table.  For Maxwell molecules $w$ is constant and the cell's moments suffice.
+
+\emph{Leverage.}  $A$ also gives the noise of the increment itself: $\operatorname{var}I_i=\varsigma^2A_i(F^TF)^{-1}A_i^T$.  A guard on this number
+(per collision) replaces the guard on the leverage of each post-collision query.
+
+\subsection{Unlike particles, exchange, reactions}
+With unequal masses or two different fields the odd moments stay.  One outgoing particle with velocity $V+\mathbf s\to V+s\hat n$,
+$m_k=\E\cos^k\chi$, $H=B+3C\cdot V$, $G=\nabla\psi(V)$, $t_a=C_{abb}$:
+\begin{equation}\label{eq:one}
+\E\psi=\psi(V)+m_1G\cdot\mathbf s+\tfrac12\big[(3m_2-1)\,\mathbf s\cdot H\mathbf s+(1-m_2)s^2\tr H\big]
++\tfrac12\big[(5m_3-3m_1)\,C{:}\mathbf{sss}+3(m_1-m_3)s^2\,t\cdot\mathbf s\big].
+\end{equation}
+For VSS $\E[U^{k/\alpha}]=\alpha/(\alpha+k)$.  If the collision changes the relative speed, $s=\frac{m_j}{m_i+m_j}g'$, the $k$-th term takes the factor
+$\E[g'^k]/g^k$.  Larsen--Borgnakke with a mode of $\zeta$ degrees of freedom and $E_c=E_t+e$ gives
+\begin{equation}
+\E\big[g'^{\,k}e'^{\,a}\big]=\Big(\frac{2E_c}{m_r}\Big)^{k/2}E_c^{\,a}\,
+\frac{\Gamma(b+\frac k2)\,\Gamma(\frac\zeta2+a)\,\Gamma(b+\frac\zeta2)}{\Gamma(b)\,\Gamma(\frac\zeta2)\,\Gamma(b+\frac\zeta2+\frac k2+a)},\qquad b=\tfrac52-\omega,
+\end{equation}
+so a value polynomial in $(v,e_r)$ keeps a closed increment; discrete levels need a finite sum over $n'$.  A reacting pair is the same formula with the
+products' masses and $E_c+Q$, multiplied by the pair's own $p_r$: nothing is drawn, and a rare partner species enters with its exact weight.
+
+\subsection{Next to a surface}
+There the field is a polynomial $p_a$ where $v\cdot n>0$ and $p_b$ elsewhere.  For isotropic scattering $\mu=\hat n\cdot n$ is uniform and the plane cuts at
+$\mu_0=-2V\cdot n/g$.  With the cap moments $M_k=\frac12\int_{\mu_0}^1\mu^k\,\mathrm d\mu$,
+\begin{equation}\label{eq:cap}
+\E[p_a;\mu>\mu_0]=p_a(V)M_0+sG_nM_1+s^2\big[H_{nn}M_2+\tfrac12(\tr H-H_{nn})(M_0-M_2)\big]
++s^3\big[C_{nnn}M_3+\tfrac32(t_n-C_{nnn})(M_1-M_3)\big],
+\end{equation}
+and likewise below.  VSS with $\alpha=1.4$ differs from isotropic only through $\E P_2=-0.029$ in the even part.  The hit map and the ballistic
+reference are not polynomials: there the sampled partners stay.
+
+\section{Conservation, the volume term and the order term}
+With all pairs, $I_i$ and $I_j$ contain the same bracket.  Hence $\sum_iI_i=2\sum_{\text{pairs}}w_{ij}\Delta\Lam_{ij}$ without quadrature noise.
+The volume term's error is then only the residual's,
+\begin{equation}
+\sum_i(\Lstar r)(v_i)=\langle r,Q(f,f)\rangle ,
+\end{equation}
+which vanishes at equilibrium for any fit: near equilibrium a biased fit does not bias the volume term, it only adds noise.
+
+\section{Stability and substeps}
+A substep multiplies the coefficients by $1+h\mathcal PA$, a $24\times24$ matrix per cell.  Main's error in $h$ has two parts: Euler's
+$O((\nu h)^2)$ per step, and the use of the population after the substep.  Half an increment on the nodes after the substep's collisions, the move of the values, and half
+on the nodes before them (\code{steps="strang"}) removes both to second order.
+
+\section{Where the error of a gradient comes from}\label{sec:shares}
+Test: Couette flow on main's forward (\code{weak\_slab.py}), 320 particles in 8 cells (40 per cell), 80 steps, diffuse walls; $J$ is the energy
+$v_y^2$ or the wall shear, differentiated with respect to the logarithms of wall speed, left wall temperature, accommodation and diameter.  Truth: central
+differences, 1536 seeds, step 0.1.  Shares of the variance of one seed's gradient:
+\begin{itemize}
+\item \emph{partners and angles}: half the variance of the difference between two backward keys on the same forward, 9--15\,\%;
+\item \emph{fit noise, and the values that carry it}: what disappears when every fit pools the particles of 32 independent runs, 65--88\,\%;
+\item \emph{the run itself}: the rest, 1--26\,\% (including the sampling noise that is left with pooled fits).
+\end{itemize}

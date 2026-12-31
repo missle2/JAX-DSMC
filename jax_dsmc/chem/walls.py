@@ -32,14 +32,21 @@ class WallInput:
 
     species: SpeciesTable
     temp: jax.Array  # scalar or f64[n_elements], K (by surface id)
-    acc: jax.Array = 1.0
+    acc: jax.Array = 1.0  # as temp
     chem: object = None  # SurfReactionData, GlobalReaction or None
     sticking: surface.StickingWall | None = field(default=None)
+    velocity: jax.Array | None = None  # f64[3] or f64[n_elements, 3], tangential, m/s
 
 
-def _wall_at(params: WallInput, element) -> surface.Wall:
-    temp = jnp.asarray(params.temp, float)
-    return surface.Wall(temp[element] if temp.ndim else temp, params.acc)
+def wall_at(params: WallInput, element) -> surface.Wall:
+    """The wall state at each hit."""
+    temp, acc = jnp.asarray(params.temp, float), jnp.asarray(params.acc, float)
+    velocity = params.velocity
+    if velocity is not None and velocity.ndim == 2:
+        velocity = velocity[element]
+    return surface.Wall(
+        temp[element] if temp.ndim else temp, acc[element] if acc.ndim else acc, velocity
+    )
 
 
 def n_reactions(chem) -> int:
@@ -67,7 +74,7 @@ class SurfaceWall(WallModel):
     def hit(self, params: WallInput, wstate, hits: Hits):
         t, chem, s = params.species, params.chem, jnp.maximum(hits.species, 0)
         reaction, out_i, out_j = surface.wall_hit(
-            t, self.cfg, chem, _wall_at(params, hits.element), s, hits.v, hits.internal,
+            t, self.cfg, chem, wall_at(params, hits.element), s, hits.v, hits.internal,
             hits.normal, hits.u,
         )  # fmt: skip
         if chem is None or isinstance(chem, surface.GlobalReaction):
@@ -76,7 +83,7 @@ class SurfaceWall(WallModel):
             heat = surface.reaction_heat(chem, reaction)
         at = jnp.where(hits.on & (reaction >= 0), reaction, wstate.shape[0])
         wstate = wstate.at[at].add(1.0, mode="drop")
-        return wstate, HitResult(out_i, out_j, heat)
+        return wstate, HitResult(out_i, out_j, heat, None, reaction)
 
 
 class Stuck(NamedTuple):
@@ -104,7 +111,7 @@ class StickingWallModel(WallModel):
 
     def _reemit(self, params: WallInput, hits: Hits, u):
         s = jnp.where(hits.on, hits.species, NONE)
-        wall = _wall_at(params, hits.element)
+        wall = wall_at(params, hits.element)
         return surface.reemit(
             params.species, self.cfg, wall, s, hits.v, hits.internal, hits.normal, u
         )  # fmt: skip

@@ -33,6 +33,8 @@ import numpy as np
 from jax import lax
 
 from jax_dsmc.chem import collide as C
+from jax_dsmc.chem.capture import Events as TakenEvents
+from jax_dsmc.chem.capture import Reactions
 from jax_dsmc.chem.tables import NONE
 from jax_dsmc.collide.vss import collision_rate
 from jax_dsmc.compaction import prefix_count
@@ -54,6 +56,8 @@ class Lanes:
     born: int = 1 << 12  # dissociation products of one step
     reactions: int = 64  # cells whose reaction is executed in one pass
     shrink: tuple = (1, 8, 64)  # round lane sizes are attempts // shrink
+    events: int = 0  # capture="events": accepted collisions kept per step (0: N // 2)
+    reacting: int = 0  # ... and reactions (0: 2 born)
 
 
 DEFAULT_LANES = Lanes()
@@ -74,7 +78,7 @@ class Log(NamedTuple):
 
     q: jax.Array  # f64[L], minus the rate where accepted (an accepted pair has a positive one)
     hit: jax.Array | None  # f64[L, w] of accepted attempts: `_pack`; None in an inert gas
-    pre: tuple  # capture only: (v_i, v_j, int_i, int_j) before any attempt,
+    pre: tuple  # capture "pairs" only: (v_i, v_j, int_i, int_j) before any attempt,
     post: tuple  # after an accepted one,
     third: jax.Array | None  # and the third body's species
 
@@ -123,6 +127,19 @@ class Events(NamedTuple):
     full: object
 
 
+class EventLog(NamedTuple):
+    """The accepted collisions so far, packed: the rows of ``capture.Events``, written block by
+    block.  Each array has one block of spare rows, so that a block written past the end is
+    harmless; the counts say how many rows there would be."""
+
+    n: jax.Array
+    ints: jax.Array  # i32[E + block, 5]: cell, k, pi, pj, reaction
+    vals: jax.Array  # f64[E + block, w]: v_i, v_j, int_i, int_j after
+    n_react: jax.Array
+    react_ints: jax.Array  # i32[R + block, 6]: row, slot, species after (3), third
+    react_vals: jax.Array  # f64[R + block, w]: x, v_k, int_k after
+
+
 class Code(NamedTuple):
     """The decision checksum so far.  It is linear in the slot numbers, so the rows born in this
     step, whose slots are known at the end, are kept as the sum of their weights."""
@@ -140,7 +157,7 @@ class Pass(NamedTuple):
     used: jax.Array
     born: jax.Array  # i32[P] key k * C + cell of each provisional row
     tot: Totals
-    ev: Events | None  # with capture only: copying it every pass is slow
+    ev: Events | EventLog | None  # with capture only: copying it every pass is slow
     code: Code
 
 
@@ -159,7 +176,7 @@ class Opt(NamedTuple):
     rx: object
     cfg: object
     lanes: Lanes
-    capture: bool
+    capture: str  # "": nothing, "pairs": every attempt slot, "events": accepted ones, compact
 
 
 # --- small helpers ------------------------------------------------------------
@@ -304,11 +321,12 @@ def _commit_chunk(c: Chunk, m, at, lane, a, q, count, member, fix: Fixed, t, opt
     if rec.hit is not None:
         rec = rec._replace(hit=_put_at(m_lane, rec.hit, _pack((reacts, total, *v, *internal))))
     if opt.capture:
-        after = (out.v[0], out.v[1], out.internal[0], out.internal[1])
-        rec = rec._replace(
-            post=_scatter(rec.post, m_lane, after),
-            third=_put_at(m_lane, rec.third, jnp.where(offered, sk, NONE)),
-        )
+        # read back what was written: the record holds the particles' values bit for bit, which a
+        # second evaluation of the collision, fused differently, does not
+        _, v_after, int_after = _pairs_of(p, wi, wj)
+        rec = rec._replace(post=_scatter(rec.post, m_lane, (*v_after, *int_after)))
+    if opt.capture == "pairs":
+        rec = rec._replace(third=_put_at(m_lane, rec.third, jnp.where(offered, sk, NONE)))
     return Chunk(p, stop, rec, c.j + 1)
 
 
@@ -340,7 +358,7 @@ def _round(state: Round, att: Attempts, count, member, fix: Fixed, t, opt: Opt):
         Chunk(state.p, state.stop, state.rec, jnp.int32(0)),
     )  # fmt: skip
     p, stop, rec = done.p, done.stop, done.rec
-    if opt.capture:  # rejected pairs too: the score of a rejection needs their velocities
+    if opt.capture == "pairs":  # rejected too: the score of a rejection needs their velocities
         _, v, internal = _pairs_of(state.p, pi, pj)
         rec = rec._replace(pre=_scatter(rec.pre, jnp.where(certain, lane, L), (*v, *internal)))
     at_res = jnp.where(certain, lane, L)
@@ -429,8 +447,8 @@ def _reacting(opt: Opt):
 def _empty_log(p, L, opt: Opt):
     like = _hit_like(p, L)
     hit = jnp.zeros((L, _pack(like).shape[1])) if _reacting(opt) else None
-    if not opt.capture:
-        return Log(jnp.zeros(L), hit, (), (), None)
+    if opt.capture != "pairs":
+        return Log(jnp.zeros(L), hit, (), like[2:] if opt.capture else (), None)
     return Log(jnp.zeros(L), hit, like[2:], like[2:], jnp.full(L, NONE, jnp.int32))
 
 
@@ -601,13 +619,8 @@ def _reaction_step(state: Pass, fix: Fixed, t, opt: Opt):
     )
     ev = state.ev
     if opt.capture:
-        third = jnp.where(s.offered, s.species[2], NONE)
-        before = jnp.stack([*s.species[:2], jnp.where(merges, third, NONE)], axis=-1)
-        row = C.ReactPairs(
-            s.slots[0], s.slots[1], pk, s.accept, reaction, total, before_count, third,
-            before, jnp.stack(out.species, axis=-1), *s.v, *out.v, *s.internal, *out.internal,
-        )  # fmt: skip
-        ev = _record_reaction(ev, row, s, a, cells)
+        what = (merges, reaction, total, before_count, pk, a, cells)
+        ev = _capture_reactions(ev, p, s, out, *what, opt)
     return state._replace(
         p=p,
         member=member,
@@ -619,6 +632,19 @@ def _reaction_step(state: Pass, fix: Fixed, t, opt: Opt):
         ev=ev,
         code=code,
     )
+
+
+def _capture_reactions(ev, p, s, out, merges, reaction, total, count, pk, a, cells, opt: Opt):
+    """The attempts of :func:`_reaction_step` in the record of either kind."""
+    if opt.capture == "events":
+        return _log_reactions(ev, p, s, out, C.performed(opt.cfg, reaction), pk, a, cells)
+    third = jnp.where(s.offered, s.species[2], NONE)
+    before = jnp.stack([*s.species[:2], jnp.where(merges, third, NONE)], axis=-1)
+    row = C.ReactPairs(
+        s.slots[0], s.slots[1], pk, s.accept, reaction, total, count, third,
+        before, jnp.stack(out.species, axis=-1), *s.v, *out.v, *s.internal, *out.internal,
+    )  # fmt: skip
+    return _record_reaction(ev, row, s, a, cells)
 
 
 def _record_reaction(ev: Events, row: C.ReactPairs, s, a, cells):
@@ -633,6 +659,54 @@ def _record_reaction(ev: Events, row: C.ReactPairs, s, a, cells):
         put(ev.accept, row.accept),
         put(ev.reaction, row.reaction),
         jax.tree.map(put, ev.full, row),
+    )
+
+
+def _block(rows, at, block):
+    """``block`` written at row ``at`` of an :class:`EventLog` array."""
+    at = jnp.minimum(at, rows.shape[0] - block.shape[0])
+    return lax.dynamic_update_slice(rows, block.astype(rows.dtype), (at, jnp.int32(0)))
+
+
+def _packed_rows(mask, tree):
+    """``tree`` with the rows of ``mask`` in front, and their number."""
+    size = mask.shape[0]
+    at = jnp.minimum(_indices(mask, size), size - 1)
+    return _take(tree, at), jnp.sum(mask, dtype=jnp.int32)
+
+
+def _log_lanes(ev: EventLog, att, rec, hit):
+    """Append the resolved accepted collisions of a pass."""
+    none = jnp.full(att.k.shape, NONE, jnp.int32)
+    ints = jnp.stack([att.cell, att.k, att.pi, att.pj, none], axis=1)
+    (ints, vals), n = _packed_rows(hit, (ints, _pack(rec.post)))
+    return ev._replace(
+        n=ev.n + n, ints=_block(ev.ints, ev.n, ints), vals=_block(ev.vals, ev.n, vals)
+    )
+
+
+def _log_reactions(ev: EventLog, p, s, out, reaction, pk, a, cells):
+    """Append the collisions of :func:`_reaction_step`, reacting ones also to the short list;
+    ``p``: the particles after them."""
+    size = cells.shape[0]
+    ints = jnp.stack([cells, a, *s.slots[:2], reaction], axis=1)
+    _, v, internal = _pairs_of(p, *s.slots[:2])  # as written; a destroyed J kept its last state
+    vals = _pack((*v, *internal))
+    reacts = s.accept & (reaction >= 0)
+    row = ev.n + prefix_count(s.accept) - 1
+    third = jnp.where(s.offered, s.species[2], NONE)
+    short = jnp.stack([row, pk, *out.species, third], axis=1)
+    short_vals = _pack((C._fill(p.x, s.slots[0]), *C._read(p, pk)[1:]))
+    (ints, vals), n = _packed_rows(s.accept, (ints, vals))
+    (short, short_vals), n_react = _packed_rows(reacts, (short, short_vals))
+    assert short.shape[0] == size
+    return EventLog(
+        ev.n + n,
+        _block(ev.ints, ev.n, ints),
+        _block(ev.vals, ev.n, vals),
+        ev.n_react + n_react,
+        _block(ev.react_ints, ev.n_react, short),
+        _block(ev.react_vals, ev.n_react, short_vals),
     )
 
 
@@ -661,7 +735,9 @@ def _pass(state: Pass, fix: Fixed, t, opt: Opt, L):
     )
     code = _lane_code(state.code, att, rec, keep, state.p.v.shape[0] - opt.lanes.born)
     ev = state.ev
-    if opt.capture:
+    if opt.capture == "events":
+        ev = _log_lanes(ev, att, rec, keep & rec.accept)
+    elif opt.capture:
         ev = _record_lanes(ev, att, rec, keep, state.p.v.shape[0])
         full = _capture_lanes(ev.full, att, rec, keep, state.count, state.p.species)
         ev = ev._replace(full=full)
@@ -725,11 +801,56 @@ def _move(real, n_part, a):
     return a[:n_part].at[real].set(a[n_part:], mode="drop")
 
 
-def _start(p, member, counts, sigma, rx, lanes, a_max, capture):
+def _event_sizes(lanes: Lanes, n_part):
+    return lanes.events or max(1, n_part // 2), lanes.reacting or 2 * lanes.born
+
+
+def _empty_events(p, lanes: Lanes, block):
+    n_part = p.v.shape[0] - lanes.born
+    size, reacting = _event_sizes(lanes, n_part)
+    one = _pack(jax.tree.map(functools.partial(_zero_rows, 1), p.internal)).shape[1]
+    rows, short = size + block, reacting + lanes.reactions
+    zero = jnp.int32(0)
+    return EventLog(
+        zero, jnp.zeros((rows, 5), jnp.int32), jnp.zeros((rows, 6 + 2 * one)),
+        zero, jnp.zeros((short, 6), jnp.int32), jnp.zeros((short, p.x.shape[1] + 3 + one)),
+    )  # fmt: skip
+
+
+def _masked(used, a, fill):
+    return jnp.where(used.reshape(used.shape + (1,) * (a.ndim - 1)), a, fill)
+
+
+def _events(ev: EventLog, p, lookup, sigma, n_att, lanes: Lanes, n_part, reacting):
+    """The log as :class:`capture.Events`, provisional slots replaced by the final ones."""
+    size, size_r = _event_sizes(lanes, n_part)
+    used = jnp.arange(size) < ev.n
+    cell, k, pi, pj, reaction = (ev.ints[:size, c] for c in range(5))
+    zeros = functools.partial(_zero_rows, 0)
+    v, one = jnp.zeros((0, 3)), jax.tree.map(zeros, p.internal)
+    vals = _unpack(_masked(used, ev.vals[:size], 0.0), (v, v, one, one))
+    short, on = None, jnp.arange(size_r) < ev.n_react
+    if reacting:
+        ints = ev.react_ints[:size_r]
+        x, v_k, int_k = _unpack(_masked(on, ev.react_vals[:size_r], 0.0), (zeros(p.x), v, one))
+        slot = jnp.where(on, lookup[ints[:, 1]], n_part)
+        row = jnp.where(on, ints[:, 0], size)
+        short = Reactions(
+            row, slot, _masked(on, ints[:, 2:5], NONE), _masked(on, ints[:, 5], NONE), x, v_k, int_k
+        )
+    lost = jnp.maximum(ev.n - size, 0) + jnp.maximum(ev.n_react - size_r, 0)
+    return TakenEvents(
+        jnp.minimum(ev.n, size), jnp.where(used, cell, n_att.shape[0]), jnp.where(used, k, 0),
+        jnp.where(used, lookup[pi], n_part), jnp.where(used, lookup[pj], n_part), *vals,
+        jnp.where(used, reaction, NONE), short, sigma, n_att, lost,
+    )  # fmt: skip
+
+
+def _start(p, member, counts, sigma, rx, lanes, a_max, capture, block):
     n_cells, none = counts.shape[0], p.v.shape[0]
     shape = (a_max, n_cells)
-    ev = None
-    if capture:
+    ev = _empty_events(p, lanes, block) if capture == "events" else None
+    if capture == "pairs":
         no, empty = jnp.zeros(shape, bool), jnp.full(shape, none, jnp.int32)
         full = _empty_full(p, a_max, n_cells)
         ev = Events(no, empty, empty, empty, no, jnp.full(shape, NONE, jnp.int32), full)
@@ -782,7 +903,9 @@ def collide(
     stats=False,
 ):
     """:func:`jax_dsmc.chem.collide.collide` with ``lanes``.  ``stats``
-    adds the pass, round and fixed-point counts to ``Diagnostics.chem``."""
+    adds the pass, round and fixed-point counts to ``Diagnostics.chem``.  ``capture="events"``
+    returns, in place of the dense ``(ReactPairs, sigma)`` of ``capture=True``, one compact
+    :class:`~jax_dsmc.chem.capture.Events` (sizes: ``Lanes.events``, ``Lanes.reacting``)."""
     t, rx = chem
     C._check(static, t, cfg)
     n_cells = table.counts.shape[0]
@@ -807,11 +930,13 @@ def collide(
         C.keyed(t, rx, cfg, step, base_key),
         a_max,
     )
-    init = _start(p, member, table.counts, sigma, rx, lanes, a_max, capture)
-    opt = Opt(rx, cfg, lanes, capture)
+    capture = capture if isinstance(capture, str) else ("pairs" if capture else "")
     most = a_max * n_cells  # a lane holds at least one whole cell, and never needs more than all
-    first = _pass(init, fix, t, opt, min(max(lanes.attempts, a_max), most))
-    again = functools.partial(_again, fix=fix, t=t, opt=opt, L=min(max(lanes.again, a_max), most))
+    wide, narrow = (min(max(size, a_max), most) for size in (lanes.attempts, lanes.again))
+    init = _start(p, member, table.counts, sigma, rx, lanes, a_max, capture, max(wide, narrow))
+    opt = Opt(rx, cfg, lanes, capture)
+    first = _pass(init, fix, t, opt, wide)
+    again = functools.partial(_again, fix=fix, t=t, opt=opt, L=narrow)
     end = lax.while_loop(functools.partial(_unfinished, n=fix.n), again, first)
     p, lookup = _relabel(end.p, end.born, end.used, free, static.N)
     slots = lookup[static.N : static.N + lanes.born]
@@ -821,6 +946,9 @@ def collide(
     result = (C.store(state, p), CollideState(vremax, remainder), diag)
     if not capture:
         return result
+    if capture == "events":
+        events = _events(end.ev, end.p, lookup, sigma, fix.n, lanes, static.N, _reacting(opt))
+        return (*result, events)
     ev = end.ev
     pi, pj, pk = (lookup[x] for x in (ev.pi, ev.pj, ev.pk))
     pairs = ev.full._replace(pi=pi, pj=pj, pk=pk, accept=ev.accept, reaction=ev.reaction)
