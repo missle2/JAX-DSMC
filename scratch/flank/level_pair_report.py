@@ -5,13 +5,14 @@ import argparse
 import csv
 import json
 import numpy as np
-from level_pair_cases import OUTPUT, NEW_FD, SPHERES, cases
+from scipy.stats import t
+from level_pair_cases import OUTPUT, NEW_FD, SPHERES, cases, paper_seeds
 from regime_report import CONTROLS, load, gap
 from pair_report import bands
 from return_gate import NAMES, stats
 
 
-def check(gate, n):
+def check(gate, n, *, paper=False):
     root = Path(OUTPUT)
     seeds = range(2048, 2048 + n)
 
@@ -61,15 +62,42 @@ def check(gate, n):
         fd = load(folder, f"reffd_{name}_shape_ladder_s*.jsonl", name)
         if gate in NEW_FD and not set(seeds) <= fd.keys():
             raise ValueError("Incomplete paired FD data")
+        if gate in NEW_FD:
+            fd = {i: fd[i] for i in seeds}
+        if paper and gate in ("c10_hot_m2", "c10_diff_M3_kn02"):
+            extra = load(
+                root.parent / "departure/matched", f"reffd_{name}_shape_ladder_s*.jsonl", name
+            )
+            expected = (64, 128) if gate == "c10_hot_m2" else (128, 192)
+            if (len(fd), len(extra)) != expected or fd.keys() & extra.keys():
+                raise ValueError(f"Check archived FD cohorts for {gate}, expected {expected}")
+            fd.update(extra)
         if any(r["steps"] != data[2048]["steps"] for r in fd.values()):
             raise ValueError("Wrong FD horizon")
         controls = CONTROLS
         widths = ("0.05", "0.025")
 
         def differences(control, width):
-            return {i: r["fd"][control + "_" + width] for i, r in fd.items()}
+            key = control + "_" + width
+            available = {i: r["fd"][key] for i, r in fd.items() if key in r["fd"]}
+            expected = len(fd)
+            if paper and control in ("mode2s", "bump_side"):
+                expected = {"c10_hot_m2": 64, "c10_diff_M3_kn02": 128}.get(gate, expected)
+            if len(available) != expected:
+                raise ValueError(f"Incomplete FD control {gate} {key}")
+            return available
 
-    print(gate, *controls)
+    print(gate, n, *controls)
+    if gate not in SPHERES:
+        scale = 3 / abs(np.mean([r["objective"] for r in fd.values()]))
+        samples = [[row["values"]["wf_surface_pair"][c] for c in controls] for row in data.values()]
+        half = t.ppf(0.975, n - 1) * stats(samples)[1] * scale
+        print(
+            "adjoint 95% half-width R/J",
+            half.round(4),
+            "within 0.05" if np.max(half) <= 0.05 else "check precision",
+        )
+        print("FD counts", [len(differences(c, widths[0])) for c in controls])
     paired = np.array(
         [
             [r["values"]["wf_surface_pair"][c] - r["values"][old][c] for c in controls]
@@ -130,7 +158,8 @@ if __name__ == "__main__":
         missing = []
         for gate in cases(args.group):
             try:
-                check(gate, args.seeds)
+                paper = args.group == "paper_disk"
+                check(gate, paper_seeds(gate) if paper else args.seeds, paper=paper)
             except FileNotFoundError as exc:
                 missing.append(exc.filename)
         if missing:

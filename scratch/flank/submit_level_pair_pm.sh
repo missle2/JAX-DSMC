@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p examples/mesh/cluster/logs
 plan=$(mktemp examples/mesh/cluster/logs/levelpair.XXXXXXXX)
-python3 scratch/flank/level_pair_cases.py "${1:-all}" "${SEEDS:-4}" > "$plan.tasks"
+python3 scratch/flank/level_pair_cases.py "${1:-all}" "${SEEDS:-4}" "${SKIP_SEEDS:-0}" > "$plan.tasks"
 while IFS=$'\t' read -r name task; do
     cmd='set -eu; export PYTHONPATH=.:scratch/fitgate:scratch/flank OPENBLAS_NUM_THREADS=1 JAX_PLATFORMS=cuda,cpu;'
     if [[ $task == scratch/flank/* ]]; then

@@ -77,3 +77,41 @@ PYTHONPATH=.:scratch/fitgate:scratch/flank python scratch/flank/level_pair_repor
 ```
 
 Use the same group and adjust --seeds in the report if the submitted group or SEEDS differs.
+
+### Mach 0.32
+
+Both `all` and `disk` include these cases. Use `bash scratch/flank/submit_level_pair_pm.sh subsonic` to preview just these six jobs at four seeds. Set SUBMIT=1 only if these jobs are missing. The same group works with level_pair_report.py.
+
+The archived 300-step replay uses eight histories per wall and twelve sampled phases per history. Run `python scratch/flank/level_pair_replay.py 8 c03_diff_m2 c03_spec_m2` in the verification environment above. The script prints the sum over phases for each seed. Average those sums across seeds. Values are changes in the position contribution in R/J units with one standard error across histories.
+
+| Wall | Radius | Mode 2 | Nose | Side |
+|---|---:|---:|---:|---:|
+| Diffuse | −.0222 ± .0164 | −.0091 ± .0076 | −.0106 ± .0051 | −.0047 ± .0047 |
+| Specular | −.0008 ± .0064 | −.0072 ± .0074 | −.0048 ± .0052 | +.0032 ± .0040 |
+
+The historical 1,000-step comparison in scratch/fitgate/regime_report.py uses 256 FD histories per wall, 64 diffuse adjoints with trace_arrival plus direct1 and 32 specular adjoints with wf_weight_along. At .05 the diffuse radius and nose gaps were +4.1 and +2.9 standard errors. At .025 the largest absolute diffuse gap was 1.8, with roughly twice the FD uncertainty. Specular passed all five controls at .05. At .025 the odd mode failed at +3.0, driven by an FD of −.176 ± .055 where reflection symmetry predicts zero.
+
+The short runs use a different time step and warmup. Their shifts cannot be added to these historical gaps. Use the live paired changes and the matching FD comparison separately for each horizon.
+
+### Expanding a four-seed pilot in place
+
+The optional `paper_disk` group covers 12 disks excluding Kn 10. The target is a pointwise 95% Student t half-width of 0.05 for each adjoint component in R/J units, using mean nominal FD drag as a fixed scale. This tolerance is a planning choice. It does not bound systematic error or FD uncertainty. Use the largest historical control SD, round up to four lanes and use at least 12 histories. Historical SDs of .212, .166 and .121 give 72 Mach 3 diffuse, 48 Mach 25 diffuse and 28 long Mach 0.32 diffuse histories. The three new FD cases use provisional paired samples of 32 each. Remaining cases use 12 each. These fixed totals override SEEDS and --seeds for paper_disk. Review measured precision when results arrive.
+
+The original batch job reads PLAN at startup. In the submission checkout, pass IDs of the pending regular disk jobs, including the three disk FD jobs, to the helper. Exclude spheres and Kn 10. For example, for one pending job use
+
+```bash
+python3 scratch/flank/amend_level_pair_pm.py 64228670
+python3 scratch/flank/amend_level_pair_pm.py --apply 64228670
+```
+
+The helper reads sacct SubmitLine, checks ownership, name, working directory and pending state, backs up each four-line plan, updates the time limit if needed and atomically replaces each plan. If SubmitLine is unavailable, pass --prefix examples/mesh/cluster/logs/levelpair.XXXXXXXX with the original submission prefix after verifying it. Do not submit overlapping jobs. The update is per job. If interrupted, inspect the preview again for the remaining pending IDs. A job starting during the update could read the pilot plan. Check the plan line count in its output and the individual seed logs for failures. The batch driver continues after a failed task.
+
+The limits allow one hour per four-seed wave, two for 1000-step horizons, retaining a four-hour minimum. These are estimates. Each task launches Python again with the shared JAX cache. For a fresh submission only, the separate submit_level_pair_pm.sh paper_disk launcher instead splits the same targets into jobs of four. SKIP_SEEDS=4 omits the first four per gate for separate submissions only.
+
+After pulling results, run
+
+```bash
+PYTHONPATH=.:scratch/fitgate:scratch/flank python scratch/flank/level_pair_report.py paper_disk
+```
+
+This report includes the paper's additional departure/matched FD data for radius, mode 2 and nose at Mach 3 diffuse and hot Mach 10. It prints measured pointwise adjoint half-widths and FD sample counts. The two-width agreement check is separate.

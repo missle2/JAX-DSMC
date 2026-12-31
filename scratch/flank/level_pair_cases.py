@@ -21,7 +21,22 @@ SPHERES = ("sphere_spec", "sphere_diffuse")
 OUTPUT = "examples/mesh/results/fitgate/level_pair"
 
 
+def paper_seeds(gate):
+    # Pointwise 95% half-width 0.05 in R/J units, 12-history floor.
+    # New paired ladders lack a variance estimate. Start with 32.
+    targets = {
+        "c10_diff_M3_kn02": 72,
+        "c25_diff_m2": 48,
+        "c10_diff_M032_h1000": 28,
+    }
+    return targets.get(gate, 32 if gate in NEW_FD else 12)
+
+
 def cases(group):
+    if group == "paper_disk":
+        return tuple(g for g in DISKS if "kn10" not in g)
+    if group == "subsonic":
+        return tuple(g for g in DISKS if "M032" in g or g.startswith("c03_"))
     if group == "sphere":
         return SPHERES
     if group == "disk":
@@ -33,12 +48,18 @@ def cases(group):
     return (group,)
 
 
-def plan(group, n):
+def plan(group, n, skip=0):
+    def histories(gate):
+        total = paper_seeds(gate) if group == "paper_disk" else n
+        if skip < 0 or skip % 4 or skip >= total:
+            raise ValueError("SKIP_SEEDS must be a nonnegative multiple of four below the target")
+        return range(2048 + skip, 2048 + total)
+
     for gate in cases(group):
-        for seed in range(2048, 2048 + n):
+        for seed in histories(gate):
             yield f"pair_{gate}_s{seed}", f"scratch/flank/level_pair_gate.py {gate} {seed}"
     for gate in cases(group):
-        for seed in range(2048, 2048 + n):
+        for seed in histories(gate):
             if gate in NEW_FD:
                 yield (
                     f"pair_fd_{gate}_s{seed}",
@@ -60,5 +81,5 @@ if __name__ == "__main__":
     n = int(sys.argv[2])
     if n < 4 or n % 4:
         raise ValueError("Use a positive multiple of four histories")
-    for row in plan(sys.argv[1], n):
+    for row in plan(sys.argv[1], n, int(sys.argv[3]) if len(sys.argv) > 3 else 0):
         print(*row, sep="\t")
