@@ -115,3 +115,26 @@ PYTHONPATH=.:scratch/fitgate:scratch/flank python scratch/flank/level_pair_repor
 ```
 
 This report includes the paper's additional departure/matched FD data for radius, mode 2 and nose at Mach 3 diffuse and hot Mach 10. It prints measured pointwise adjoint half-widths and FD sample counts. The two-width agreement check is separate.
+
+### First cluster results, January 2
+
+The first five jobs completed all 96 histories without stuck particles. Relative vector errors compare the two estimators on identical histories. Disk controls include the odd mode. Sphere vector errors include expansion, stretch and bend only.
+
+| Case | Histories | Width | Baseline | Pair | Width | Baseline | Pair |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Hot Mach 10 diffuse | 12 | .05 | 5.67% | 2.86% | .025 | 6.68% | 3.34% |
+| Mach 3 diffuse | 72 | .05 | 3.07% | 7.34% | .025 | 2.83% | 7.27% |
+| Kn 10 diffuse | 4 | .05 | 1.90% | 1.45% | .025 | 1.30% | 1.21% |
+| Specular sphere | 4 | .02 | 6.30% | 5.40% | .01 | 6.97% | 6.16% |
+
+The pair correction lowers the Mach 3 radius by .1025 in R/J units, from .8875 to .7850 against .8914 at .05. Its paired SE is .00033. At .05 the side gap moves from +1.99 to −1.03 SE. The correction improves the side while introducing an error in uniform expansion. Hot Mach 10 passes all five controls at .025. The specular sphere comparison uses 24 archived f2 FDs without stuck-particle metadata. The matched diffuse sphere FDs and sphere shifts are still pending in this pull.
+
+Run level_pair_report.py with paper_disk for pooled FD comparisons (it lists missing cases), c10_diff_kn10_m2 for the limit, or sphere_spec --shapes-only for the available 3D controls. Future pair adjoint JSONs include the JAX allocator peak in bytes.
+
+For new submissions, GPUS=1 selects shared QOS and one seed per job. CONSTRAINT=gpu allows both A100 memory sizes. For example, preview with
+
+```bash
+GPUS=1 CONSTRAINT=gpu bash scratch/flank/submit_level_pair_pm.sh c10_spec
+```
+
+The default remains four GPUs and 80 GB per device. Do not resubmit seeds already queued. The one-GPU option requires the updated perlmutter.sbatch to preserve Slurm device visibility.

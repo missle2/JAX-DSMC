@@ -21,12 +21,22 @@ OUT = Path("examples/mesh/results/fitgate/level")
 FILES = Path(__file__).with_name("level_bodies.npz")
 MODES = ("plane", "surface", "flight")
 CASES = ("sphere", "drag", "ldfl")
+RUNS = Path("examples/mesh/results/optimize")
 
 
 DIFFUSE = {"acc": 1.0, "t_wall": 273.15, "silhouette_band": 0.03, "order_form": "guard"}
 """Fully diffuse walls as in the 2-D gates (variant_gate.DIFFUSE), with the corrections that
 act on every coefficient: bounded order fit and the thin-layer source, and (2026-12-26)
 the silhouette's values from the realised outcomes (``wf_band``)."""
+
+
+def final_coef(tag):
+    """The level set after the last iterate of the finished optimisation ``tag``."""
+    history = json.loads((RUNS / tag / "history.json").read_text())
+    n = len(history["rows"])
+    if n < history["config"]["iterations"]:
+        raise SystemExit(f"{tag} has {n} of {history['config']['iterations']} iterates")
+    return np.load(RUNS / tag / f"coef_{n}.npy")
 
 
 def configure(label, mode, smoke, diffuse=False):
@@ -78,7 +88,7 @@ def directions(body):
     }
 
 
-def adj(cfg, body, key):
+def adj(cfg, body, key, final=False):
     variant = "wf_weight_along" if cfg["hit_map"] else "along_pool_plane"
     names = (variant,)
     if cfg["acc"]:
@@ -87,6 +97,9 @@ def adj(cfg, body, key):
     elif cfg.get("next_hit"):
         variant = "wf_flight"
         names = ("wf_weight_along", variant)
+    if final:  # the paper's adjoint alone
+        variant = names[0]
+        names = (variant,)
     terms, info, setup = em.shape_terms(cfg, key, body, "radius", 32, cfg["timing_band"], names)
     t = terms[variant]
     grad = optimize.seed_gradient(t, setup["volume"])
@@ -219,6 +232,12 @@ def fd(cfg, body, key, shift=False):
 
 def run(args):
     cfg, body = configure(args.case, args.mode, args.smoke, args.diffuse)
+    if args.run:  # the final body of an optimisation instead of the frozen one
+        coef = final_coef(args.run)
+        assert coef.shape == body.coef.shape
+        body = dataclasses.replace(body, coef=jnp.asarray(coef))
+    if args.final:
+        cfg["flight_weight"] = "distance"
     basis = ensemble_backward.CELL_BASIS + (":pool1" if args.pooled else "")
     if args.next_hit:
         if args.mode != "flight" or args.diffuse:
@@ -226,7 +245,7 @@ def run(args):
         # the body's length: a shorter reach loses part of the nose's rebounds (nose_reach.py)
         cfg.update(next_hit=True, slope_reach=3.2)
     ensemble_backward.configure("virtual", 4, 8, "staged", basis)
-    prefix = f"{args.case}_{args.mode}" + ("_diffuse" if args.diffuse else "")
+    prefix = f"{args.run or args.case}_{args.mode}" + ("_diffuse" if args.diffuse else "")
     if args.fnum and not args.smoke:
         cfg["fnum_scale"] = args.fnum
     folder = f"density_f{args.fnum:g}" if args.fnum else "study"
@@ -250,7 +269,7 @@ def run(args):
                 path = dest / "rejected" / path.name
                 path.parent.mkdir(exist_ok=True)
         else:
-            row, g = adj(cfg, body, key)
+            row, g = adj(cfg, body, key, args.final)
             np.save(path.with_suffix(".npy"), g)
         stats = jax.devices()[0].memory_stats() or {}
         row.update(
@@ -294,4 +313,6 @@ if __name__ == "__main__":
     )
     parser.add_argument("--diffuse", action="store_true", help="fully diffuse 273 K wall")
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--final", action="store_true", help="the paper's adjoint alone")
+    parser.add_argument("--run", help="tag of a finished optimisation: its last body, not CASE's")
     run(parser.parse_args())

@@ -8,12 +8,14 @@
 # CHECK=1 prints the plan (names and commands) and the sbatch line without submitting.
 # ACCOUNT: m1266_g charges the GPU nodes (these jobs); m1266 is the CPU-node account.
 # CONSTRAINT defaults to 40 GB A100 nodes (gpu&hbm40g), QOS to regular.
+# CHAIN=n submits every job n times, each to start when the one before has ended: a task that
+# resumes goes on past a short limit, and a finished one ends at once.  AFTER=jobid: start after it.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 [ $# -ge 1 ] || { echo "usage: ACCOUNT=... HOURS=... bash $0 GROUP [GROUP ...]"; exit 2; }
 HOURS="${HOURS:-1}"  # per job (MINUTES adds minutes)
 mkdir -p examples/mesh/cluster/logs
-PLAN="examples/mesh/cluster/logs/pm_$(IFS=-; echo "$*")_$(date +%Y%m%d_%H%M%S).plan"
+PLAN="examples/mesh/cluster/logs/pm_$(IFS=-; echo "$*")_$(date +%Y%m%d_%H%M%S)_$$.plan"  # $$: two calls a second
 : > "${PLAN}"
 for group in "$@"; do
   mapfile -t NAMES < <(python3 -m examples.mesh.cluster.study --group "${group}" --names)
@@ -41,8 +43,13 @@ for part in "${jobs[@]}"; do
       examples/mesh/cluster/perlmutter.sbatch)
   if [ -n "${CHECK:-}" ]; then
     echo "$(cut -f1 "${part}" | paste -sd' ' -)"
-    echo "  ${SB[*]}"
-  else
-    "${SB[@]}"
+    echo "  ${SB[*]}  (x${CHAIN:-1}${AFTER:+, after ${AFTER}})"
+    continue
   fi
+  id="${AFTER:-}"
+  for ((c = 0; c < ${CHAIN:-1}; c++)); do
+    id=$("${SB[@]:0:1}" --parsable ${id:+--dependency=afterany:${id}} "${SB[@]:1}")
+    id="${id%%;*}"
+    echo "submitted ${id} (${first})"
+  done
 done

@@ -141,6 +141,10 @@ def default_config():
         # a post-collision state within a flight of the body and moving to it takes the
         # re-emitted particle's value plus the hit's reward; needs backward_normals
         "hit_map": False,
+        # what the level-set flight reference fades with (level_flight): the length of the
+        # "ray" to the next hit, or the "distance" from the body over two cells
+        # (mesh.flight.near_wall), the weight of the analytic circle's
+        "flight_weight": "ray",
         # captured steps evaluated side by side in the shape VJP (shape._batched_scan): fewer
         # kernel launches, ~1.6 GB more per extra step at Kn 0.5 M 10.  1 (sequential) since the
         # 2026-10-22 RTX speedprof: batch 4 ran out of a 24 GB slice at M 10 and gained <1 s/iterate
@@ -909,6 +913,17 @@ def _flight_reference(cfg, m, reference):
     return reference
 
 
+def _flight_weight(cfg, surface, grid):
+    """``surface`` with the configured weight of its next-hit reference (``flight_weight``)."""
+    weight = cfg.get("flight_weight", "ray")
+    if weight == "ray":
+        return surface
+    if weight != "distance":
+        raise ValueError("flight_weight is 'ray' or 'distance'")
+    cells = np.asarray(grid.hi - grid.lo) / np.asarray(grid.n)
+    return flight.near_wall(surface, 2 * float(np.min(cells)))
+
+
 def _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim):
     """The :class:`ensemble_device.HitMap` of the drag backward (``hit_map: true``): each
     slot's body distance (:func:`shape.local_distances`) and per value column the reward of
@@ -964,6 +979,7 @@ def _hit_map(cfg, rec, grid, sided, tally_cot, steps, first, dt, wall, mass, dim
             radius,
             mean,
         )
+        circle = _flight_weight(cfg, circle, grid)
         # The exact map uses the coefficient bounds instead of slot distances.
         dist = jnp.zeros((len(steps), 1), jnp.float32)
     else:

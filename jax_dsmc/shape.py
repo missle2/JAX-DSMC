@@ -1291,7 +1291,7 @@ def _hit_cell_field(q_cells, tables, context, reference, rec_k, cell, rank, scal
             dt = ref.surface.dt
             start = rec_k.x + dt * rec_k.v[:, : rec_k.x.shape[1]]
             ids = ensemble_device.cell_nodes(rec_k.x, rec_k.alive, grid, valid.shape[1])[0]
-            predicted = ref.value(start, rec_k.v, dt, active)[ids]
+            predicted = ref.value(start, rec_k.v, dt, active, rec_k.x)[ids]
             predicted = jnp.where(valid.reshape(valid.shape + (1,) * (value.ndim - 2)),
                                   predicted, 0.0)  # fmt: skip
         else:

@@ -1002,7 +1002,7 @@ def _field(
         elif slots is None:
             predicted = ref.nodes(x, v, valid)
         else:
-            predicted = ref.slot_nodes(*slots, valid)
+            predicted = ref.slot_nodes(*slots[:4], valid, *slots[4:])
         residual = value - predicted
         return _ResidualField(
             _field((x, v, valid, residual), scale, basis, grid, split, fallback, need=need),
@@ -1154,10 +1154,10 @@ def hit_region(v, normals, dist, dt):
     return jnp.any(normals != 0.0, axis=-1) & (un < 0.0) & (dist < -un * dt)
 
 
-def mapped_crossing(x, v, normal, dist, dt, circle=None):
+def mapped_crossing(x, v, normal, dist, dt, circle=None, start=None, active=True):
     """Common node exclusion and query geometry. A tangent miss has no impulse."""
     if isinstance(circle, flight.Surface):
-        return circle.crossing(x, v, normal)
+        return circle.crossing(x, v, normal, start, active)
     if circle is None:
         region = hit_region(v, normal, dist, dt)
         un = jnp.sum(v * normal, axis=-1)
@@ -1173,20 +1173,23 @@ def mapped_crossing(x, v, normal, dist, dt, circle=None):
 
 
 def mapped_query(field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout, q_dist, hit,
-                 key):  # fmt: skip
+                 key, start=None, active=True):  # fmt: skip
     """:func:`_query` under the forward's wall map (:class:`HitMap` ``hit``; ``None``: the
     field alone): in the :func:`hit_region` the value of the re-emitted particle at its
     equivalent start ``x_w - v_re tau`` plus the hit's reward ``m (u - v_re) . cot``.  The
     start lies behind the surface by at most a flight -- the leaving side's cell polynomial
     evaluated there (the order term's wall value :func:`jax_dsmc.shape.wall_value` is the
-    ``d -> 0`` limit)."""
+    ``d -> 0`` limit).  ``start``: the queries' :class:`flight.Start` if already evaluated;
+    ``active``: the queries whose values are used (the others' miss the level-set rays)."""
     physical = isinstance(field, _ResidualField) and isinstance(field.reference, flight.Flight)
     base_field = field.field if physical else field
     base = _query(base_field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout)
     if hit is None:
         return base
     d = q_x.shape[1]
-    region, tau, at_wall = mapped_crossing(q_x, q_v, q_normal, q_dist, hit.dt, hit.circle)
+    region, tau, at_wall = mapped_crossing(
+        q_x, q_v, q_normal, q_dist, hit.dt, hit.circle, start, active
+    )
     x_w = q_x + q_v[:, :d] * tau[:, None]
     v_re = virtual_hit(x_w, at_wall[:, :d], q_v, key, hit.wall, hit.mass, d)
     v_re = jnp.where(region[:, None], v_re, q_v)
@@ -1207,9 +1210,15 @@ def mapped_query(field, cell, q_x, q_v, q_normal, scale, k, basis, chunk, layout
     if physical:
         # For retained nodes and queries alike, a first-move miss starts the
         # remaining flight at the endpoint. A hit can see a different sheet.
-        start = jnp.where(region[:,None], x_w, q_x + hit.dt * q_v[:,:d])
+        ahead = jnp.where(region[:,None], x_w, q_x + hit.dt * q_v[:,:d])
         elapsed = jnp.where(region, tau, hit.dt)
-        result += field.reference.value(start, v_re, elapsed, cell < _n_cells(field.field))
+        origin = weight = None
+        if start is None:
+            origin = jnp.where(region[:, None], x_w, q_x)
+        else:
+            weight = jnp.where(region, 1.0, start.weight)
+        inside = active & (cell < _n_cells(field.field))
+        result += field.reference.value(ahead, v_re, elapsed, inside, origin, weight)
     return result
 
 
@@ -1240,6 +1249,7 @@ def _partner_pass(
     normals,
     dist=None,
     hit=None,
+    start=None,
 ):
     """One virtual partner per particle: ``(delta lam, kernel term)`` accumulated (the
     field's values under the forward's wall map with ``hit``: :func:`mapped_query`)."""
@@ -1272,9 +1282,11 @@ def _partner_pass(
         hit=hit,
     )  # fmt: skip
     keys = jax.random.split(k_hit, 2 * len(vi_pts))
-    f_i = sum(query(cell, x, p, normals, q_dist=dist, key=keys[a])
+    start_j = None if start is None else start.at(j)
+    f_i = sum(query(cell, x, p, normals, q_dist=dist, key=keys[a], start=start)
               for a, p in enumerate(vi_pts)) / len(vi_pts)  # fmt: skip
-    f_j = sum(query(cell, x[j], p, normal_j, q_dist=dist_j, key=keys[len(vi_pts) + a])
+    f_j = sum(query(cell, x[j], p, normal_j, q_dist=dist_j, key=keys[len(vi_pts) + a],
+                    start=start_j)
               for a, p in enumerate(vj_pts)) / len(vj_pts)  # fmt: skip
     four = f_i + f_j - f_node - f_node[j]
     w = weight * q
@@ -1328,20 +1340,20 @@ def _side(v, normals):
     return jnp.sign(jnp.sum(v * normals, axis=1))[:, None] * normals
 
 
-def _unmapped_nodes(valid, ids, x, v, normals, dist, hit):
+def _unmapped_nodes(valid, ids, x, v, normals, dist, hit, start=None):
     if hit is None:
         return valid
-    region, _, _ = mapped_crossing(x, v, normals, dist, hit.dt, hit.circle)
+    region, _, _ = mapped_crossing(x, v, normals, dist, hit.dt, hit.circle, start)
     return valid & ~region[ids]
 
 
 def _boundary_move(
     lam, x, v_prev, v_nodes, ids, valid, cell, rank, moved, normals, scale, k, basis, chunk,
-    grid, split, fallback, dist=None, hit=None, key=None, reference=None,
+    grid, split, fallback, dist=None, hit=None, key=None, reference=None, start=None,
 ):  # fmt: skip
-    fit_valid = _unmapped_nodes(valid, ids, x, v_nodes, normals, dist, hit)
+    fit_valid = _unmapped_nodes(valid, ids, x, v_nodes, normals, dist, hit, start)
     tables = (x[ids], v_nodes[ids], fit_valid, lam[ids])
-    slots = (x, v_nodes, cell < valid.shape[0], ids)
+    slots = _reference_slots(x, v_nodes, cell < valid.shape[0], ids, start)
     # only the moved slots' values are used, each from its own cell's fit: fit those cells
     n_cells = valid.shape[0]
     need = jnp.zeros(n_cells + 1, bool).at[cell].max(moved)[:n_cells]
@@ -1349,12 +1361,16 @@ def _boundary_move(
     layout = (ids, rank)
     query = functools.partial(
         mapped_query, field, cell, scale=scale, k=k, basis=basis, chunk=chunk, layout=layout,
-        q_dist=dist, hit=hit,
+        q_dist=dist, hit=hit, start=start, active=moved,
     )  # fmt: skip
     k_prev, k_here = (None, None) if key is None else jax.random.split(key)
     f_prev = query(q_x=x, q_v=v_prev, q_normal=normals, key=k_prev)
     f_here = query(q_x=x, q_v=v_nodes, q_normal=normals, key=k_here)
     return jnp.where(_per_slot(moved, lam), lam + f_prev - f_here, lam)
+
+
+def _reference_slots(x, v, active, ids, start):
+    return (x, v, active, ids) if start is None else (x, v, active, ids, start.weight)
 
 
 def _boundary_skip(lam, *args):
@@ -1387,6 +1403,7 @@ def _substep(
     dist=None,
     hit=None,
     reference=None,
+    start=None,
 ):
     """One backward substep: ``lam += (dt/S) L* lam`` with ``partners`` virtual partners per
     particle, then the value move of particles whose state differs across the boundary.
@@ -1400,11 +1417,11 @@ def _substep(
         k_node = k_move = None
     else:
         key, sub, k_node, k_move = jax.random.split(key, 4)
-    fit_valid = _unmapped_nodes(valid, ids, x, v_nodes, normals, dist, hit)
+    fit_valid = _unmapped_nodes(valid, ids, x, v_nodes, normals, dist, hit, start)
     field = _field((x[ids], v_nodes[ids], fit_valid, lam[ids]), scale, basis, grid, split,
-                   fallback, reference, (x, v_nodes, alive, ids))  # fmt: skip
+                   fallback, reference, _reference_slots(x, v_nodes, alive, ids, start))  # fmt: skip
     f_node = mapped_query(field, cell, x, v_nodes, normals, scale, k, basis, chunk, (ids, rank),
-                          dist, hit, k_node)  # fmt: skip
+                          dist, hit, k_node, start)  # fmt: skip
     body = functools.partial(
         _partner_pass,
         x=x,
@@ -1425,6 +1442,7 @@ def _substep(
         normals=normals,
         dist=dist,
         hit=hit,
+        start=start,
     )
     (delta, kern), _ = lax.scan(
         body, (jnp.zeros_like(lam), jnp.zeros(lam.shape[1:])), jax.random.split(sub, partners)
@@ -1447,6 +1465,7 @@ def _substep(
             hit=hit,
             key=k_move,
             reference=reference,
+            start=start,
         ),
         _boundary_skip,
         lam,
@@ -1487,7 +1506,7 @@ def _step_pullback_virtual(
     ``(dist_k, cot_k)``) puts the forward's wall map in the field's values."""
     mu, key = carry
     rec_k, phi_k, r_k, normals_k, hit_k, reference = xs
-    hit, dist_k = None, None
+    hit, dist_k, start = None, None, None
     if hit_map is not None:
         if normals_k is None:
             raise ValueError("the hit map needs the slots' surface normals")
@@ -1495,6 +1514,8 @@ def _step_pullback_virtual(
         hit = hit_map._replace(dist=None, cot=hit_k[1])
         if isinstance(reference, flight.Index):
             reference = reference.bind(hit.circle)
+            if hit.circle.ahead is not None:
+                start = hit.circle.ahead.start(rec_k.x)
         normals_k = normals_k.astype(jnp.float64)
     mu = _add_step_reward(mu, rec_k, phi_k)
     key, step_key = jax.random.split(key)
@@ -1535,6 +1556,7 @@ def _step_pullback_virtual(
         dist=dist_k,
         hit=hit,
         reference=reference,
+        start=start,
     )
     (lam, _), (kern, delta) = lax.scan(
         body, (mu, step_key), (stages[1:], stages[:-1]), reverse=True

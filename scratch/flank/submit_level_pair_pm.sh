@@ -2,6 +2,12 @@
 # From the synchronized Perlmutter checkout. Dry run unless SUBMIT=1.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+gpus=${GPUS:-4}
+case "$gpus" in
+    1) qos=shared ;;
+    4) qos=${QOS:-regular} ;;
+    *) echo "GPUS must be 1 or 4" >&2; exit 2 ;;
+esac
 mkdir -p examples/mesh/cluster/logs
 plan=$(mktemp examples/mesh/cluster/logs/levelpair.XXXXXXXX)
 python3 scratch/flank/level_pair_cases.py "${1:-all}" "${SEEDS:-4}" "${SKIP_SEEDS:-0}" > "$plan.tasks"
@@ -13,10 +19,10 @@ while IFS=$'\t' read -r name task; do
     bash -n -c "$cmd python3 -u $task"
     printf '%s\t%s python3 -u %s\n' "$name" "$cmd" "$task" >> "$plan"
 done < "$plan.tasks"
-split -l 4 -d -a 3 "$plan" "$plan."
+split -l "$gpus" -d -a 3 "$plan" "$plan."
 for part in "$plan".[0-9][0-9][0-9]; do
     label=$(head -1 "$part" | cut -f1)
-    command=(sbatch -A "${ACCOUNT:-m1266_g}" -C "${CONSTRAINT:-gpu&hbm80g}" -q "${QOS:-regular}" -t "${LIMIT:-04:00:00}" --job-name="$label" --export=ALL,PLAN="$part" examples/mesh/cluster/perlmutter.sbatch)
+    command=(sbatch -A "${ACCOUNT:-m1266_g}" -C "${CONSTRAINT:-gpu&hbm80g}" -q "$qos" --gpus-per-node="$gpus" -t "${LIMIT:-04:00:00}" --job-name="$label" --export=ALL,PLAN="$part" examples/mesh/cluster/perlmutter.sbatch)
     if [[ "${SUBMIT:-0}" == 1 ]]; then
         "${command[@]}"
     else

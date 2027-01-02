@@ -177,6 +177,7 @@ def run(gate, seed, smoke, out):
         seed=seed,
         seed_start=start,
         seconds=time.time() - tic,
+        peak_bytes=(jax.devices()[0].memory_stats() or {}).get("peak_bytes_in_use"),
         objective=info["objective"],
         hits=info["hits"],
         stuck=info["stuck"],

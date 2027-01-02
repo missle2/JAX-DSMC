@@ -12,7 +12,7 @@ from pair_report import bands
 from return_gate import NAMES, stats
 
 
-def check(gate, n, *, paper=False):
+def check(gate, n, *, paper=False, shapes_only=False):
     root = Path(OUTPUT)
     seeds = range(2048, 2048 + n)
 
@@ -38,13 +38,20 @@ def check(gate, n, *, paper=False):
             fd = {}
             for path in (root.parent / "level/study").glob("sphere_fd_[0-9]*.json"):
                 r = json.loads(path.read_text())
-                if r["fnum_scale"] == 2 and not any(r["stuck"]):
+                if r["fnum_scale"] == 2 and not any(r.get("stuck", [])):
                     fd[r["seed"]] = r
-        shift = rows(folder, "sphere_shift" + ("_diffuse" if diffuse else ""))
+            legacy = sum("stuck" not in r for r in fd.values())
+            if legacy:
+                print(f"Warning: {legacy} archived specular FDs lack stuck-particle metadata")
+        shift = (
+            {} if shapes_only else rows(folder, "sphere_shift" + ("_diffuse" if diffuse else ""))
+        )
         for r in (*fd.values(), *shift.values()):
             if r["steps"] != data[2048]["steps"] or r["fnum_scale"] != data[2048]["fnum"]:
                 raise ValueError("Mismatched sphere history or density")
         controls = ("expand", "stretch", "bend", "shift_x", "shift_y", "axial")
+        if shapes_only:
+            controls = ("expand", "stretch", "bend", "axial")
         widths = ("0.02", "0.01")
 
         def differences(control, width):
@@ -108,7 +115,7 @@ def check(gate, n, *, paper=False):
     print("paired change", mean, "SE", se)
     for variant in data[2048]["values"]:
         for w in widths:
-            z = []
+            z, errors, reference = [], [], []
             for c in controls:
                 a = {i: r["values"][variant][c] for i, r in data.items()}
                 f = differences(c, w)
@@ -116,6 +123,14 @@ def check(gate, n, *, paper=False):
                 if len(f) < 2 or not np.isfinite(se) or se <= 0:
                     raise ValueError((gate, c, w, "FD uncertainty"))
                 z.append(diff / se)
+                # Axial is a linear combination of expand and stretch. Shifts are separate tests.
+                if gate not in SPHERES or c in ("expand", "stretch", "bend"):
+                    errors.append(diff)
+                    reference.append(np.mean(list(f.values())))
+            print(
+                "relative vector error",
+                f"{100 * np.linalg.norm(errors) / np.linalg.norm(reference):.2f}%",
+            )
             print(variant, w, np.round(z, 2), "pass" if max(map(abs, z)) <= 2 else "outside")
 
 
@@ -151,6 +166,7 @@ if __name__ == "__main__":
     p.add_argument("group", nargs="?", default="all")
     p.add_argument("--seeds", type=int, default=4)
     p.add_argument("--replay")
+    p.add_argument("--shapes-only", action="store_true", help="Omit pending sphere shift checks")
     args = p.parse_args()
     if args.replay:
         replay(args.replay)
@@ -159,7 +175,12 @@ if __name__ == "__main__":
         for gate in cases(args.group):
             try:
                 paper = args.group == "paper_disk"
-                check(gate, paper_seeds(gate) if paper else args.seeds, paper=paper)
+                check(
+                    gate,
+                    paper_seeds(gate) if paper else args.seeds,
+                    paper=paper,
+                    shapes_only=args.shapes_only,
+                )
             except FileNotFoundError as exc:
                 missing.append(exc.filename)
         if missing:

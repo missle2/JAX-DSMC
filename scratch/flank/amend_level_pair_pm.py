@@ -21,14 +21,25 @@ def pending(job):
     fields = dict(
         t.split("=", 1) for t in run("scontrol", "show", "job", "-o", job).split() if "=" in t
     )
-    if (
-        fields["JobId"] != job
-        or fields["JobState"] != "PENDING"
-        or fields["QOS"] != "regular"
-        or Path(fields["WorkDir"]).resolve() != Path.cwd()
-        or fields["UserId"].split("(")[-1] != f"{os.getuid()})"
-    ):
-        raise ValueError(f"{job} must be your pending regular job from this checkout")
+    expected = {"JobId": job, "JobState": "PENDING"}
+    errors = [
+        f"{key}={fields.get(key)!r} (expected {value!r})"
+        for key, value in expected.items()
+        if fields.get(key) != value
+    ]
+    if fields.get("QOS") not in ("regular", "gpu_regular"):
+        errors.append(f"QOS={fields.get('QOS')!r} (expected regular or gpu_regular)")
+    if not fields.get("UserId", "").endswith(f"({os.getuid()})"):
+        errors.append(f"UserId={fields.get('UserId')!r} (expected UID {os.getuid()})")
+    workdir = fields.get("WorkDir")
+    try:
+        same = workdir and Path(workdir).samefile(Path.cwd())
+    except OSError:
+        same = False
+    if not same:
+        errors.append(f"Slurm WorkDir={workdir!r}, current directory={str(Path.cwd())!r}")
+    if errors:
+        raise ValueError(f"Job {job} failed preflight. " + ". ".join(errors))
     return fields
 
 

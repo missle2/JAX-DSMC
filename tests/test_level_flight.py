@@ -167,6 +167,35 @@ def test_extended_reach_sees_the_far_hit():
     np.testing.assert_allclose(flight.Flight(far, 0, True)(x, v), [2.0], rtol=1e-6)
 
 
+@pytest.mark.parametrize("dim", [2, 3])
+def test_near_wall_reference_is_the_closed_form_on_a_sphere(dim):
+    """The impulse of the next hit times the weight of the DISTANCE at the collision, along
+    however long a ray: what the analytic circle's reference computes."""
+    radius, fade, dt = 0.6, 0.4, 0.05
+    surface = ellipsoid_flight(dim).surface
+    ref = flight.Flight(flight.near_wall(surface, fade), 0, True)
+    rng = np.random.default_rng(5)
+    n = rng.normal(size=(4000, dim))
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    r = radius + rng.uniform(0.001, 1.1 * fade, 4000)
+    x, v = r[:, None] * n, rng.normal(size=(4000, 3))
+    u = v[:, :dim]
+    a, b = (u * u).sum(1), (x * u).sum(1)
+    disc = b * b - a * (r * r - radius**2)
+    hits = (b < 0) & (disc > 0)
+    t = (r * r - radius**2) / np.where(hits, np.sqrt(np.maximum(disc, 0)) - b, 1.0)
+    hits &= t >= dt  # the first move's hits are the hit map's
+    normal = (x + t[:, None] * u) / radius
+    weight = np.clip(2 * (1 - (r - radius) / fade), 0, 1)
+    want = np.where(hits, 2 * (u * normal).sum(1) * normal[:, 0] * weight, 0.0)
+    got = np.asarray(ref.value(jnp.asarray(x + dt * u), jnp.asarray(v), dt, True, jnp.asarray(x)))
+    # a chord shorter than the rays' spacing, one knot, can pass between two samples
+    seen = np.sqrt(np.maximum(disc, 0) / a) > 0.05
+    keep = (hits & seen) | (b >= 0) | (disc <= 0)
+    assert (np.sqrt(a) * t)[hits & (weight > 0)].max() > 1.5 * fade  # beyond a ray of two cells
+    np.testing.assert_allclose(got[keep], want[keep], atol=2e-3)
+
+
 def test_trace_of_a_path_of_whole_cells_skips_only_clear_windows(monkeypatch):
     """A reach of exactly ``4 h`` (the reference's ``radius = 2 dx``): rays whose 4-cell window
     is clear are not traced, and every hit is the one tracing all of them finds."""

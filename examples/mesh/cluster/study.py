@@ -1989,7 +1989,7 @@ CELL_BASIS = "cell:cubicv:adapt1.5:guard32:align0.9:both"  # ensemble_backward.C
 SPHERE_DRAG, SPHERE_VOLUME = 2.443238526935362, 4.214628770157608  # SPHERE_REFS (diffuse)
 PAPER_ADJOINT = (
     "--hit-map true --map-wall-partners true --compact-frame true --level-map true "
-    "--level-flight true"
+    "--level-flight true --flight-weight distance"
 )
 PAPER_WALLS = {
     "spec": "--variant wf_weight_along --order-form wall",
@@ -2066,35 +2066,130 @@ def _paperthick_jobs(gpus_per_node: int) -> dict[str, str]:
 
 
 def _paperopt_jobs(gpus_per_node: int) -> dict[str, str]:
-    """``paperopt``: the paper's filter and update-rule comparison on both walls (under 5 GB).
-    The specular Helmholtz + Adam run exists: ``paperthick``'s ``w3``."""
+    """``paperopt``: the one-realisation 2-D runs the paper lacks with the step scaled at the
+    surface and the flight reference weighted with the distance from the body.  Either wall:
+    both filters and MMA; specular also: three sets of random numbers, and the weight of the
+    published thickness penalty (with free tips P = 0 at every iterate of ``nosecheck``, which
+    is weight 0).  One GPU each, under 5 GB: 3.4 h specular."""
     del gpus_per_node
-    return {
-        f"{wall}_{arm}": _paper2d(f"paper2d_w3_{wall}_{arm}", wall, arm)
-        for wall in PAPER_WALLS
+    runs = {
+        f"diff_{arm}": _paper2d(f"paper2d_free_diff_{arm}", "diff", arm)
         for arm in ("hz_adam", "band_adam", "hz_mma")
-        if (wall, arm) != ("spec", "hz_adam")
     }
+    runs["band"] = _paper2d("paper2d_free_band", "spec", "band_adam")
+    runs["mma"] = _paper2d("paper2d_free_mma", "spec", "hz_mma")
+    for start in (32, 132, 232):
+        runs[f"S1_r{start}"] = _paper2d(f"paper2d_free_S1_r{start}", "spec", "hz_adam", 1, start)
+    tip = f"--thickness-tip-angle {PAPER_TIP_ANGLE:g}"
+    for weight in (0.3, 1.0, 3.0):
+        cmd = _paper2d(f"paper2d_published_w{weight:g}", "spec", "hz_adam", weight=weight)
+        assert tip in cmd
+        runs[f"w{weight:g}"] = cmd.replace(tip, "--thickness-tip-angle 0", 1)
+    return runs
 
 
 def _paperseeds_jobs(gpus_per_node: int) -> dict[str, str]:
-    """``paperseeds``: realisations per iterate at the same iterates, repeated on other random
-    numbers, and the band filter, with the step scaled at the surface and free tips (new tags: a
-    finished run of the same tag does nothing).  ``nosecheck``'s ``r32`` and ``r132`` are the
-    other repeats with one realisation.  About 3 h per realisation: one GPU each, 26 h."""
+    """``paperseeds``: two, four and eight realisations per iterate at the same iterates, and
+    the two curvature rules with four (they exist with the band filter only and set their own
+    step length, so no decay).  One GPU each, about 3 h per realisation."""
     del gpus_per_node
-    repeats = {1: (232,), 2: (32, 132), 4: (32, 132), 8: (32,)}
+    repeats = {2: (32, 132), 4: (32, 132), 8: (32,)}
     runs = {
         f"S{n}_r{a}": _paper2d(f"paper2d_free_S{n}_r{a}", "spec", "hz_adam", n, a)
         for n, starts in repeats.items()
         for a in starts
     }
-    return {**runs, "band": _paper2d("paper2d_free_band", "spec", "band_adam")}
+    for rule in ("tr", "lbfgs"):
+        cmd = _paper2d(f"paper2d_free_S4_{rule}", "spec", "band_adam", 4)
+        for a, b in (("--optimizer ox_adam", f"--optimizer {rule}"),
+                     (f"--step-decay {PAPER_ITERATIONS}", "--step-decay 0")):  # fmt: skip
+            assert a in cmd
+            cmd = cmd.replace(a, b, 1)
+        runs[f"S4_{rule}"] = cmd
+    return runs
+
+
+PAPER_GATES = "examples/mesh/results/fitgate/paper"
+
+
+def _disk_final(gate, first, n, fnum=2, flags="") -> str:
+    return (
+        f"OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/disk_gate.py {gate} --final "
+        f"--fnum {fnum} --seeds {first} {first + n} --out {PAPER_GATES}/disk{flags}"
+    )
+
+
+def _paperdisk_jobs(gpus_per_node: int, *, long=False) -> dict[str, str]:
+    """``paperdisk`` / ``paperdisklong``: section 5's 2-D adjoints, every case with the
+    estimator of the optimisations at the FDs' density, and four of them at ~50 per free cell
+    (the density of the runs).  M 0.32 is captured over 1000 steps.  The FDs exist.  ~45 min and
+    ~70 min per task, four per node."""
+    del gpus_per_node
+    # gate, seeds, seeds per task, fnum
+    runs = (
+        ("c25_diff_m2", 24, 3, 2), ("c25_diff_m2", 16, 4, 5), ("c10_spec_h1000", 12, 4, 2),
+        ("c25_spec_m2", 16, 16, 2), ("c10_diff_M032_h1000", 32, 4, 2),
+        ("c10_spec_M032_h1000", 16, 4, 2),
+    ) if long else (
+        ("c10_diff_M3_kn02", 64, 8, 2), ("c10_spec_M3_kn02", 16, 16, 2),
+        ("c10_diff_kn10_m2", 16, 8, 2), ("c10_spec_kn10", 16, 8, 2), ("c10_hot_m2", 32, 8, 2),
+        ("c10_diff_M3_kn02", 32, 16, 5), ("c10_hot_m2", 32, 16, 5), ("c10_spec", 16, 8, 2),
+        ("c10_spec", 16, 16, 5),
+    )  # fmt: skip
+    return {
+        f"{gate}_f{fnum}_s{a}": _disk_final(gate, a, size, fnum)
+        for gate, n, size, fnum in runs
+        for a in range(2048, 2048 + n, size)
+    }
+
+
+def _papersettings_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``papersettings``: each numerical setting of the adjoint halved and doubled on the
+    trajectories of ``paperdisk``'s first four seeds (the same card type repeats them to the
+    last digits), one specular and one diffuse case.  Read with ``setting_report.py``."""
+    del gpus_per_node
+    names = ("samples", "partners", "grazing", "leverage")
+    sizes = ("double", "half")  # the doubled ones are the longer: either node gets both kinds
+    return {
+        f"{gate}_{name}_{sizes[(i + node) % 2]}": _disk_final(
+            gate, 2048, 4, flags=f" --setting {name}_{sizes[(i + node) % 2]}"
+        )
+        for node in range(2)
+        for gate, settings in (("c10_hot_m2", (*names, "band")), ("c10_spec", names))
+        for i, name in enumerate(settings)
+    }
+
+
+def _papersphere_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``papersphere``: the sphere with either wall at the density and pooling of ``paper3d``,
+    four seeds (FDs exist).  One node, 30 min, under 25 GB."""
+    del gpus_per_node
+    gate = (
+        "OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py sphere flight --final "
+        f"--pooled --fnum 1 --out {PAPER_GATES}/level"
+    )
+    return {
+        f"sphere_s{a}": f"{gate} --seeds {a} {a + 1} ; {gate} --diffuse --seeds {a} {a + 1}"
+        for a in range(2560, 2564)
+    }
+
+
+def _paperbody_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``paperbody``: the adjoint (eight seeds) and the FDs (twelve) on the final body of
+    ``paper3d``'s drag run, so submitted to start after it.  One node, 50 min."""
+    del gpus_per_node
+    gate = "OPENBLAS_NUM_THREADS=1 python3 scratch/fitgate/level_gate.py drag"
+    out = f"--run paper3d_drag --fnum 1 --out {PAPER_GATES}/level"
+    return {
+        f"body_{i}": f"{gate} flight --final --pooled {out} --seeds {2560 + 2 * i} {2562 + 2 * i} ; "
+        f"{gate} fd --bounces 256 {out} --seeds {2560 + 3 * i} {2563 + 3 * i}"
+        for i in range(4)
+    }
 
 
 def _paper3d_jobs(gpus_per_node: int) -> dict[str, str]:
     """``paper3d``: the two final designs at M 10, Kn 0.5, 16 particles per free cell with the
-    collision fits pooled over 27 cells (80 GB cards): minimum drag at fixed volume on specular
+    collision fits pooled over 27 cells (~20 GB on the sphere): minimum drag at fixed volume on specular
     walls, and with a lift floor on diffuse ones from the inclined ellipsoid (no heat cap).
     Resubmit to resume."""
     del gpus_per_node
@@ -3227,6 +3322,11 @@ NEW_GROUPS = {
     "paperthick": _paperthick_jobs,
     "paperopt": _paperopt_jobs,
     "paperseeds": _paperseeds_jobs,
+    "paperdisk": _paperdisk_jobs,
+    "paperdisklong": lambda n: _paperdisk_jobs(n, long=True),
+    "papersettings": _papersettings_jobs,
+    "papersphere": _papersphere_jobs,
+    "paperbody": _paperbody_jobs,
     "nosecheck": _nosecheck_jobs,
     "paper3d": _paper3d_jobs,
     "walllevel": _walllevel_jobs,

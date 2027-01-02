@@ -13,6 +13,9 @@
 #SBATCH --nodes=1
 #SBATCH --gpus-per-node=4
 #SBATCH --output=examples/mesh/cluster/logs/%x_%j.out
+# begin, end, failure, requeue, dead dependency and the time limit
+#SBATCH --mail-type=ALL,TIME_LIMIT
+#SBATCH --mail-user=aakash.jain@colorado.edu
 set -uo pipefail
 : "${PLAN:?PLAN (plan file) not set}"
 cd "${SLURM_SUBMIT_DIR}"
@@ -52,7 +55,11 @@ lane() {  # $1 = GPU index: claim lines until none is left
     name=${line%%$'\t'*}; cmd=${line#*$'\t'}
     log="examples/mesh/cluster/logs/${name}_pm${SLURM_JOB_ID}.out"
     echo "[$(date +%T)] gpu ${gpu} start ${name}"
-    if CUDA_VISIBLE_DEVICES=${gpu} bash -c "${cmd}" > "${log}" 2>&1 < /dev/null; then
+    # Shared allocations can be assigned a device other than physical GPU 0.
+    if (
+      if [[ ${SLURM_GPUS_ON_NODE:-4} != 1 ]]; then export CUDA_VISIBLE_DEVICES="${gpu}"; fi
+      exec bash -c "${cmd}"
+    ) > "${log}" 2>&1 < /dev/null; then
       echo "[$(date +%T)] gpu ${gpu} done ${name}"
     else
       echo "[$(date +%T)] gpu ${gpu} FAILED ${name} (rc $?, ${log})"
