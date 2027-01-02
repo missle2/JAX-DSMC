@@ -19,6 +19,8 @@
 set -uo pipefail
 : "${PLAN:?PLAN (plan file) not set}"
 cd "${SLURM_SUBMIT_DIR}"
+# CHAIN submits the same plan several times: nothing is left to do once a job has finished it
+if [ -e "${PLAN}.done" ]; then echo "[$(date)] ${PLAN} was already finished: nothing to do"; exit 0; fi
 if [ -n "${VIRTUAL_ENV:-}" ]; then
   PATH="$(echo "${PATH}" | tr ':' '\n' | grep -vxF "${VIRTUAL_ENV}/bin" | paste -sd: -)"
   unset VIRTUAL_ENV
@@ -48,7 +50,7 @@ mkdir "${CLAIM}" || { echo "cannot create ${CLAIM}: abort"; exit 1; }
 LINES_IN_PLAN=$(grep -c . "${PLAN}")
 
 lane() {  # $1 = GPU index: claim lines until none is left
-  local gpu=$1 i line name cmd log
+  local gpu=$1 i line name cmd log rc
   for ((i = 1; i <= LINES_IN_PLAN; i++)); do
     mkdir "${CLAIM}/${i}" 2>/dev/null || continue
     line=$(sed -n "${i}p" "${PLAN}")
@@ -62,11 +64,16 @@ lane() {  # $1 = GPU index: claim lines until none is left
     ) > "${log}" 2>&1 < /dev/null; then
       echo "[$(date +%T)] gpu ${gpu} done ${name}"
     else
-      echo "[$(date +%T)] gpu ${gpu} FAILED ${name} (rc $?, ${log})"
+      rc=$?  # before $(date), which resets it
+      echo "[$(date +%T)] gpu ${gpu} FAILED ${name} (rc ${rc}, ${log})"
+      touch "${CLAIM}/failed"
     fi
   done
 }
 
 for ((g = 0; g < ${SLURM_GPUS_ON_NODE:-4}; g++)); do lane "${g}" & done
 wait
+# the job fails if a line did, so that Slurm's state and e-mail say so
+if [ -e "${CLAIM}/failed" ]; then echo "[$(date)] plan ended with FAILED lines"; exit 1; fi
+touch "${PLAN}.done"
 echo "[$(date)] plan done"

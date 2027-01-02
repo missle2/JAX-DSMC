@@ -8,6 +8,7 @@ import sys
 import types
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "examples", "mesh"))
 import optimizers as OZ
@@ -520,3 +521,23 @@ def test_after_step_without_reinitialisation_only_shifts_phi():
     redone, _s, _ = O.after_step(stepped, "tangent", area, lo, hi, 0.0)
     assert np.abs(np.asarray(redone.coef) - np.asarray(stepped.coef)).max() > 1e-3
     assert abs(O.surface_grad_norm(redone) - 1.0) < 0.05
+
+
+def test_shape_terms_retries_once_when_the_device_memory_ran_out(monkeypatch):
+    from examples.mesh import optimize  # noqa: PLC0415
+
+    calls = []
+
+    def evaluate(message, *rest):
+        calls.append(rest)
+        if len(calls) == 1:
+            raise ValueError(message)
+        return "terms"
+
+    monkeypatch.setattr(optimize.EM, "shape_terms", evaluate)
+    assert optimize._shape_terms("RESOURCE_EXHAUSTED: Out of memory", 7) == "terms"
+    assert calls == [(7,), (7,)]
+    calls.clear()
+    with pytest.raises(ValueError, match="stuck"):
+        optimize._shape_terms("stuck", 7)
+    assert len(calls) == 1

@@ -85,6 +85,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import functools
+import gc
 import json
 import os
 import subprocess
@@ -966,6 +967,23 @@ def load_warm(path):
 (``phase_seconds``, summed over the seeds)."""
 
 
+def _shape_terms(*args):
+    """:func:`EM.shape_terms`, once more from an emptied device if its memory ran out.  Over many
+    iterates the kernels change size with the table widths and leave gaps: a 3-D run failed on
+    a 10.8 GiB block with 11 GiB free, and passed the same iterate in a fresh process
+    (2027-01-02).  The seeds repeat, so the retry is the same evaluation."""
+    try:
+        return EM.shape_terms(*args)
+    except (ValueError, RuntimeError) as error:
+        if "RESOURCE_EXHAUSTED" not in str(error):
+            raise
+    # past the handler: the failed call's arrays are no longer held by its traceback
+    print("  device memory ran out: once more from an emptied device", flush=True)
+    gc.collect()
+    jax.clear_caches()
+    return EM.shape_terms(*args)
+
+
 def seed_terms(cfg, ls, seeds, frames_for=None, run_dir=None, heat_weights=None,
                objectives=None):  # fmt: skip
     """Per-seed coefficient gradient (pathwise + score), objective, hits and seconds of the
@@ -987,7 +1005,7 @@ def seed_terms(cfg, ls, seeds, frames_for=None, run_dir=None, heat_weights=None,
         every = cfg["frames_every"] if frames_for is not None and int(i) == frames_for else 0
         warm = cfg.get("restart_steps", 0) > 0 and run_dir is not None
         restart = load_warm(_warm_path(run_dir, i)) if warm else None
-        all_terms, info, s = EM.shape_terms(
+        all_terms, info, s = _shape_terms(
             cfg, key, ls, "radius", cfg["neighbors"], cfg["timing_band"], (cfg["variant"],), every,
             restart, heat_weights, objectives,
         )  # fmt: skip

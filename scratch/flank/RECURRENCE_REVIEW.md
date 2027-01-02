@@ -65,3 +65,9 @@ PY
 ```
 
 For the provisional diffuse sphere comparison use the accepted sphere_fd_diffuse rows in level/density_f0.33, excluding any stuck entries. The normal report deliberately requires matching density. Reopen recurrence work if a forward-derived test explains the expansion error without tuning to the failed conditions. Reserve fresh conditions for verification.
+
+## January 2 follow-up with matched sphere FDs
+
+This supersedes the provisional diffuse sphere comparison above. Jobs 64228678, 64228679 and 64228680 completed in 11m09s, 12m51s and 12m51s on 40 GB A100s. All 12 new records have zero stuck counts and all 56 derivatives reproduce from the saved signed endpoints. Peak recorded allocator usage was 16.4 GiB.
+
+Run `python scratch/flank/level_pair_report.py sphere` in the environment above. With four matched diffuse seeds at fnum .4, the three-control relative errors are 2.33% → 10.78% at .02 and 4.65% → 10.96% at .01. At .02 expansion is 4.662 by FD, 4.628 with the realized-miss baseline and 4.103 with the recurrence. Baseline stretch still misses by −2.12 and −2.69 SE respectively. The matching data reinforce the decision to shelve the recurrence. Four seeds give limited precision for estimating uncertainty. The specular translation checks also completed. The older specular shape FD metadata caveat still applies.
