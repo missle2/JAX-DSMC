@@ -2047,6 +2047,36 @@ def _nosecheck_jobs(gpus_per_node: int) -> dict[str, str]:
     }
 
 
+def _holdcheck_jobs(gpus_per_node: int) -> dict[str, str]:
+    """``holdcheck`` (2027-01-02), before the 2-D runs are repeated: the published thickness
+    penalty at weight 1 and the full step up to iterate 100, then the cosine to 150, from the
+    random numbers that grew horns (32) and that kept blunt noses (132), each followed by the
+    mean of its last 20 iterates on new seeds (``examples.mesh.average``); and the blunt
+    ``paper2d_free_S2_r132`` continued from a copy, otherwise unchanged, at the full step for 75
+    iterates: does a flat nose go on narrowing?  One GPU each: 4 h, the last 4 h."""
+    del gpus_per_node
+    runs = {}
+    tip = f"--thickness-tip-angle {PAPER_TIP_ANGLE:g}"
+    decay = f"--step-decay {PAPER_ITERATIONS}"
+    for start in (32, 132):
+        tag = f"paper2d_hold_S1_r{start}"
+        cmd = _paper2d(tag, "spec", "hz_adam", 1, start, 1.0)
+        for a, b in ((tip, "--thickness-tip-angle 0"), (decay, f"{decay} --step-hold 100")):
+            assert a in cmd
+            cmd = cmd.replace(a, b, 1)
+        runs[f"S1_r{start}"] = f"{cmd} && python3 -m examples.mesh.average --tag {tag}"
+    source, tag = "paper2d_free_S2_r132", "paper2d_hold_S2_r132"
+    cmd = _paper2d(tag, "spec", "hz_adam", 2, 132)
+    for a, b in ((decay, "--step-decay 0"),
+                 (f"--iterations {PAPER_ITERATIONS}", f"--iterations {PAPER_ITERATIONS + 75}")):  # fmt: skip
+        assert a in cmd
+        cmd = cmd.replace(a, b, 1)
+    at = "examples/mesh/results/optimize"
+    copy = f"rm -rf {at}/{tag}.tmp && cp -r {at}/{source} {at}/{tag}.tmp && mv {at}/{tag}.tmp {at}/{tag}"
+    runs["S2_r132"] = f"{{ [ -d {at}/{tag} ] || {{ {copy}; }}; }} && {cmd}"
+    return runs
+
+
 def _paperthick_jobs(gpus_per_node: int) -> dict[str, str]:
     """``paperthick``: the thickness penalty's weight (none, 0.3, 1, 3 x J_0 at two cells) and
     the limit (one cell) on the specular 2-D problem, before the other paper groups.  ``w3`` is
@@ -3328,6 +3358,7 @@ NEW_GROUPS = {
     "papersphere": _papersphere_jobs,
     "paperbody": _paperbody_jobs,
     "nosecheck": _nosecheck_jobs,
+    "holdcheck": _holdcheck_jobs,
     "paper3d": _paper3d_jobs,
     "walllevel": _walllevel_jobs,
     "leveldensity": _leveldensity_jobs,

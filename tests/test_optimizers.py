@@ -505,6 +505,19 @@ def test_step_decay_is_a_cosine_to_a_sixteenth_then_held():
     assert O.decayed_step(cfg, 400) == O.decayed_step(cfg, 300)
 
 
+def test_step_hold_delays_the_cosine():
+    """``step_hold``: the full step up to it, half way down in the middle of what is left."""
+    import optimize as O  # noqa: PLC0415
+
+    cfg = {"step": 0.05, "step_decay": 150, "step_hold": 100}
+    assert O.decayed_step(cfg, 0) == O.decayed_step(cfg, 100) == 0.05
+    assert abs(O.decayed_step(cfg, 125) - 0.05 * (1 + 1 / 16) / 2) < 1e-12
+    assert abs(O.decayed_step(cfg, 150) - 0.05 / 16) < 1e-12
+    assert O.decayed_step(cfg, 200) == O.decayed_step(cfg, 150)
+    with pytest.raises(ValueError, match="step-hold"):
+        O.decayed_step(dict(cfg, step_hold=150), 0)
+
+
 def test_after_step_without_reinitialisation_only_shifts_phi():
     """2026-10-26 (``reinit_every``): with ``reinit=False`` the area projection is a uniform
     shift of the stepped coefficients (no redistance), and it restores the area as with it."""
@@ -541,3 +554,18 @@ def test_shape_terms_retries_once_when_the_device_memory_ran_out(monkeypatch):
     with pytest.raises(ValueError, match="stuck"):
         optimize._shape_terms("stuck", 7)
     assert len(calls) == 1
+
+
+def test_average_of_the_last_iterates(tmp_path):
+    """``examples.mesh.average``: the mean of the requested coefficients only, and a drift that
+    tells a level tail from a descending one."""
+    import average as A  # noqa: PLC0415
+
+    for k in range(5):
+        np.save(tmp_path / f"coef_{k}.npy", np.full((3, 2), float(k)))
+    assert np.all(A.mean_coefficients(tmp_path, range(2, 5)) == 3.0)
+    noise = 0.01 * np.random.default_rng(0).standard_normal(40)
+    change, se = A.drift(1.0 + noise)
+    assert abs(change) < 3 * se
+    change, se = A.drift(np.linspace(1.1, 0.9, 40) + noise)
+    assert abs(change + 0.2) < 3 * se and abs(change) > 5 * se

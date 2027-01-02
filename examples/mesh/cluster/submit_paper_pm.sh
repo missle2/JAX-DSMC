@@ -4,6 +4,7 @@
 #   CHECK=1 bash examples/mesh/cluster/submit_paper_pm.sh          # print the jobs, submit nothing
 #   bash examples/mesh/cluster/submit_paper_pm.sh                  # submit all
 #   bash examples/mesh/cluster/submit_paper_pm.sh validation 2d    # only these parts
+#   bash examples/mesh/cluster/submit_paper_pm.sh hold             # the schedule check alone
 #
 # Gates fill whole nodes (four tasks at once).  An optimisation takes one GPU of a shared node,
 # so none is held idle; its limit is near its expected time and CHAIN lets it resume if it runs
@@ -23,6 +24,9 @@ for part in "$@"; do
       HOURS=1 MINUTES=45 bash "$S" paperdisklong
       HOURS=0 MINUTES=50 bash "$S" papersphere
       ;;
+    hold)  # not part of the default: read it before 2d and 3d are submitted again
+      HOURS=5 CHAIN=2 one bash "$S" holdcheck
+      ;;
     2d)
       HOURS=4 MINUTES=15 CHAIN=2 ONLY='^(band|mma|S1|w)' one bash "$S" paperopt
       HOURS=5 MINUTES=30 CHAIN=3 ONLY='^diff' one bash "$S" paperopt
@@ -38,6 +42,6 @@ for part in "$@"; do
       [ -n "${last}${CHECK:-}" ] || { echo "no drag job: paperbody not submitted"; exit 1; }
       AFTER="${last:-<last drag job>}" HOURS=1 MINUTES=15 bash "$S" paperbody
       ;;
-    *) echo "parts: validation 2d 3d"; exit 2 ;;
+    *) echo "parts: validation hold 2d 3d"; exit 2 ;;
   esac
 done

@@ -148,6 +148,10 @@ def default_config():
             # nominal step, MMA's move limit, the trust region's radius cap): with a fixed step
             # the deterministic Newtonian runs cycled around their sharp-nosed optimum
             "step_decay": 0,
+            # (2027-01-02) the full step up to this iterate, the cosine from there to
+            # `step_decay`: a flat nose narrows at a rate set by the step, and the cosine from
+            # iterate 0 froze the unlucky random numbers half way
+            "step_hold": 0,
             "smooth": 2.0,
             "band": 1.0,
             "variant": "along_pool_plane",
@@ -597,11 +601,15 @@ STEP_DECAY_FLOOR = 1.0 / 16.0
 
 
 def decayed_step(cfg, k):
-    """``cfg["step"]`` at iterate ``k`` under ``cfg["step_decay"]`` (the cosine schedule)."""
-    n = cfg["step_decay"]
-    if n <= 0:
+    """``cfg["step"]`` at iterate ``k``: constant up to ``cfg["step_hold"]``, then the cosine
+    that ends at iterate ``cfg["step_decay"]`` (0: constant throughout)."""
+    end, hold = cfg["step_decay"], cfg.get("step_hold", 0)
+    if end <= 0:
         return cfg["step"]
-    c = 0.5 * (1.0 + np.cos(np.pi * min(k, n) / n))
+    if hold >= end:
+        raise ValueError("--step-hold must be below --step-decay")
+    done = min(max(k - hold, 0), end - hold) / (end - hold)
+    c = 0.5 * (1.0 + np.cos(np.pi * done))
     return cfg["step"] * (STEP_DECAY_FLOOR + (1.0 - STEP_DECAY_FLOOR) * c)
 
 
